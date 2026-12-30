@@ -1,5 +1,6 @@
 pub mod bills;
 pub mod compose;
+pub mod deadlines;
 pub mod events;
 pub mod filter;
 pub mod mailbox;

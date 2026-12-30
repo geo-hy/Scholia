@@ -332,6 +332,8 @@ function chart(g, out, W) {
     tip.style.left = `${right + 240 > b.width ? Math.max(8, a.left - b.left - 10 - tip.offsetWidth) : right}px`;
     tip.style.top = `${Math.max(48, Math.min(b.height - tip.offsetHeight - 8, a.top - b.top - 6))}px`;
   };
+  // People that fit the words stay clear, and the others step back.
+  state.seek = found => { svg.classList.toggle('sought', !!found); for (const n of nodes) { const on = !!found && (n.you || found.has(n.id)); n.el.classList.toggle('fits', on); n.tag.classList.toggle('fits', on); } };
   let pinned = null;
   const pin = n => {
     pinned = n && !n.you && n !== pinned ? n : null;
@@ -447,6 +449,7 @@ let came_ = null;
 function enter(g, from) {
   came_ = from || null;
   group = g;
+  seek_.value = ''; typing_ = false; ask_for(''); span = 'next';
   joint = false;
   member = null;
   tab = news(g).length ? 'files' : 'mail';
@@ -466,38 +469,33 @@ function team(box) {
     if (!groups.length) box.append(el('p', 'empty', 'No groups yet. Make one for a paper or a project, or press a name in your mail.'));
     return;
   }
-  const g = group, inside = new Set(g.members.map(p => p.addr)), all_mail = (g.mail || []).filter(m => !member || on_it(m).includes(member)), shared = all_mail.filter(m => on_it(m).filter(a => inside.has(a)).length > 1), mail = joint ? shared : all_mail;
-  const files = library(g).filter(f => !member || f.list.some(x => x.by === member)), tabs = el('div', 'tabs');
-  for (const [k, name, n] of [['mail', 'Mail', all_mail.length], ['files', 'Files', files.length], ...(g.id ? [['people', 'Map', g.members.length]] : [])]) {
+  const g = group, inside = new Set(g.members.map(p => p.addr)), top = el('div', 'g-top'), tabs = el('div', 'tabs'), bar = el('div', 'g-bar'), part = el('div'), wait = loading.has(g.id || g.members[0].addr);
+  const counts = {}, dates = DATES.of(g);
+  for (const [k, name] of [['mail', 'Mail'], ['files', 'Files'], ['dates', 'Agenda'], ...(g.id ? [['people', 'Map']] : [])]) {
     const b = el('button', 'tab_', name);
-    b.append(el('span', '', n || ''));
+    b.append(counts[k] = el('span'));
     b.setAttribute('aria-pressed', tab === k);
     b.onclick = () => { tab = k; draw(); };
     tabs.append(b);
   }
-  tabs.append(el('span', 'grow'));
+  if (g.auto) { const y = el('button', 'go', 'Add to your groups'); y.onclick = () => adopt(g); tabs.append(el('span', 'grow'), y); }
+  bar.append(seek_);
   if (tab !== 'people' && g.members.length > 1) {
     const who = el('button', 'pickone', member ? nameOf(member) : 'Everyone');
     who.setAttribute('aria-label', `Person: ${member ? nameOf(member) : 'Everyone'}`);
     who.setAttribute('aria-haspopup', 'menu');
     who.onclick = () => menu(who, '', [['=', 'Everyone'], null, ...g.members.map(p => ['=' + p.addr, p.name || nameOf(p.addr)])], '=' + (member || ''), k => { member = k.slice(1) || null; draw(); });
-    tabs.append(who);
+    bar.append(who);
   }
-  if (tab === 'mail' && g.members.length > 1) {
-    const f = el('div', 'seg');
-    for (const [k, name, c] of [[false, 'Any member', all_mail.length], [true, '2+ members', shared.length]]) {
-      const b = el('button', '', name);
-      b.title = `${c} ${c === 1 ? 'message' : 'messages'}`;
-      b.setAttribute('aria-pressed', joint === k);
-      b.onclick = () => { joint = k; draw(); };
-      f.append(b);
-    }
-    tabs.append(f);
-  }
-  if (g.id && tab === 'files') { const up = el('button', 'soft', 'Add a file'); up.onclick = () => choose(null); tabs.append(up); }
-  if (g.id && tab === 'people') { const b = el('button', 'soft', '+ Add people'); b.onclick = () => { edit(g); $('g-add').focus(); }; tabs.append(b); }
-  if (g.auto) { const y = el('button', 'go', 'Add to your groups'); y.onclick = () => adopt(g); tabs.append(y); }
-  box.append(tabs);
+  const seg = (list, now, go) => { const f = el('div', 'seg'); for (const [k, name] of list) { const b = el('button', '', name); b.setAttribute('aria-pressed', now === k); b.onclick = () => { go(k); draw(); }; f.append(b); } bar.append(f); };
+  if (tab === 'mail' && g.members.length > 1) seg([[false, 'Any member'], [true, '2+ members']], joint, k => { joint = k; });
+  if (tab === 'dates') seg(Object.entries(DATES.SPANS).map(([k, v]) => [k, v[0]]), span, k => { span = k; });
+  const extra = (label, go) => { const b = el('button', 'soft', label); b.onclick = go; bar.append(b); };
+  if (g.id && tab === 'files') extra('Add a file', () => choose(null));
+  if (g.id && tab === 'dates') extra('Add a date', () => fresh('', g));
+  if (g.id && tab === 'people') extra('+ Add people', () => { edit(g); $('g-add').focus(); });
+  top.append(tabs, bar);
+  box.append(top);
   const lost_ = g_bad.get(g.id || g.members[0].addr);
   if (lost_) {
     const n = el('div', 'note lost'), b = el('button', 'soft', 'Try again');
@@ -505,18 +503,65 @@ function team(box) {
     n.append(el('span', '', `Mail from ${lost_} could not be read just now, so some may be missing here.`), b);
     box.append(n);
   }
-  const wait = loading.has(g.id || g.members[0].addr);
-  if (tab === 'people' && g.id) return web(box, g);
-  if (tab === 'mail') {
-    box.append(...mail.slice(0, 300).map(m => {
-      const row = m.folder !== 'sent' && view.rows.find(x => same(x, m)), sent = m.folder === 'sent';
-      return line(row || { ...m, folder: sent ? 'sent' : 'inbox', name: sent ? `You to ${m.with.map(a => nameOf(a)).slice(0, 3).join(', ')}` : m.name, addr: sent ? m.acct : m.addr, unread: false });
-    }));
-    if (!mail.length) box.append(el('p', 'empty', wait ? 'Looking for their mail.' : joint ? 'No mail with two or more of them. Press “Any member” for mail with one of them.' : 'No mail with them in the inbox or in Sent.'));
-  } else {
-    for (const f of files) box.append(shelf(g, f));
-    if (!files.length) box.append(el('p', 'empty', wait ? 'Looking for their files.' : 'No files yet. Files in mail with these people appear here by themselves.'));
-  }
+  box.append(part);
+  // Only this part is drawn again while words are typed, so that the field keeps its place.
+  fill_ = () => {
+    if (group !== g) return;
+    const words = quest.toLowerCase().split(/\s+/).filter(Boolean), fits = (...t) => { const s = t.join(' ').toLowerCase(); return words.every(w => s.includes(w)); }, names = m => [m.name, m.addr, ...(m.with || []).map(a => `${a} ${nameOf(a)}`)].join(' ');
+    // What the server found inside the messages comes on top of what is known here.
+    const more = deep.q === quest && words.length ? deep.list.filter(m => on_it(m).some(a => inside.has(a)) && !(g.mail || []).some(x => same(x, m) && x.folder === m.folder)) : [], inner = new Set(deep.q === quest ? deep.list.map(m => `${m.acct} ${m.folder} ${m.uid}`) : []);
+    const all = [...(g.mail || []).filter(m => fits(m.subject, m.excerpt, names(m), ...m.files.map(f => f.name)) || inner.has(`${m.acct} ${m.folder} ${m.uid}`)), ...more].filter(m => !member || on_it(m).includes(member)).sort((a, b) => b.date - a.date);
+    const mail = joint ? all.filter(m => on_it(m).filter(a => inside.has(a)).length > 1) : all;
+    const files = library(g).filter(f => (!member || f.list.some(x => x.by === member)) && (!words.length || f.list.some(x => fits(x.name, x.by ? `${x.by} ${nameOf(x.by)}` : 'you', x.mail?.subject || ''))));
+    const days_ = dates.filter(x => (!member || x.who.includes(member)) && fits(x.title, x.text, x.sort, ...x.who.map(a => `${a} ${nameOf(a)}`))), found = g.members.filter(p => fits(p.addr, p.name || nameOf(p.addr)));
+    counts.mail.textContent = all.length || '';
+    counts.files.textContent = files.length || '';
+    counts.dates.textContent = DATES.within(days_, 'next').length || '';
+    if (counts.people) counts.people.textContent = found.length || '';
+    if (tab === 'people' && g.id) {
+      if (!part.children.length) web(part, g);
+      return maps.get(g.id)?.seek?.(words.length ? new Set(found.map(p => p.addr)) : null);
+    }
+    part.replaceChildren();
+    if (tab === 'mail') {
+      part.append(...mail.slice(0, 300).map(m => line(mail_row(m))));
+      if (deep.busy) part.append(el('p', 'small more', 'Looking inside the messages.'));
+      else if (deep.bad) part.append(el('p', 'small more', 'The mailbox could not be searched just now. Only the first lines of each message were looked at.'));
+      if (!mail.length && !deep.busy) part.append(el('p', 'empty', wait ? 'Looking for their mail.' : words.length ? 'No mail of this group with these words.' : joint ? 'No mail with two or more of them. Press “Any member” for mail with one of them.' : 'No mail with them in the inbox or in Sent.'));
+    } else if (tab === 'dates') DATES.show(part, g, days_, span, words.length, wait);
+    else {
+      for (const f of files) part.append(shelf(g, f));
+      if (!files.length) part.append(el('p', 'empty', wait ? 'Looking for their files.' : words.length ? 'No file of this group with these words.' : 'No files yet. Files in mail with these people appear here by themselves.'));
+    }
+  };
+  fill_();
+  if (typing_) { seek_.focus({ preventScroll: true }); }
+}
+// ---- Search in a group: subjects, first lines, names and files at once, then the whole text on the server.
+let quest = '', span = 'next', deep = { q: '', list: [] }, fill_ = null, later_ = 0, typing_ = false;
+const seek_ = Object.assign(el('input', 'seek'), { type: 'search', placeholder: 'Search this group', autocomplete: 'off', spellcheck: false });
+seek_.setAttribute('aria-label', 'Search this group');
+function ask_for(q) {
+  quest = q.trim();
+  clearTimeout(later_);
+  deep = { q: '', list: [] };
+  if (quest.length > 1 && !WEB) { deep.busy = true; later_ = setTimeout(look_inside, 500); }
+  fill_?.();
+}
+async function look_inside() {
+  const q = quest, mine_ = deep, got = await Promise.allSettled(view.accounts.map(a => invoke('search', { acct: a.user, words: q.split(/\s+/).filter(Boolean) })));
+  if (deep !== mine_) return;
+  deep = { q, list: got.flatMap(x => x.status === 'fulfilled' ? x.value : []), bad: got.some(x => x.status === 'rejected') };
+  fill_?.();
+}
+seek_.oninput = () => ask_for(seek_.value);
+seek_.onfocus = () => { typing_ = true; };
+// Drawing the page again takes the field out for a moment. That is not the person leaving it.
+seek_.onblur = () => { if (seek_.isConnected) typing_ = false; };
+seek_.onkeydown = e => { if (e.key === 'Escape' && seek_.value) { e.stopPropagation(); seek_.value = ''; ask_for(''); } };
+function mail_row(m) {
+  const row = m.folder !== 'sent' && view.rows.find(x => same(x, m)), sent = m.folder === 'sent';
+  return row || { ...m, folder: sent ? 'sent' : 'inbox', name: sent ? `You to ${m.with.map(a => nameOf(a)).slice(0, 3).join(', ')}` : m.name, addr: sent ? m.acct : m.addr, unread: false };
 }
 const whose = x => x.by ? nameOf(x.by) : 'you';
 const since = s => { const d = Date.now() / 1000 - s; return d < 3600 ? `${Math.max(1, Math.round(d / 60))} min ago` : d < 86400 ? `${Math.round(d / 3600)} h ago` : when(s); };

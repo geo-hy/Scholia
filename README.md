@@ -2,7 +2,7 @@
 
 # Scholia
 
-A small, calm mail and writing app for researchers. It shows the mail worth reading, keeps the rest out of sight and out of the count, and puts flights, meetings and payment dates in a calendar.
+A small, calm mail and writing app for researchers. It shows the mail worth reading, keeps the rest out of sight and out of the count, and puts flights, meetings, deadlines and payment dates in a calendar.
 
 Early version, tested on macOS with Gmail and one Chinese university mailbox. The Windows version is built automatically and has not been tried by many people yet.
 
@@ -14,11 +14,11 @@ The newest version for Mac and Windows is under [Releases](https://github.com/ge
 
 - Sorts mail by sender and purpose: people, research, travel, transfers, bills, parcels, security, home
 - Sets newsletters, promotions and other bulk mail aside, with one menu to correct any sender
-- Reads trips, invitations and payment dates from your mail into a calendar, with holidays of Canada, the United States and China
+- Reads trips, invitations, deadlines and payment dates from your mail into a calendar, with holidays of Canada, the United States and China
 - Writes, replies and forwards, with drafts kept on your computer. A message can carry a calendar invitation that others accept in their own mail program
 - The number of messages to read in the menu bar (Mac) or near the clock (Windows), and notifications for new mail that is worth reading
 - PDF, PowerPoint, Word, Excel, text and picture files open beside the message, in a pane with a width of your choice
-- Network: groups of colleagues with their shared mail, the newest version of every file, and a map of who writes with whom. Groups are private and never send anything
+- Network: groups of colleagues with their shared mail, the newest version of every file, an agenda of their meetings and deadlines, a map of who writes with whom, and a search over all of it. Groups are private and never send anything
 - Contacts that only you add, with suggestions
 - Searches words, titles and people in all mailboxes
 - Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. A document opened from mail is kept only when you save it. Papers go into folders you name, saved files carry the date, and earlier versions are kept

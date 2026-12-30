@@ -23,13 +23,15 @@ pub struct Event {
     pub uid: u32,
     pub addr: String,
     pub cancelled: bool,
-    /// Payments: "renews", "bill", "ends" or "paid". Empty for everything else.
+    /// Payments: "renews", "bill", "ends" or "paid". "due" for a deadline. Empty for everything else.
     pub kind: String,
     pub amount: String,
     /// "month" or "year", when the message says so.
     pub every: String,
     /// Worked out from earlier payments, not named in a message.
     pub about: bool,
+    /// The sentence that names a deadline.
+    pub note: String,
     /// Set when events of several accounts are put together.
     pub acct: String,
 }
@@ -193,6 +195,8 @@ pub fn find(raw: &[u8], sent: i64) -> Vec<Event> {
     if out.is_empty() {
         out = in_text(m.subject().unwrap_or(""), &plain(&m), sent);
     }
+    let days: Vec<String> = out.iter().map(|e| e.start.chars().take(10).collect()).collect();
+    out.extend(crate::deadlines::find(&m, sent).into_iter().filter(|e| !days.contains(&e.start)));
     out
 }
 

@@ -104,7 +104,7 @@ fn alike(a: &Event, b: &Event) -> bool {
 pub fn expect(all: &[&Event], today: NaiveDate) -> Vec<Event> {
     let day = |e: &Event| e.start.get(..10).and_then(|s| s.parse::<NaiveDate>().ok());
     let mut series: HashMap<(String, String), Vec<&Event>> = HashMap::new();
-    for &e in all.iter().filter(|e| !e.kind.is_empty()) {
+    for &e in all.iter().filter(|e| !e.kind.is_empty() && e.kind != "due") {
         // Bills of one company vary in amount. Receipts belong together only with the same amount.
         let part = if e.kind == "paid" { format!("paid {}", e.amount) } else if e.kind == "bill" { "bill".into() } else { e.title.clone() };
         series.entry((format!("{} {}", e.acct, e.addr), part)).or_default().push(e);

@@ -12,7 +12,7 @@ const RECENT: u32 = 300;
 /// Enough of a message to find its first lines, and any trip or invitation.
 const START: u32 = 200_000;
 /// Raise this when `message::excerpt` or `events::find` changes, so that saved mail is read again.
-const EXCERPTS: u32 = 3;
+const EXCERPTS: u32 = 4;
 
 /// The secure connection. `connect` keeps a second handle to it for one exchange that the imap crate cannot read.
 #[derive(Clone)]
@@ -233,8 +233,8 @@ pub fn sync<T: Read + Write>(s: &mut Session<T>, state: &mut State, now: i64) ->
         }
     }
     new.sort_by_key(|m| std::cmp::Reverse((m.date, m.uid)));
-    // Only mail that will be shown needs its first lines. Notices of a past trip still belong in the calendar.
-    let want: Vec<u32> = new.iter().filter(|m| m.excerpt.is_empty() && !matches!(state.place(m, now), Place::Aside(r) if r != "Past trip update")).map(|m| m.uid).collect();
+    // Only mail that will be shown needs its first lines. Notices of a past trip and calls for papers still belong in the calendar.
+    let want: Vec<u32> = new.iter().filter(|m| m.excerpt.is_empty() && !matches!(state.place(m, now), Place::Aside(r) if r != "Past trip update" && !(crate::deadlines::likely(&m.subject) && r != "Promotion" && !r.starts_with("You chose")))).map(|m| m.uid).collect();
     let mut cut: Vec<u32> = vec![];
     for group in want.chunks(20) {
         let got = some(s, group, &format!("(UID BODY.PEEK[]<0.{START}>)"))?;

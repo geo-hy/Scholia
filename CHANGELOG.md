@@ -2,6 +2,14 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.14.0: deadlines in the calendar, and search and agenda in a group
+
+- Days that a message names as a deadline go into the calendar by themselves, such as "open until January 11, 2027", "submit by 1 February" or "截止日期：1月11日". Mail that is already in the inbox is read again for them. Calls for papers count even when they are newsletters.
+- Press an event in the calendar to see a bubble with its time, its place and the text of its message.
+- Every group has a search field. It looks through subjects, names, files, dates and people at once, and then through the whole text of the messages on the server. On the map the people that fit stay clear.
+- Agenda is the third tab, after Mail and Files: meetings, trips and invitations from the group's mail, and days that a message names, such as "by January 15". Upcoming, 7 days, 30 days or Past.
+- "Add a date" puts a date into the group and into your calendar. "Add to calendar" does the same for a date from a message. Only you see any of this.
+
 ## 2026-12-30, version 0.13.0: a number in the menu bar, and notifications
 
 - Mac: a small icon in the menu bar shows how many messages wait to be read. Its menu lists the newest ones, and starts a new message.

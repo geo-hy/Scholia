@@ -472,7 +472,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.13';
+const VERSION = '0.14';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -649,7 +649,7 @@ function festivals(d) {
   const y = +d.slice(0, 4);
   return Object.keys(LANDS).filter(c => lands.has(c)).flatMap(c => HOLIDAYS(y, c).filter(h => h[0] === d).map(h => ({ land: c, name: h[1], sort: h[2] || '', of: h[3] })));
 }
-const hours = e => e.start.length < 16 ? 'All day' : e.start.slice(11) + (e.end && e.end.length >= 16 ? ` to ${e.end.slice(0, 10) === e.start.slice(0, 10) ? '' : dayName(e.end) + ' '}${e.end.slice(11)}` : '');
+const hours = e => e.start.length < 16 ? e.kind === 'due' ? 'Deadline' : 'All day' : e.start.slice(11) + (e.end && e.end.length >= 16 ? ` to ${e.end.slice(0, 10) === e.start.slice(0, 10) ? '' : dayName(e.end) + ' '}${e.end.slice(11)}` : '');
 const dayName = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
 const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
@@ -661,7 +661,7 @@ function days(e) {
   if (e.start.length < 16 && b > a) for (let d = plus(new Date(a + 'T12:00'), 1); iso(d) < b && out.length < 60; d = plus(d, 1)) out.push(iso(d));
   return out;
 }
-const pay = e => !!e.kind;
+const pay = e => !!e.kind && e.kind !== 'due';
 // "Phone Company bill $48.20", "Cloud Storage ends"
 const label = e => e.kind === 'bill' ? `${e.title} bill${e.amount ? ' ' + e.amount : ''}` : e.kind === 'renews' ? `${e.title} renews${e.amount ? ' ' + e.amount : ''}` : e.kind === 'ends' ? `${e.title} ends` : e.title;
 // The country of an airport, from its code. Other airports are shown by city.
@@ -681,7 +681,8 @@ function brief(e) {
   return e.kind === 'bill' || e.kind === 'renews' ? `${e.about ? '≈ ' : ''}${e.title}${e.amount ? ' ' + e.amount : ''}` : label(e);
 }
 function chip(e) {
-  const k = el('div', 'ev' + (pay(e) ? e.about ? ' about' : ' pay' : ''));
+  const k = el('div', 'ev' + (pay(e) ? e.about ? ' about' : ' pay' : e.kind === 'due' ? ' due' : ''));
+  k.event = e;
   k.append(el('span', '', brief(e)));
   if (e.start.length >= 16) k.append(el('time', '', e.start.slice(11)));
   k.title = label(e);
@@ -790,9 +791,64 @@ function source(e) {
   const m = view.rows.find(m => same(m, e));
   if (m) read(m);
 }
+async function gone_event(e) {
+  if (!await ask(`Remove ${label(e)}?`, e.about ? 'All expected payments of this kind are taken off this calendar.' : 'It is taken off this calendar. The message stays where it is.', 'Remove')) return;
+  try { view = await invoke('drop_event', { acct: e.acct, id: e.id }); } catch (y) { say(String(y), true); }
+  draw();
+}
+// The bubble of an event: when and where it is, and the message it comes from.
+function beside(at) {
+  const box = $('bubble'), a = at.getBoundingClientRect();
+  if (!box.matches(':popover-open')) box.showPopover();
+  const w = box.offsetWidth, h = box.offsetHeight, right = a.right + 10 + w < innerWidth - 8;
+  box.style.left = `${right ? a.right + 10 : Math.max(8, a.left - w - 10)}px`;
+  box.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, a.top - 20))}px`;
+}
+function day_bubble(at, day) {
+  const box = $('bubble');
+  box.replaceChildren(el('h2', '', new Date(day + 'T12:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })), ...every.filter(e => days(e).includes(day)).map(e => card(e, true)), ...festivals(day).map(f => { const k = el('div', 'card'); k.append(el('b', '', f.name)); return k; }));
+  beside(at);
+}
+let bubble_of = null;
+async function bubble(at, e) {
+  const box = $('bubble'), m = view.rows.find(m => same(m, e)), facts = el('dl'), acts = el('div', 'acts'), fact = (k, v) => { if (v) facts.append(el('dt', '', k), typeof v === 'string' ? el('dd', '', v) : v); };
+  bubble_of = e;
+  const long = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), last = days(e).at(-1);
+  fact('When', `${long(e.start)}${last > e.start.slice(0, 10) ? ` to ${long(last)}` : ''}`);
+  if (e.start.length >= 16) fact('Time', hours(e) + (e.tz ? ', your time' : ''));
+  fact('Where', e.place);
+  if (pay(e)) fact('Amount', e.amount);
+  if (m) fact('From', `${m.name}${m.name === m.addr ? '' : ` <${m.addr}>`}, ${when(m.date)}`);
+  else if (e.addr) fact('From', e.addr);
+  if (e.about) fact('Note', 'Worked out from earlier payments. The amount and the day can differ.');
+  box.replaceChildren(el('h2', '', label(e)), facts);
+  if (e.note) box.append(el('p', 'said', `“${e.note}”`));
+  const act = (label_, go, cls = 'soft') => { const b = el('button', cls, label_); b.onclick = () => { box.hidePopover(); go(); }; acts.append(b); };
+  if (m) act('Open message', () => read(m), 'go');
+  act('Remove', () => gone_event(e));
+  const letter_box = el('div', 'letter_box');
+  letter_box.tabIndex = 0;
+  if (e.uid && e.acct) { letter_box.append(el('b', '', m?.subject || 'Message'), el('div', 'words_', m?.excerpt || 'Opening the message.')); box.append(letter_box); }
+  box.append(acts);
+  beside(at);
+  if (!e.uid || !e.acct) return;
+  const place_ = `${e.acct} inbox ${e.uid}`, words = letter_box.lastChild;
+  try {
+    let got = letters.get(place_);
+    if (!got) {
+      got = await invoke('open_message', { acct: e.acct, uid: e.uid, folder: 'inbox', whole: false });
+      view = got.view;
+      $('n-inbox').textContent = shown().filter(m => m.unread).length || '';
+      if (!got.more) letters.set(place_, { message: got.message });
+    }
+    words.textContent = got.message.text.trim() || 'This message has no text.';
+  } catch (x) { if (!m?.excerpt) words.textContent = 'The message could not be opened. It may have left the inbox.'; }
+  if (bubble_of === e && box.matches(':popover-open') && at.isConnected) beside(at);
+}
 function card(e, onDay) {
-  const k = el('div', 'card'), links = el('div', 'links');
-  k.append(el('b', '', label(e)), el('div', '', pay(e) ? (onDay ? e.about ? 'Expected date' : e.kind === 'ends' ? 'No more payments after this' : 'Payment date' : `${e.about ? 'About ' : ''}${dayName(e.start)}`) : onDay ? hours(e) : `${dayName(e.start)}, ${hours(e)}`));
+  const k = el('div', 'card'), links = el('div', 'links'), name_ = el('button', 'opens_', label(e));
+  name_.onclick = () => bubble(name_, e);
+  k.append(name_, el('div', '', pay(e) ? (onDay ? e.about ? 'Expected date' : e.kind === 'ends' ? 'No more payments after this' : 'Payment date' : `${e.about ? 'About ' : ''}${dayName(e.start)}`) : onDay ? hours(e) : `${dayName(e.start)}, ${hours(e)}`));
   if (e.about) k.append(el('div', '', `Worked out from earlier payments. The amount and the day can differ.`));
   if (e.place && !e.title.includes(e.place)) k.append(el('div', '', e.place));
   if (view.rows.some(m => same(m, e))) { const b = el('button', 'plain', 'Open message'); b.onclick = () => source(e); links.append(b); }
@@ -800,9 +856,7 @@ function card(e, onDay) {
   x.title = 'Remove';
   x.setAttribute('aria-label', `Remove ${e.title}`);
   x.onclick = async () => {
-    if (!await ask(`Remove ${label(e)}?`, e.about ? 'All expected payments of this kind are taken off this calendar.' : 'It is taken off this calendar. The message stays where it is.', 'Remove')) return;
-    try { view = await invoke('drop_event', { acct: e.acct, id: e.id }); } catch (y) { say(String(y), true); }
-    draw();
+    await gone_event(e);
   };
   if (links.children.length) k.append(links);
   k.append(x);
@@ -1361,14 +1415,13 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.13', items: [
+const NEWS = { id: '0.14', items: [
+  ['calendar', 'Deadlines in the calendar', 'Days such as “open until January 11” are read from your mail. Press an event to see its time and its message.'],
+  ['people', 'Search and agenda in every group', 'Search the mail, files, dates and people of a group. Agenda lists its meetings, and the deadlines named in its mail.'],
   ['bell', 'See new mail at a glance', 'A small icon shows how many messages wait for you, and new mail worth reading gives a notification. Both can be switched off in Settings.'],
   ['clip', 'Read files beside your mail', 'Press Read at a PDF, PowerPoint, Word, Excel, text or picture file. It opens on the right, and the line between the two can be dragged.'],
   ['people', 'Press any address', 'Every address in a message opens the person, with their mail and files and Add contact.'],
-  ['papers', 'Tables you can pull', 'Drag the line between two columns or rows. More has all borders, three lines, and columns of equal width.'],
   ['folder', 'Share a paper or a folder', 'Press Share, choose from the list, and send the link. Whoever has it can write along, in a browser or in Scholia.'],
-  ['papers', 'Attach from Write', 'Attach files in a message can take papers straight from Write, as Word documents.'],
-  ['people', 'Needs your reply', 'Only mail addressed to you is there. Mail with you in copy is marked Cc and has its own part of the inbox.'],
 ] };
 function guide(all) {
   $('u-title').textContent = all ? 'What Scholia does' : 'New in this version';
@@ -1496,7 +1549,14 @@ $('c-date').onchange = () => {
 };
 $('c-scroll').onscroll = () => { heading(); clearTimeout(calm); calm = setTimeout(() => goal = null, 160); };
 new ResizeObserver(() => { if (page === 'calendar' && !$('cal').hidden && $('c-grid').children.length) toDay(iso(middle()), 'auto'); }).observe($('c-scroll'));
-$('c-grid').onclick = e => { const d = e.target.closest('.day'); if (d) pick(d.dataset.day); };
+$('c-grid').onclick = e => {
+  const d = e.target.closest('.day'), one = e.target.closest('.ev'), more = e.target.closest('.rest_');
+  if (!d) return;
+  // An event opens its bubble. The day stays chosen, so that the list beside it does not jump away.
+  if (picked !== d.dataset.day || !one && !more) pick(d.dataset.day);
+  if (one) bubble(one, one.event);
+  else if (more) day_bubble(more, d.dataset.day);
+};
 $('c-grid').onkeydown = e => {
   const d = e.target.closest('.day'), step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
   if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(d.dataset.day); }
@@ -1575,12 +1635,13 @@ addEventListener('change', e => {
   if (t === null) { e.stopImmediatePropagation(); e.target.reportValidity(); } else e.target.value = t;
 }, true);
 addEventListener('input', e => { if (e.target.matches?.('.clock')) e.target.setCustomValidity(''); }, true);
-function fresh(day) { $('new-form').reset(); $('new-day').value = day || iso(new Date()); $('new').showModal(); }
+let dated_for = null;
+function fresh(day, g) { dated_for = g || null; $('new-form').reset(); $('new-day').value = day || iso(new Date()); $('new').showModal(); }
 $('c-add').onclick = () => fresh(picked);
 $('new-no').onclick = () => $('new').close();
 $('new-form').onsubmit = async () => {
   const d = $('new-day').value, a = $('new-start').value, b = $('new-end').value;
-  try { view = await invoke('add_event', { title: $('new-title').value, start: a ? `${d}T${a}` : d, end: a && b > a ? `${d}T${b}` : null }); } catch (y) { say(String(y), true); }
+  try { await DATES.add(dated_for, { title: $('new-title').value, start: a ? `${d}T${a}` : d, end: a && b > a ? `${d}T${b}` : null }); } catch (y) { say(String(y), true); }
   draw();
 };
 $('refresh').onclick = refresh;
