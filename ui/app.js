@@ -454,7 +454,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.10';
+const VERSION = '0.10.1';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -1642,7 +1642,58 @@ $('sign-in').onsubmit = async e => {
 })();
 // In a browser there is only the part for papers. The link says which folder.
 async function web_name() { const name = await ask_name('Your name', 'It is shown to the others and on your comments', prefs.author, 'Save'); if (name) { await set_prefs('set_author', { name }); view = await invoke('list'); draw(); } }
+// A guide beside the paper for people who come here through a link. Pressing a line shows the button it is about.
+const HELLO = {
+  en: ['How this works', 'You can read and change this paper. Everything is saved by itself, and the others see it at once.', [
+    ['p-page', 'Write', 'Click in the text and type. What you add or delete is marked with your name, so the others can accept it or not.'],
+    ['p-note-add', 'Comment', 'Select some words, then press Comment.'],
+    ['p-mode', 'Tracked changes', 'Suggesting marks your changes. To write without marks, choose Editing here.'],
+    ['p-people', 'Who is here', 'The names of people who have the paper open now appear here and beside the line they work on.'],
+    ['p-save', 'Keep a copy', 'Save downloads the paper as a Word document.'],
+    ['', 'Your name', 'You appear as “{name}”. Press here to change it.'],
+  ], 'Got it', '中文'],
+  zh: ['使用方法', '你可以阅读并修改这篇文稿。内容会自动保存，其他人马上就能看到。', [
+    ['p-page', '修改', '点一下正文就可以打字。你增加或删除的内容会标上你的名字，其他人可以选择接受或拒绝。'],
+    ['p-note-add', '批注', '先选中文字，再点 Comment。'],
+    ['p-mode', '修订模式', 'Suggesting 会标出你的修改。想直接改、不留标记，就在这里选 Editing。'],
+    ['p-people', '谁在线', '正在看这篇文稿的人会显示在这里，名字也会出现在他们正在改的那一行旁边。'],
+    ['p-save', '保存副本', '点 Save 可以下载 Word 文件。'],
+    ['', '你的名字', '你现在显示为“{name}”。点这里可以修改。'],
+  ], '知道了', 'English'],
+};
+function hello(on = true) {
+  const box = $('hello'), lang = localStorage.helloLang || (/^zh/i.test(navigator.language) ? 'zh' : 'en'), [title, text, steps, done, other] = HELLO[lang];
+  box.hidden = $('g-hello').hidden = !on;
+  if (!on) return void (localStorage.hello = 'seen');
+  const head = el('header'), o = el('button', 'plain', other), x = el('button', 'soft x-pdf', '×'), ol = el('ol'), ok = el('button', 'go', done);
+  box.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  o.lang = lang === 'zh' ? 'en' : 'zh-CN';
+  o.onclick = () => { localStorage.helloLang = lang === 'zh' ? 'en' : 'zh'; hello(); };
+  x.setAttribute('aria-label', 'Close the guide');
+  x.onclick = ok.onclick = () => hello(false);
+  head.append(el('b', '', title), o, x);
+  ol.append(...steps.map(([id, t, d]) => {
+    const li = el('li'), b = el('button'), s = el('span');
+    b.type = 'button';
+    s.append(el('b', '', t), el('span', '', d.replace('{name}', prefs.author)));
+    b.append(s);
+    b.onclick = async () => {
+      if (!id) { await web_name(); return hello(); }
+      const at = $(id);
+      if (!at?.offsetParent || !at.offsetWidth) return;
+      at.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      at.classList.remove('look_'); void at.offsetWidth; at.classList.add('look_');
+      setTimeout(() => at.classList.remove('look_'), 1700);
+    };
+    li.append(b);
+    return li;
+  }));
+  const body = el('div', 'hello-body');
+  body.append(el('p', '', text), ol, ok);
+  box.replaceChildren(head, body);
+}
 async function web_start() {
+  document.body.classList.add('web_');
   if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));
   prefs = await invoke('settings');
   page = 'papers';
@@ -1650,5 +1701,8 @@ async function web_start() {
   if (!prefs.author) await web_name();
   // Without a name one is given, so that the others can tell people apart.
   if (!prefs.author) { await set_prefs('set_author', { name: `Guest ${10 + crypto.getRandomValues(new Uint8Array(1))[0] % 90}` }); view = await invoke('list'); draw(); say(`You appear as ${prefs.author}. Click that name at the bottom left to change it.`); }
+  grip('g-hello', 'hello', 'right', 'hello', 300, 240, 460);
+  $('rights').before(Object.assign(el('button', 'plain hello-again', 'Guide'), { onclick: () => hello() }));
+  if (localStorage.hello !== 'seen') hello();
   if (location.hash.length > 30) await Papers.join(location.origin + '/' + location.hash);
 }

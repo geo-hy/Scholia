@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.10.1: tracked changes for people you invite, a guide on the web page
+
+- Papers shared with somebody open for them with tracked changes on (Suggesting). Each person can choose another mode for themselves.
+- A link that was opened before leads to its paper again.
+- The web page has a guide beside the paper, in English and Chinese. On a phone it opens from below.
+
 ## 2026-12-30, version 0.10.0: read PDF files beside your mail
 
 - A PDF in a message or a group has "Read". It opens in a pane on the right, which stays while you go on in your mail, answer, or write. The line between the panes can be dragged.

@@ -1235,11 +1235,12 @@ const Papers = (() => {
       } catch (e) { say(String(e), true); }
     }, 1500));
   }
+  // Whoever was invited starts with their changes marked. Each person can choose another way of writing, for themselves.
   async function store_held(d, f) {
     if (live_(d)) return;
     const m = held.get(d), o = JSON.parse(m?.get('')?.h || '{}');
     if (!m?.get('')?.h) return;
-    const old = await invoke('paper_load', { kind: 'papers', id: d }).catch(() => null) || { id: d, track: false }, list_ = by_place(m).filter(([, x]) => x.h !== null);
+    const old = await invoke('paper_load', { kind: 'papers', id: d }).catch(() => null) || { id: d, track: !f.owner }, list_ = by_place(m).filter(([, x]) => x.h !== null);
     for (const k of ALIKE) if (k in o) old[k] = o[k]; else delete old[k];
     Object.assign(old, { shared: f.id, folder: f.one ? old.folder || '' : f.name, html: list_.map(([, x]) => x.h).join(''), order: list_.map(([b, x]) => [b, x.p]), changed: now() });
     old.refs ||= {}; old.look ||= {}; old.kind ||= 'paper';
@@ -1412,7 +1413,12 @@ const Papers = (() => {
     const f = SHARE.read(link);
     if (!f) return say('This is not a link to a shared folder.', true);
     await waking_;
-    if (shares.has(f.id)) return text ? f.id : say(`You already have ${shares.get(f.id).name}.`);
+    if (shares.has(f.id)) {
+      // A link that was opened before, for example after the page was loaded again, leads to its paper.
+      const had = shares.get(f.id).one && list.find(p => p.shared === f.id);
+      if (had) await openId(had.id); else if (!text) say(`You already have ${shares.get(f.id).name}.`);
+      return f.id;
+    }
     shares.set(f.id, { ...f, name: '', changed: now() });
     await invoke('paper_save', { kind: 'shared', doc: { ...f, title: '', changed: now() } });
     say('Opening the shared folder.');
