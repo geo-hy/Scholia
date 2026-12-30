@@ -630,6 +630,7 @@ fn sort(kind: &str) -> Res<&'static str> {
         "files" => Ok("files"),
         "contacts" => Ok("contacts"),
         "removed" => Ok("removed"),
+        "unsaved" => Ok("unsaved"),
         _ => Err("Unknown document.".into()),
     }
 }
@@ -668,6 +669,12 @@ fn paper_restore(h: AppHandle, id: String) -> Res<()> {
 #[tauri::command(async)]
 fn paper_erase(h: AppHandle, id: String) -> Res<()> {
     papers::erase(&h.state::<App>().dir, &id)
+}
+
+/// Lets go of the changes to a document from mail that was never saved.
+#[tauri::command(async)]
+fn unsaved_drop(h: AppHandle, id: String) -> Res<()> {
+    papers::unsaved_drop(&h.state::<App>().dir, &id)
 }
 
 /// What the person set for writing: the name on tracked changes and the folder for saved papers.
@@ -994,7 +1001,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_author, set_size, save_new, versions, version_back, version_forget, paper_set, set_folders, set_folder, show_folder, save_copy, export, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, open_link])
+        .invoke_handler(tauri::generate_handler![find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_folder, show_folder, save_copy, export, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, open_link])
         .run(tauri::generate_context!())
         .expect("could not start the app");
 }

@@ -15,14 +15,22 @@ Early version, tested on macOS with Gmail and one Chinese university mailbox. Wi
 - Network: groups of colleagues with their shared mail, the newest version of every file, and a map of who writes with whom. Groups are private and never send anything
 - Contacts that only you add, with suggestions
 - Searches words, titles and people in all mailboxes
-- Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. Papers go into folders you name, saved files carry the date, and earlier versions are kept
+- Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. A document opened from mail is kept only when you save it. Papers go into folders you name, saved files carry the date, and earlier versions are kept
 - Works with several mailboxes over IMAP and SMTP, and finds the servers of many universities from the address
 
 Microsoft 365 mailboxes are not supported yet.
 
+## Use
+
+1. Open Scholia and add a mailbox. Gmail needs an [app password](https://support.google.com/accounts/answer/185833), and many universities need a password made for mail programs.
+2. Write starts a paper from a template, or opens a Word document. Save puts a dated Word copy in `Documents/Scholia`, which can be changed in Settings.
+3. Guide, at the bottom left, explains the rest.
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
+
 ## Privacy
 
-Scholia talks only to your mail servers. To find those of a new mailbox it also looks up the domain's public mail records. There is no Scholia server and no tracking. Mailboxes are opened read-only: nothing is moved, deleted or marked as read. The one thing it adds is a copy of a message you send. Passwords are kept in the system keychain. Recent messages from the inbox are kept on your computer so that they open at once, and removed when you sign out. Citations come from Zotero on the same computer. Pictures in mail that was set aside stay off until you ask for them.
+Scholia talks only to your mail servers. To find those of a new mailbox it also looks up the domain's public mail records. There is no Scholia server and no tracking. Mailboxes are opened read-only: nothing is moved, deleted or marked as read. The one thing it adds is a copy of a message you send. Passwords are kept in the system keychain. Recent messages from the inbox are kept on your computer so that they open at once, and removed when you sign out. Papers, groups and contacts are files on your computer too. Citations come from Zotero on the same computer. Pictures in mail that was set aside stay off until you ask for them.
 
 ## Build
 
@@ -48,6 +56,7 @@ Tests: `cargo test --lib`
 | `ui/app.js` | Mail, calendar, accounts and the guide |
 | `ui/groups.js`, `ui/contacts.js`, `ui/search.js` | Network, contacts and search |
 | `ui/papers.js`, `ui/templates.js` | The paper editor and the journal templates |
+| `ui/holidays.js` | Holidays in the calendar |
 | `ui/docx.js`, `ui/latex.js` | Reading and writing Word files, writing LaTeX |
 
 ## License

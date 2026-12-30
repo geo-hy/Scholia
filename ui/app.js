@@ -180,15 +180,19 @@ async function settle(m, yes, quiet) {
   } catch (e) { say(String(e), true); }
 }
 // Asks first, and says how many messages the choice covers.
-function ask(title, text, yes) {
+// With `other` there is a third button, and pressing it gives 'other'.
+function ask(title, text, yes, other) {
   $('ask-title').textContent = title;
   $('ask-text').textContent = text;
   $('ask-yes').textContent = yes;
+  $('ask-other').hidden = !other;
+  $('ask-other').textContent = other || '';
   $('ask').showModal();
   $('ask-no').focus();
   return new Promise(done => {
     $('ask-yes').onclick = () => { $('ask').close(); done(true); };
     $('ask-no').onclick = () => { $('ask').close(); done(false); };
+    $('ask-other').onclick = () => { $('ask').close(); done('other'); };
     $('ask').oncancel = () => done(false);
   });
 }
@@ -275,7 +279,7 @@ function kinds() {
 }
 $('fold').onclick = () => { localStorage.folded = localStorage.folded === 'yes' ? 'no' : 'yes'; kinds(); draw(); };
 async function go(p) {
-  if (Papers.doc) await Papers.leave();
+  if (Papers.doc && await Papers.leave() === false) return;
   page = p;
   sieve = 'all';
   if (p === 'calendar') { centre = true; picked = null; }
@@ -433,7 +437,7 @@ function accounts(box) {
   m.append(b);
   box.append(m, writing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He.`));
 }
-const VERSION = '0.4.1';
+const VERSION = '0.5';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -830,7 +834,7 @@ const letter_ = m => ({ acct: m.acct, uid: m.uid, folder: m.folder || '', name: 
 // Messages opened in this session stay at hand.
 const letters = new Map();
 async function read(m) {
-  if (Papers.doc) await Papers.leave();
+  if (Papers.doc && await Papers.leave() === false) return;
   if (note) keep();
   note = null;
   open = m;
@@ -892,7 +896,7 @@ async function read(m) {
           w.disabled = true;
           try {
             const p = await invoke('file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i }), g = groups.find(g => g.members.some(q => q.addr === m.addr.toLowerCase()));
-            await Papers.openFile({ name: x.name, data: p.data }, g && { group: g.id, file: stem(x.name) }, letter_(m));
+            await Papers.openFile({ name: x.name, data: p.data }, g && { group: g.id, file: stem(x.name) }, letter_(m), true);
           } catch (e) { say(String(e), true); }
           w.disabled = false;
         };
@@ -958,7 +962,7 @@ function signed(body, was, now) {
   return body.slice(0, body.length - tail.length) + '\n\n' + now + tail;
 }
 function write(d = {}) {
-  if (Papers.doc) Papers.leave();
+  if (Papers.doc) { Papers.leave().then(left => left !== false && write(d)); return; }
   if (note) keep();
   note = { id: crypto.randomUUID(), acct: only || view.accounts[0].user, to: '', cc: '', bcc: '', subject: '', body: '', reply_uid: null, reply_id: '', ...d, files: d.files || [] };
   if (!view.accounts.some(a => a.user === note.acct)) note.acct = view.accounts[0].user;
@@ -1245,13 +1249,11 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.4', items: [
-  ['groups', 'A map for each group', 'See who works with whom. Press a person for their mail and files.'],
-  ['calendar', 'Invitations', 'Press “Calendar invitation” in a new message.'],
-  ['folder', 'Folders for papers', 'Make them in Write and drag papers in. Papers can be renamed too.'],
-  ['papers', 'Earlier versions', 'Press … next to a paper to go back to one.'],
-  ['papers', 'A new file every day', 'Saved Word files carry the date, and older ones stay.'],
-  ['inbox', 'A quieter inbox', 'Point at a message to sort or flag it.'],
+const NEWS = { id: '0.5', items: [
+  ['inbox', 'Files from mail stay as they are', 'A document you open from a message is kept only when you press Save.'],
+  ['folder', 'A place for new documents', 'Saved documents wait above your folders until you drag them into one. You can rename the place.'],
+  ['papers', 'Names with dates', 'Papers with the same name show the day of their last change.'],
+  ['groups', 'Drag the map', 'Press anywhere on a map and move it.'],
 ] };
 function guide(all) {
   $('u-title').textContent = all ? 'What Scholia does' : 'New in this version';

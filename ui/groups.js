@@ -365,7 +365,7 @@ function chart(g, out, W) {
   // Zoom and moving around.
   let z = state.z || 1, px = state.x || 0, py = state.y || 0;
   const percent = el('button', 'plain'), place = () => {
-    const m = Math.max(0, z - 1) + .15;
+    const m = Math.max(0, z - 1) / 2 + .45;
     px = Math.max(-W * m, Math.min(W * m, px)); py = Math.max(-H * m, Math.min(H * m, py));
     Object.assign(state, { z, x: px, y: py });
     world.setAttribute('transform', `translate(${W / 2 + px} ${H / 2 + py}) scale(${z}) translate(${-W / 2} ${-H / 2})`);
@@ -376,12 +376,14 @@ function chart(g, out, W) {
   percent.setAttribute('aria-label', 'Actual size');
   percent.onclick = () => zoom(1);
   tools.append(...(out.length ? [turn('Outside people', state.out, () => { state.out = !state.out; state.el = null; draw(); })] : []), turn('Dark map', localStorage.map === 'dark', () => { localStorage.map = localStorage.map === 'dark' ? '' : 'dark'; state.el = null; draw(); }), el('i'), tool('−', 'Zoom out', () => zoom(z / 1.2)), percent, tool('+', 'Zoom in', () => zoom(z * 1.2)), tool('Fit', 'Show the whole map', () => { z = 1; px = py = 0; place(); }));
-  svg.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(z * Math.exp(-e.deltaY * .006)); } }, { passive: false });
+  svg.addEventListener('wheel', e => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoom(z * Math.exp(-e.deltaY * .006)); } else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { e.preventDefault(); px -= e.deltaX; place(); } }, { passive: false });
   let drag = null, dragged = false;
-  svg.onpointerdown = e => { if (!e.target.closest('.dot_')) { drag = [e.clientX - px * svg.clientWidth / W, e.clientY - py * svg.clientWidth / W]; dragged = false; svg.setPointerCapture(e.pointerId); } };
-  svg.onpointermove = e => { if (drag) { const k = W / svg.clientWidth, x = (e.clientX - drag[0]) * k, y = (e.clientY - drag[1]) * k; if (Math.hypot(x - px, y - py) > 3) dragged = true; px = x; py = y; place(); } };
+  svg.onpointerdown = e => { if (e.button === 0) { e.preventDefault(); drag = [e.clientX - px * svg.clientWidth / W, e.clientY - py * svg.clientWidth / W]; dragged = false; } };
+  svg.onpointermove = e => { if (drag) { const k = W / svg.clientWidth, x = (e.clientX - drag[0]) * k, y = (e.clientY - drag[1]) * k; if (!dragged) { if (Math.hypot(x - px, y - py) < 4) return; dragged = true; tip.hidden = true; try { svg.setPointerCapture(e.pointerId); } catch {} } px = x; py = y; place(); } };
   svg.onpointerup = svg.onpointercancel = () => { drag = null; };
   svg.onclick = () => { if (!dragged && pinned) pin(null); };
+  // The press that ends a drag does not choose the person under it.
+  svg.addEventListener('click', e => { if (dragged) { e.stopPropagation(); dragged = false; } }, true);
   for (const [cls, name] of [['you', 'You'], ['co', 'With each other'], ...(far.length ? [['out', 'Outside the group']] : [])]) { const s = el('span', '', name); s.prepend(el('i', cls)); key.append(s); }
   place();
   wrap.append(svg, tools, key, tip, bar);

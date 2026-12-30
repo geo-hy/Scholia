@@ -57,12 +57,22 @@ const Papers = (() => {
   }
   const stored_ = html => html.replace(/src="(blob:[^"]+)"/g, (a, u) => PICTURES.has(u) ? `src="pic:${PICTURES.get(u).id}"` : a).replace(/\u200b/g, '');
 
+  let waiting_ = [], loose_ = false;
   async function lists() {
-    try { [list, own_] = await Promise.all([invoke('papers_list', { kind: 'papers' }), invoke('papers_list', { kind: 'templates' })]); } catch (e) { say(String(e), true); }
+    try { [list, own_, waiting_] = await Promise.all([invoke('papers_list', { kind: 'papers' }), invoke('papers_list', { kind: 'templates' }), invoke('papers_list', { kind: 'unsaved' })]); } catch (e) { say(String(e), true); }
   }
   lists().then(() => draw());
 
   // ---- The list
+  // Papers with the same name carry the day of their last change, and the time as well when the day is the same.
+  const day_ = p => { const d = new Date(p.changed * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  function apart(p) {
+    const same_ = list.filter(q => q.id !== p.id && named_(q) === named_(p));
+    if (!same_.length) return '';
+    return `-${day_(p)}${same_.some(q => day_(q) === day_(p)) ? ` ${new Date(p.changed * 1000).toTimeString().slice(0, 5)}` : ''}`;
+  }
+  const called_ = p => { const b = el('b', '', named_(p)), a = apart(p); if (a) b.append(el('span', 'day_of', a)); return b; };
+  const area = () => localStorage.area || 'Temporary';
   const named_ = p => p.label || p.title || 'Untitled', sort_ = p => TEMPLATES.find(t => t.id === p.template)?.name || own_.find(t => t.id === p.template)?.title || (p.kind === 'word' ? 'Word document' : 'Paper');
   const folders_ = () => [...new Set([...(prefs.folders || []), ...list.map(p => p.folder).filter(Boolean)])];
   async function put_in(p, folder) {
@@ -70,7 +80,7 @@ const Papers = (() => {
     try { await invoke('paper_set', { id: p.id, key: 'folder', value: folder }); } catch (e) { return say(String(e), true); }
     await lists();
     draw();
-    say(folder ? `${named_(p)} is in ${folder}.` : `${named_(p)} is out of its folder.`);
+    say(folder ? `${named_(p)} is in ${folder}.` : `${named_(p)} is in ${area()}.`);
   }
   async function add_folder(then) {
     const name = await ask_name('New folder', 'Name', '', 'Make');
@@ -94,7 +104,7 @@ const Papers = (() => {
   }
   const DEEDS = {
     name: rename_,
-    folder: (p, from) => setTimeout(() => menu(from, 'Move to', [...folders_().map(f => ['=' + f, f]), ...(p.folder ? [['=', 'No folder']] : []), null, ['new', 'New folder…']], '=' + (p.folder || ''), k => k === 'new' ? add_folder(f => put_in(p, f)) : put_in(p, k.slice(1)))),
+    folder: (p, from) => setTimeout(() => menu(from, 'Move to', [...folders_().map(f => ['=' + f, f]), ...(p.folder ? [['=', area()]] : []), null, ['new', 'New folder…']], '=' + (p.folder || ''), k => k === 'new' ? add_folder(f => put_in(p, f)) : put_in(p, k.slice(1)))),
     past: p => versions_(p),
     drop: drop_paper,
   };
@@ -123,8 +133,8 @@ const Papers = (() => {
     const row = p => {
       const item = el('div', 'item doc-row'), b = el('button', 'paper-row'), x = el('button', 'soft dots');
       const mark = el('span', 'sheet word', p.kind === 'word' ? 'Word' : 'Paper');
-      b.append(mark, el('b', '', named_(p)), el('span', 'kind_', p.kind === 'word' && !p.template ? '' : sort_(p)), el('span', 'time_', since(p.changed)));
-      b.title = named_(p);
+      b.append(mark, called_(p), el('span', 'kind_', p.kind === 'word' && !p.template ? '' : sort_(p)), el('span', 'time_', since(p.changed)));
+      b.title = named_(p) + apart(p);
       b.onclick = () => openId(p.id);
       x.append(icon('more'));
       x.setAttribute('aria-label', `More for ${named_(p)}`);
@@ -136,11 +146,20 @@ const Papers = (() => {
       item.append(b, x);
       return item;
     };
+    const unsaved = p => {
+      const item = el('div', 'item doc-row'), b = el('button', 'paper-row'), x = el('button', 'soft', 'Discard');
+      b.append(el('span', 'sheet word', 'Word'), el('b', '', named_(p)), el('span', 'kind_ not_', 'Not saved'), el('span', 'time_', since(p.changed)));
+      b.onclick = () => openWaiting(p.id);
+      x.setAttribute('aria-label', `Discard the changes to ${named_(p)}`);
+      x.onclick = async () => { if (!await ask(`Discard the changes to ${named_(p)}?`, 'The file in your mail stays as it is.', 'Discard')) return; await invoke('unsaved_drop', { id: p.id }).catch(e => say(String(e), true)); await lists(); draw(); };
+      item.append(b, x);
+      return item;
+    };
     const part = (name, papers, real) => {
-      const s = el('section', 'folder'), closed = localStorage[`closed-${name}`] === 'yes';
-      if (real || folders_().length) {
+      const s = el('section', real ? 'folder' : 'folder area_'), closed = localStorage[`closed-${name}`] === 'yes';
+      {
         const h = el('div', 'folder-head'), t = el('button', 'plain'), x = el('button', 'soft dots');
-        t.append(icon(real ? 'folder' : 'papers'), el('b', '', name), el('span', 'small', String(papers.length)));
+        t.append(icon(real ? 'folder' : 'papers'), el('b', '', real ? name : area()), el('span', 'small', String(papers.length + (real ? 0 : waiting_.length))), ...(real ? [] : [el('span', 'small', 'Until you put them in a folder')]));
         t.setAttribute('aria-expanded', String(!closed));
         t.onclick = () => { localStorage[`closed-${name}`] = closed ? '' : 'yes'; draw(); };
         h.append(t);
@@ -155,6 +174,11 @@ const Papers = (() => {
             await set_prefs('set_folders', { folders: [...new Set((prefs.folders || []).map(f => f === name ? to : f).filter(Boolean))] });
           });
           h.append(x);
+        } else {
+          x.append(icon('more'));
+          x.setAttribute('aria-label', `Rename ${area()}`);
+          x.onclick = () => menu(x, '', [['name', 'Rename…']], '', async () => { const to = await ask_name('Rename this area', 'Name', area(), 'Rename'); if (to) { localStorage.area = to; draw(); } });
+          h.append(x);
         }
         s.append(h);
       }
@@ -162,14 +186,13 @@ const Papers = (() => {
       s.ondragover = e => { if (ours(e)) { e.preventDefault(); s.classList.add('over'); } };
       s.ondragleave = e => { if (!s.contains(e.relatedTarget)) s.classList.remove('over'); };
       s.ondrop = e => { if (!ours(e)) return; e.preventDefault(); s.classList.remove('over'); const p = list.find(p => p.id === e.dataTransfer.getData('text/scholia-paper')); if (p) put_in(p, real ? name : ''); };
-      if (!closed || !s.children.length) s.append(...papers.map(row));
-      if (real && !papers.length && !closed) s.append(el('p', 'small none', 'Empty. Drag a paper here.'));
+      if (!closed) s.append(...(real ? [] : waiting_.map(unsaved)), ...papers.map(row));
+      if (!papers.length && !closed && (real || !waiting_.length)) s.append(el('p', 'small none', real ? 'Empty. Drag a paper here.' : 'Empty. Documents you open and save come here first.'));
       box.append(s);
     };
-    if (!list.length && !folders_().length) return box.append(el('p', 'empty', 'No papers yet. Start one from a journal template, or open a Word document.'));
+    if (!list.length && !waiting_.length && !folders_().length) return box.append(el('p', 'empty', 'No papers yet. Start one from a journal template, or open a Word document.'));
+    part('Not in a folder', list.filter(p => !p.folder), false);
     for (const f of folders_()) part(f, list.filter(p => p.folder === f), true);
-    const rest = list.filter(p => !p.folder);
-    if (rest.length) part('Not in a folder', rest, false);
   }
   // Removed papers.
   let gone_ = null;
@@ -198,7 +221,7 @@ const Papers = (() => {
     $('p-recent').replaceChildren(...list.slice(0, 3).map(p => {
       const b = el('button');
       b.append(el('em', '', named_(p)));
-      b.title = named_(p);
+      b.title = named_(p) + apart(p);
       if (doc?.id === p.id) b.setAttribute('aria-current', 'page');
       b.onclick = () => openId(p.id);
       return b;
@@ -288,40 +311,51 @@ const Papers = (() => {
     return { kind: 'word', name: f.name, title: got.box.querySelector('h1')?.textContent.trim() || f.name.replace(/\.[^.]*$/, ''), html: got.box.innerHTML, refs: got.refs, base: id, look: { ...look(TEMPLATES.at(-1)), font: installed.includes(font) ? font : installed[0], size, cite: numeric ? 'sup' : 'author', csl: numeric ? ['nature'] : ['apa'], numbered: false }, info: got.info, sheet: WORDLOOK.sheet(files), ...more };
   }
   // The same file opened twice is the same paper, with what was changed in it.
-  async function openFile(f, link, mail) {
+  // A file from mail is only looked at until the person presses Save. `back` says that it was opened from the message itself.
+  let from_ = null;
+  async function openFile(f, link, mail, back) {
     const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(f.data)))].slice(0, 16).map(b => b.toString(16).padStart(2, '0')).join(''), id = 'w-' + hash;
-    if (list.some(p => p.id === id)) { await openId(id); if (doc && link) doc.link = link; if (doc && mail) { doc.mail = mail; dirty = true; way_(); } return; }
+    const way = () => { from_ = back ? mail : null; way_(); };
+    if (list.some(p => p.id === id)) { if (await openId(id) === false) return; if (doc && link) doc.link = link; return way(); }
+    if (waiting_.some(p => p.id === id)) { if (await openWaiting(id) === false) return; return way(); }
     const d = await imported(f);
     // Changes in somebody else's file are tracked from the start.
-    await show({ id, changed: now(), ...d, link, mail, track: true });
-    dirty = true;
-    await save();
+    if (await show({ id, changed: now(), ...d, link, track: true }, !!mail) === false) return;
+    way();
+    if (!mail) { dirty = true; await save(); }
     const i = d.info, kept = [i.comments && `${i.comments} comment${i.comments > 1 ? 's' : ''}`, i.footnotes && `${i.footnotes} note${i.footnotes > 1 ? 's' : ''}`, i.objects && `${i.objects} drawing${i.objects > 1 ? 's' : ''} or object${i.objects > 1 ? 's' : ''}`].filter(Boolean);
-    say(`${f.name} is open, and your changes are marked.${kept.length ? ` Kept in the file: ${kept.join(', ')}.` : ''}`);
+    say(`${f.name} is open${mail ? ', and is kept only when you press Save' : ', and your changes are marked'}.${kept.length ? ` Kept in the file: ${kept.join(', ')}.` : ''}`);
   }
   // The message this file came in stays one press away.
   function way_() {
-    const m = doc?.mail, b = $('p-mail');
+    const m = from_, b = $('p-mail');
     b.hidden = !m;
     if (!m) return;
     b.textContent = m.folder === 'sent' ? 'Back to your message' : `Back to ${m.name.length > 22 ? 'the' : m.name + '\u2019s'} message`;
     b.title = m.subject;
-    b.onclick = () => { const row = !m.folder && view.rows.find(r => r.acct === m.acct && r.uid === m.uid); group = null; page = m.folder || 'inbox'; read(row || m); };
+    b.onclick = async () => { if (await leave() === false) return; const row = !m.folder && view.rows.find(r => r.acct === m.acct && r.uid === m.uid); group = null; page = m.folder || 'inbox'; read(row || m); };
   }
   async function openId(id) {
-    try { await show(await invoke('paper_load', { kind: 'papers', id })); } catch (e) { say(String(e), true); }
+    try { return await show(await invoke('paper_load', { kind: 'papers', id })); } catch (e) { say(String(e), true); }
+  }
+  // Changes to a file from mail that were neither saved nor thrown away, for example because the app was closed.
+  async function openWaiting(id) {
+    try { if (await show(await invoke('paper_load', { kind: 'unsaved', id }), true) === false) return false; changedNow = true; } catch (e) { say(String(e), true); }
   }
 
   // ---- The page
-  async function show(d) {
+  async function show(d, loose = false) {
+    if (doc && doc.id !== d.id && await leave() === false) return false;
     if (note) keep();
     note = null; open = null; adding = false;
-    if (doc && doc.id !== d.id) await leave();
     // A Word document opened with an earlier version gets its sizes and spacing now.
     if (d.kind === 'word' && d.base && !d.sheet) try { d.sheet = WORDLOOK.sheet(await invoke('unpack', { data: (await invoke('paper_load', { kind: 'files', id: d.base })).data })); } catch {}
     if (d.base && !d.feet && /(foot|end)noteReference/.test(d.html)) try { d.feet = DOCX.feet(await invoke('unpack', { data: (await invoke('paper_load', { kind: 'files', id: d.base })).data })); } catch {}
     const html = clean(await pictures(d.html));
     doc = d;
+    loose_ = loose;
+    from_ = null;
+    way_();
     final_ = false;
     asking = null;
     page = 'papers';
@@ -330,6 +364,7 @@ const Papers = (() => {
     join_(page_);
     hues = [];
     past = []; ahead = []; caret = null; changedNow = false; dirty = false;
+    $('p-saved').textContent = loose ? 'Not saved' : '';
     dress();
     tidy();
     draw();
@@ -626,7 +661,7 @@ const Papers = (() => {
   let later_ = 0;
   function touched() {
     dirty = changedNow = true;
-    $('p-saved').textContent = '';
+    $('p-saved').textContent = loose_ ? 'Not saved' : '';
     tidy();
     clearTimeout(saving_);
     saving_ = setTimeout(save, 1200);
@@ -651,11 +686,21 @@ const Papers = (() => {
     d.html = stored_(whole());
     d.changed = now();
     dirty = false;
+    // Only a safety copy, in case the app closes. It is not in the list of papers.
+    if (loose_) { $('p-saved').textContent = 'Not saved'; if (changedNow) try { await invoke('paper_save', { kind: 'unsaved', doc: d }); } catch (e) { dirty = true; say(String(e), true); } return; }
     try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d && !dirty) $('p-saved').textContent = 'Saved'; const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) nav(); } catch (e) { dirty = true; say(String(e), true); }
   }
   // Leaving a paper that belongs to a group puts the changed file there as its newest version.
   async function leave() {
     if (!doc) return;
+    if (loose_) {
+      if (changedNow) {
+        const yes = await ask(`Save ${doc.name || named_(doc)}?`, 'It came with a message and has changes that are not saved yet.', 'Save', 'Don’t save');
+        if (!yes) return false;
+        if (yes === true) { await store_(); if (loose_) return false; }
+      }
+      if (loose_) { clearTimeout(saving_); await invoke('unsaved_drop', { id: doc.id }).catch(e => say(String(e), true)); doc = null; loose_ = changedNow = dirty = false; await lists(); return; }
+    }
     await save();
     if (changedNow && doc.link) await version(true);
     doc = null;
@@ -1203,7 +1248,14 @@ const Papers = (() => {
   function store_() {
     return storing ||= (async () => {
       $('p-save').disabled = true;
-      try { dirty = true; told_(await word('save_copy')); } catch (e) { say(`The paper is saved in Scholia, but not in your folder. ${e}`, true); }
+      const was = loose_, d = doc;
+      loose_ = false;
+      dirty = true;
+      await save();
+      // Without room on the disk, for example, it stays unsaved.
+      if (dirty && was) { loose_ = true; $('p-save').disabled = false; storing = null; return; }
+      if (was) await invoke('unsaved_drop', { id: d.id }).catch(() => {});
+      try { told_(await word('save_copy')); } catch (e) { say(`The paper is saved in Scholia, but not in your folder. ${e}`, true); }
       $('p-save').disabled = false;
       storing = null;
     })();
@@ -1245,7 +1297,7 @@ const Papers = (() => {
   addEventListener('beforeprint', () => marks(true));
   addEventListener('afterprint', () => marks());
   const DO = {
-    mail: async () => { const data = await word(), g = groups.find(g => g.id === doc.link?.group), name = fileName('docx'), subject = doc.title; await leave(); write({ to: g ? g.members.map(p => p.addr).join(', ') : '', subject, files: [{ name, kind: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data }] }); },
+    mail: async () => { const data = await word(), g = groups.find(g => g.id === doc.link?.group), name = fileName('docx'), subject = doc.title; if (await leave() === false) return; write({ to: g ? g.members.map(p => p.addr).join(', ') : '', subject, files: [{ name, kind: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data }] }); },
     latex: async () => told_(await latex('export')),
     print: async () => { await save(); marks(true); await wait_paint(); await invoke('print'); },
     group: async () => {

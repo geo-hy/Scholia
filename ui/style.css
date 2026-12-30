@@ -205,3 +205,4 @@ nav button{white-space:nowrap}
 #p-panel .change .links{gap:11px}#p-panel .change .links .plain{padding:0;background:none;font-size:12px}#p-panel .change .links .plain:hover{background:none;text-decoration:underline;text-underline-offset:3px}
 .item .tools{top:9px;height:48px;padding-block:0}
 .group-card{align-items:stretch;overflow:hidden}.group-card.suggested{align-items:center}.group-card>*{max-width:100%}
+.map-svg{user-select:none;-webkit-user-select:none}.day_of{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}.area_{margin:12px 0 4px;border:1px dashed var(--line-strong);background:#F8F5F0;overflow:hidden}.area_ .folder-head .small+.small{color:var(--muted)}.not_{color:var(--clay)}

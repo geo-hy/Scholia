@@ -136,7 +136,7 @@ pub fn tidy(dir: &Path) {
         return;
     }
     let mut used = String::new();
-    let mut all: Vec<PathBuf> = ["papers", "removed", "groups", "templates"].iter().flat_map(|s| files(s)).collect();
+    let mut all: Vec<PathBuf> = ["papers", "unsaved", "removed", "groups", "templates"].iter().flat_map(|s| files(s)).collect();
     all.extend(files("versions").iter().flat_map(|d| std::fs::read_dir(d).into_iter().flatten().flatten().map(|f| f.path())));
     all.push(dir.join("drafts.json"));
     for f in all.iter().filter(|f| f.exists()) {
@@ -180,6 +180,12 @@ pub fn restore(dir: &Path, id: &str) -> Res<()> {
         return Err("This paper is already in the list.".into());
     }
     std::fs::rename(path(dir, "removed", id)?, to).map_err(|e| format!("The document could not be put back: {e}"))
+}
+
+/// Removes the safety copy of a document that was not saved. It may not exist.
+pub fn unsaved_drop(dir: &Path, id: &str) -> Res<()> {
+    let f = path(dir, "unsaved", id)?;
+    if f.exists() { std::fs::remove_file(f).map_err(|e| format!("The unsaved changes could not be deleted: {e}")) } else { Ok(()) }
 }
 
 /// Deletes a removed paper for good.
@@ -302,6 +308,10 @@ mod tests {
         drop(&dir, "papers", "a-1").unwrap();
         assert_eq!(list(&dir, "papers").len(), 1);
         assert!(dir.join("removed/a-1.json").exists());
+        save(&dir, "unsaved", &json!({ "id": "u", "html": "x" })).unwrap();
+        unsaved_drop(&dir, "u").unwrap();
+        unsaved_drop(&dir, "u").unwrap();
+        assert!(list(&dir, "unsaved").is_empty());
         save(&dir, "groups", &json!({ "id": "g", "members": [{ "addr": "a@x.org" }] })).unwrap();
         assert_eq!(list(&dir, "groups")[0]["members"][0]["addr"], "a@x.org");
         assert!(load(&dir, "papers", "../mail").is_err() && save(&dir, "papers", &json!({ "id": "" })).is_err());
