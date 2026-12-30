@@ -1,13 +1,16 @@
-# The server for shared folders
+# The server for sharing
 
 A Cloudflare Worker that puts the changes of all writers in one order and passes them on. It also serves the web page, which is the same editor as in the app. Everything it stores is encrypted by the writers.
 
 You need Node and an account at Cloudflare; the free plan is enough for a group of co-authors.
 
-1. `./build.sh` puts the web page together in `site`.
-2. `npx wrangler login` signs in to your account.
-3. `npx wrangler secret put MAKE` sets a code of your choice. Only people with this code can make new shared folders. Co-authors do not need it.
-4. `npx wrangler deploy` starts the server and shows its address.
-5. In Scholia, open Write, press the dots of a folder, and choose Share. The first time it asks for the address and the code.
+1. `npx wrangler login` signs in to your account.
+2. `./deploy.sh` puts the web page together, starts the server and shows its address.
+3. `npx wrangler secret put MAKE` sets the code of the owner. Use a long random one, such as the output of `openssl rand -hex 24`.
+4. In Scholia, open Settings, Sharing, and enter the address and the code as one piece: `name.your-account.workers.dev/the-code`.
+
+## Codes for others
+
+The owner sees "Give someone a code" under Settings, Sharing. Each person gets a code of their own, with a limit for how many papers and folders it shares at a time. A code can be stopped, with or without ending what it shares now. The server keeps only a print of each code, so a lost code is replaced by a new one. Co-authors who only open a link need no code.
 
 To try it on your own computer, put `MAKE=some-code` in `.dev.vars` and run `npx wrangler dev`.

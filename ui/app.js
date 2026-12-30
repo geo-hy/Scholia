@@ -450,11 +450,11 @@ function accounts(box) {
   m.id = 'more';
   b.onclick = () => { adding = true; draw(); $('user-in').focus(); };
   m.append(b);
-  box.append(m, writing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
+  box.append(m, writing(), sharing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.8.2';
+const VERSION = '0.9';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -479,6 +479,49 @@ function writing() {
   f.append(l, go, d);
   const box = el('div');
   box.append(el('h2', '', 'Write'), f);
+  return box;
+}
+// The code for sharing. Who owns the server also gives codes to others here.
+let codes_ = null, asked_ = '';
+async function desk(m) { try { codes_ = await SHARE.desk(...prefs.share, m); } catch (e) { say(String(e), true); return false; } draw(); return true; }
+async function give_code() {
+  $('c-name').value = ''; $('c-most').value = '5';
+  $('cod').showModal();
+  const yes = await new Promise(done => { $('cod').querySelector('form').onsubmit = e => { e.preventDefault(); $('cod').close(); done(true); }; $('c-no').onclick = () => { $('cod').close(); done(false); }; $('cod').oncancel = () => done(false); });
+  if (!yes) return;
+  const code = SHARE.code(), name = $('c-name').value.trim();
+  if (await desk({ do: 'add', name, most: +$('c-most').value, hash: await SHARE.print(code) })) { const p = SHARE.pass(prefs.share[0], code); if (await ask_name(`The code for ${name}`, 'Send it to them yourself. It is shown only this once.', p, 'Copy')) navigator.clipboard.writeText(p).then(() => say('The code is copied.'), () => {}); }
+}
+function sharing() {
+  const box = el('div'), c = el('div', 'manner'), b = el('button', 'soft', prefs.share ? 'Change the code' : 'Enter a code');
+  b.onclick = () => Papers.server_(true);
+  const say_ = prefs.share ? `You can share papers and folders on ${prefs.share[0].replace(/^https?:\/\//, '')}.` : 'With a code you can share your own papers and folders. Links from others open without one.';
+  const r = el('div', 'links');
+  r.append(b);
+  c.append(el('p', '', say_));
+  // Asked once for each code; the answer is a list only for the owner.
+  if (prefs.share && asked_ !== prefs.share.join()) { asked_ = prefs.share.join(); codes_ = null; SHARE.desk(...prefs.share, { do: 'list' }).then(l => { codes_ = l; if (l && page === 'accounts') draw(); }, () => { asked_ = ''; }); }
+  if (codes_) {
+    const add = el('button', 'go', 'Give someone a code');
+    add.onclick = give_code;
+    r.prepend(add);
+    const l = el('div', 'codes');
+    for (const x of codes_) {
+      const row = el('div', 'code' + (x.off ? ' off' : '')), more = el('button', 'soft dots');
+      more.append(icon('more'));
+      more.setAttribute('aria-label', `More for ${x.name}`);
+      more.onclick = () => menu(more, '', [...(x.off ? [['on', 'Allow again'], ...(x.n ? [] : [['drop', 'Remove from the list']])] : [['off', 'Stop the code', 'What is shared now goes on']]), ...(x.n ? [['end', 'Stop it and end their shares…', 'Everyone keeps their copy']] : []), null, ...[1, 5, 20].filter(n => n !== x.most).map(n => ['m' + n, `Allow ${n} at a time`])], '', async k => {
+        if (k === 'end' && !await ask(`End everything ${x.name} shares?`, 'Their links stop working and the papers are deleted from the server. Everyone keeps the copy they have now.', 'End')) return;
+        desk(k[0] === 'm' ? { do: 'most', id: x.id, most: +k.slice(1) } : { do: k, id: x.id });
+      });
+      row.append(el('b', '', x.name), el('span', 'small', `${x.off ? 'Stopped. ' : ''}${x.n} of ${x.most} shared`), more);
+      l.append(row);
+    }
+    if (!codes_.length) l.append(el('p', 'small', 'Nobody else has a code yet. People with a code can share on your server. Everyone they invite needs only the link.'));
+    c.append(l);
+  }
+  c.append(r);
+  box.append(el('h2', '', 'Sharing'), c);
   return box;
 }
 // The name on mail from an account, and its signature. Half-typed text survives a refresh.
@@ -1268,10 +1311,10 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.8', items: [
-  ['papers', 'Revising', 'Editing writes straight into the text, with no marks shown. Revising does the same in dark red or royal blue.'],
-  ['papers', 'Citations in blue', 'Citations and names of figures and tables are royal blue on the page. The color menu “A” changes that.'],
-  ['folder', 'Shared folders', 'Share a folder of papers with a link, and write in the same text at the same time. This needs a sharing server of your own.'],
+const NEWS = { id: '0.9', items: [
+  ['folder', 'Share a paper or a folder', 'Press Share, choose from the list, and send the link. Whoever has it can write along, in a browser or in Scholia.'],
+  ['papers', 'Attach from Write', 'Attach files in a message can take papers straight from Write, as Word documents.'],
+  ['people', 'Needs your reply', 'Only mail addressed to you is there. Mail with you in copy is marked Cc and has its own part of the inbox.'],
 ] };
 function guide(all) {
   $('u-title').textContent = all ? 'What Scholia does' : 'New in this version';
@@ -1307,7 +1350,31 @@ $('w-from').onclick = () => menu($('w-from'), '', senders().map(([k, u, f]) => [
 $('w-back').onclick = close;
 $('w-more').onclick = () => { extra(true); $('w-cc').focus(); };
 $('w-drop').onclick = () => discard(gather());
-$('w-attach').onclick = () => $('w-pick').click();
+$('w-attach').onclick = () => menu($('w-attach'), '', [['folder', 'From this computer…'], ['papers', 'From Write…', 'As a Word document']], '', k => k === 'folder' ? $('w-pick').click() : from_write());
+// Papers from Write, chosen from a list. Each becomes a Word file, as it is now.
+function from_write() {
+  const all = Papers.all(), box = $('f-list'), folders = [...new Set(all.map(p => p.folder))].sort((a, b) => !a - !b || a.localeCompare(b));
+  if (!all.length) return say('There are no papers in Write yet.');
+  box.replaceChildren(...folders.flatMap(f => [el('p', 'small', f || Papers.area()), ...all.filter(p => p.folder === f).map(p => { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.value = p.id; c.onchange = () => { $('f-yes').disabled = !box.querySelector(':checked'); }; l.append(c, el('span', '', p.name)); return l; })]));
+  $('f-yes').disabled = true;
+  $('frw').showModal();
+}
+$('f-no').onclick = () => $('frw').close();
+$('frw').querySelector('form').onsubmit = async e => {
+  e.preventDefault();
+  const d = note, ids = [...$('f-list').querySelectorAll(':checked')].map(c => c.value);
+  $('frw').close();
+  $('w-attach').disabled = true;
+  $('w-attach').textContent = 'Adding';
+  for (const id of ids) try {
+    const f = await Papers.file_of(id);
+    if (d.files.reduce((n, x) => n + x.data.length * .75, f.data.length * .75) > 18e6) { say(`${f.name} was not added: files of more than 18 MB together do not fit in one message.`, true); continue; }
+    d.files.push({ name: f.name, kind: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: f.data });
+    if (note === d) attached();
+  } catch (x) { say(String(x), true); }
+  $('w-attach').disabled = false;
+  $('w-attach').textContent = 'Attach files';
+};
 $('w-pick').onchange = () => { attach([...$('w-pick').files]); $('w-pick').value = ''; };
 $('write').oninput = e => {
   if (e.target === $('w-pick')) return;
@@ -1527,6 +1594,7 @@ $('sign-in').onsubmit = async e => {
 };
 (async () => {
   if (BESIDE_ID) {
+    if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));
     [view, prefs] = await Promise.all([invoke('list'), invoke('settings')]);
     await Papers.openId(BESIDE_ID);
     $('b-close').onclick = () => parent.Papers.close();
@@ -1551,5 +1619,7 @@ async function web_start() {
   page = 'papers';
   draw();
   if (!prefs.author) await web_name();
+  // Without a name one is given, so that the others can tell people apart.
+  if (!prefs.author) { await set_prefs('set_author', { name: `Guest ${10 + crypto.getRandomValues(new Uint8Array(1))[0] % 90}` }); view = await invoke('list'); draw(); say(`You appear as ${prefs.author}. Click that name at the bottom left to change it.`); }
   if (location.hash.length > 30) await Papers.join(location.origin + '/' + location.hash);
 }

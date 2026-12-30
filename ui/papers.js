@@ -182,8 +182,8 @@ const Papers = (() => {
     draw();
   }
   async function drop_paper(p) {
-    if (!await ask(`Remove ${named_(p)}?`, `${p.shared ? 'It leaves the shared folder too, and the others keep the copy they have now. ' : ''}It goes to Trash, under Write, and stays there for a month. You can put it back until then.`, 'Remove')) return;
-    if (p.shared && shares.has(p.shared)) await take_out(p, shares.get(p.shared));
+    if (!await ask(`Remove ${named_(p)}?`, `${shares.has(p.shared) && !shares.get(p.shared).one ? 'It leaves the shared folder too, and the others keep the copy they have now. ' : ''}It goes to Trash, under Write, and stays there for a month. You can put it back until then.`, 'Remove')) return;
+    if (shares.get(p.shared)?.one) { if (await stop_share(shares.get(p.shared)) !== true) return; } else if (p.shared && shares.has(p.shared)) await take_out(p, shares.get(p.shared));
     try { await invoke('paper_drop', { kind: 'papers', id: p.id }); } catch (e) { say(String(e), true); }
     await lists();
     draw();
@@ -215,17 +215,21 @@ const Papers = (() => {
     if (!$('vers').open) $('vers').showModal();
   }
   $('v-no').onclick = () => $('vers').close();
+  const link_menu = f => [['link', 'Copy the link'], ...(WEB ? [] : [['mail', 'Invite by email…', 'You send the message yourself']]), ['stop', f.owner ? 'Stop sharing…' : 'Leave…']];
+  const LINKS = { link: f => copy_link(f), mail: f => invite(f), stop: f => stop_share(f) };
   function shelf_(box) {
     const row = p => {
       const item = el('div', 'item doc-row'), b = el('button', 'paper-row'), x = el('button', 'soft dots');
       const mark = el('span', 'sheet word', p.kind === 'word' ? 'Word' : 'Paper');
       b.append(mark, called_(p), el('span', 'kind_', p.main ? `Supplement of ${named_(list.find(q => q.id === p.main) || { title: 'another paper' })}` : p.kind === 'word' && !p.template ? '' : sort_(p)), el('span', 'time_', since(p.changed)));
+      const f = shares.get(p.shared);
+      if (f?.one) b.children[1].append(el('span', 'shared_', wires.get(f.id)?.up ? 'Shared' : 'Shared, offline'));
       b.title = named_(p) + apart(p);
       b.onclick = () => openId(p.id);
       x.append(icon('more'));
       x.setAttribute('aria-label', `More for ${named_(p)}`);
       x.setAttribute('aria-haspopup', 'menu');
-      x.onclick = () => menu(x, '', [['name', 'Rename…'], ['folder', 'Move to a folder'], ['past', 'Earlier versions…'], null, ['drop', 'Remove']], '', k => DEEDS[k](p, x));
+      x.onclick = () => menu(x, '', [['name', 'Rename…'], ['folder', 'Move to a folder'], ['past', 'Earlier versions…'], null, ...(f?.one ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['drop', 'Remove']], '', k => k === 'share' ? share_what('p:' + p.id) : LINKS[k] ? LINKS[k](f) : DEEDS[k](p, x));
       item.oncontextmenu = e => { e.preventDefault(); x.click(); };
       item.draggable = true;
       item.ondragstart = e => { e.dataTransfer.setData('text/scholia-paper', p.id); e.dataTransfer.effectAllowed = 'move'; };
@@ -254,11 +258,9 @@ const Papers = (() => {
           x.setAttribute('aria-label', `More for the folder ${name}`);
           const f = share_of(name);
           if (f) t.append(el('span', 'shared_', wires.get(f.id)?.up ? 'Shared' : 'Shared, offline'));
-          x.onclick = () => menu(x, '', [...(f ? [['link', 'Copy the link'], ...(WEB ? [] : [['mail', 'Invite by email…', 'You send the message yourself']]), ['stop', f.owner ? 'Stop sharing…' : 'Leave…']] : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the folder', 'The papers in it stay']])], '', async k => {
-            if (k === 'share') return share_folder(name);
-            if (k === 'link') return copy_link(f);
-            if (k === 'mail') return invite(f);
-            if (k === 'stop') return stop_share(f);
+          x.onclick = () => menu(x, '', [...(f ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the folder', 'The papers in it stay']])], '', async k => {
+            if (k === 'share') return share_what('f:' + name);
+            if (LINKS[k]) return LINKS[k](f);
             const to = k === 'name' ? await ask_name('Rename the folder', 'Name', name, 'Rename') : '';
             if (k === 'name' && (!to || to === name)) return;
             if (f) { f.name = f.called = to; await invoke('paper_save', { kind: 'shared', doc: { ...f, title: to } }); wires.get(f.id)?.flush(); if (doc?.shared === f.id) doc.folder = to; }
@@ -988,7 +990,7 @@ const Papers = (() => {
     if (d.main && d.main !== doc.id) return say('This document is already the supplement of another paper.', true);
     d.main = doc.id;
     await put_paper(d);
-    if (doc.shared && !d.shared && d.folder === doc.folder) await hold_(d, shares.get(doc.shared));
+    if (doc.shared && !shares.get(doc.shared)?.one && !d.shared && d.folder === doc.folder) await hold_(d, shares.get(doc.shared));
     doc.supp = [...new Set([...(doc.supp || []), id])];
     asides_.delete(id);
     dirty = true;
@@ -1025,7 +1027,7 @@ const Papers = (() => {
   async function beside(id) {
     const f = $('p-beside');
     if (beside_id === id) return;
-    if (id && (doc?.shared || list.find(p => p.id === id)?.shared)) { say('Documents of a shared folder open in a tab of their own.'); await openId(id); return; }
+    if (id && list.find(p => p.id === id)?.shared) { say('A shared document opens in a tab of its own.'); await openId(id); return; }
     if (beside_id) { try { if (await frame_().Papers.leave() === false) return false; } catch {} f.src = 'about:blank'; await lists(); asides_.delete(beside_id); }
     beside_id = id;
     f.hidden = $('g-beside').hidden = !id;
@@ -1040,7 +1042,9 @@ const Papers = (() => {
   const REFS = '<div class="refs" contenteditable="false"></div>', ALIKE = ['title', 'label', 'template', 'kind', 'look', 'refs', 'sheet', 'map', 'base', 'feet', 'main', 'supp'];
   const canon = x => Array.isArray(x) ? x.map(canon) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => [k, canon(x[k])])) : x;
   const about_ = d => JSON.stringify(canon(Object.fromEntries(ALIKE.filter(k => d[k] !== undefined && d[k] !== null).map(k => [k, d[k]]))));
-  const share_of = name => [...shares.values()].find(f => f.name === name && !f.over);
+  const share_of = name => [...shares.values()].find(f => f.name === name && !f.one && !f.over);
+  // What is shared: a folder, or one paper, which goes by its own name.
+  const title_of = f => f.one ? named_((doc?.shared === f.id && doc) || list.find(p => p.shared === f.id) || { title: f.called || f.name }) : f.called || f.name;
   const plain_ = h => /^<div[^>]*class="refs/.test(h) ? REFS : stored_(h).replace(/ data-far="\d+"/, '').replace(/^(<[^>]*class="[^"]*?)\s?\blit\b/, '$1');
   const by_place = m => [...m].filter(([b]) => b).sort((x, y) => x[1].p < y[1].p ? -1 : x[1].p > y[1].p ? 1 : x[0] < y[0] ? -1 : 1);
   const live_ = d => !!doc && doc.id === d && !!doc.shared && page_.dataset.of === d;
@@ -1194,7 +1198,7 @@ const Papers = (() => {
     if (!m?.get('')?.h) return;
     const old = await invoke('paper_load', { kind: 'papers', id: d }).catch(() => null) || { id: d, track: false }, list_ = by_place(m).filter(([, x]) => x.h !== null);
     for (const k of ALIKE) if (k in o) old[k] = o[k]; else delete old[k];
-    Object.assign(old, { shared: f.id, folder: f.name, html: list_.map(([, x]) => x.h).join(''), order: list_.map(([b, x]) => [b, x.p]), changed: now() });
+    Object.assign(old, { shared: f.id, folder: f.one ? old.folder || '' : f.name, html: list_.map(([, x]) => x.h).join(''), order: list_.map(([b, x]) => [b, x.p]), changed: now() });
     old.refs ||= {}; old.look ||= {}; old.kind ||= 'paper';
     await invoke('paper_save', { kind: 'papers', doc: old });
     if (o.base) need_(o.base);
@@ -1208,14 +1212,14 @@ const Papers = (() => {
       name: me,
       papers: () => ['_', ...[...held.keys()].filter(d => home_.get(d) === f.id)],
       mine: d => {
-        if (d === '_') return f.name ? new Map([['', { h: JSON.stringify({ name: f.called || f.name }), p: '' }]]) : null;
+        if (d === '_') return f.name ? new Map([['', { h: JSON.stringify({ name: f.called || f.name, ...(f.one ? { one: true } : {}) }), p: '' }]]) : null;
         if (live_(d)) return pieces_here();
         if (!held.has(d)) { held.set(d, new Map()); home_.set(d, f.id); }
         return held.get(d);
       },
-      quiet: (d, b, is) => { if (d === '_' && is.h) named_share(f, JSON.parse(is.h).name); },
+      quiet: (d, b, is) => { if (d === '_' && is.h) named_share(f, JSON.parse(is.h)); },
       show: (d, b, is) => {
-        if (d === '_') { if (is.h) named_share(f, JSON.parse(is.h).name); return; }
+        if (d === '_') { if (is.h) named_share(f, JSON.parse(is.h)); return; }
         if (!b && is.h === null) return out_(d, f);
         if (live_(d)) { show_piece(b, is); held.get(d)?.set(b, is); return; }
         const m = held.get(d); is.h === null ? m.delete(b) : m.set(b, { h: is.h, p: is.p }); stale_.add(d);
@@ -1225,19 +1229,20 @@ const Papers = (() => {
         keep_share(f);
       },
       kept: () => { keep_share(f); give_(f); shown_state(); },
-      state: shown_state,
+      state: () => { shown_state(); if (page === 'papers' && !doc && !$('menu').matches(':popover-open')) draw(); },
       calm: () => composing ? new Promise(r => { const t = setInterval(() => { if (!composing) { clearInterval(t); r(); } }, 60); }) : null,
       here: (who, x) => { others_.set(who, { ...x, f: f.id, at: Date.now() }); who_(); },
       left: who => { others_.delete(who); who_(); },
       come: () => here_(true),
       ended: () => { over_(f, 'The person who shared it has stopped sharing.'); },
-      no: why => { if (why === 'full') say(`${f.name} is full. Remove pictures you do not need.`, true); else if (why === 'large') say('A paragraph is too large to share.', true); else over_(f, why === 'none' ? (f.owner ? 'The sharing server did not accept its code.' : 'It is not there any more.') : 'The link is not right.'); },
+      no: why => { if (why === 'full') say(`${f.name} is full. Remove pictures you do not need.`, true); else if (why === 'large') say('A paragraph is too large to share.', true); else if (why === 'code' || why === 'most') over_(f, '').then(() => say(why === 'most' ? 'Your code allows no more shares at the same time. Stop one of them first.' : 'The sharing server does not take your code. You can change it under Settings.', true)); else over_(f, why === 'none' ? (f.owner ? 'The sharing server did not accept its code.' : 'It is not there any more.') : 'The link is not right.'); },
       trouble: e => say(`Sharing had a problem: ${e?.message || e}`, true),
     });
     wires.set(f.id, w);
     w.start();
   }
-  function named_share(f, name) {
+  function named_share(f, { name, one }) {
+    if (one) { if (!f.one) { f.one = true; f.name = f.called = name; for (const [d, h] of home_) if (h === f.id) stale_.add(d); keep_share(f); } return; }
     if (f.called === name && f.name) return;
     const was = f.name;
     f.called = name;
@@ -1249,24 +1254,25 @@ const Papers = (() => {
   // A paper leaves the shared folder. Everyone keeps a copy of their own.
   async function out_(d, f) {
     held.delete(d); home_.delete(d); spot_.delete(d); stale_.delete(d);
-    if (doc?.id === d) { delete doc.shared; doc.folder = ''; dirty = true; await save(); shown_state(); who_(); say(`${named_(doc)} was taken out of ${f.name}. Your copy stays here.`); }
+    if (doc?.id === d) { delete doc.shared; doc.folder = ''; dirty = true; await save(); shown_state(); who_(); say(`${named_(doc)} was taken out of ${title_of(f)}. Your copy stays here.`); }
     else { const p = await invoke('paper_load', { kind: 'papers', id: d }).catch(() => null); if (p) { delete p.shared; delete p.order; p.folder = ''; await invoke('paper_save', { kind: 'papers', doc: p }).catch(() => {}); } }
     await lists(); draw();
   }
   async function over_(f, why) {
+    const title = title_of(f);
     wires.get(f.id)?.stop(); wires.delete(f.id);
     shares.delete(f.id);
     for (const [d, h] of [...home_]) if (h === f.id) { held.delete(d); home_.delete(d); if (doc?.id === d) { delete doc.shared; dirty = true; await save(); } else { const p = await invoke('paper_load', { kind: 'papers', id: d }).catch(() => null); if (p) { delete p.shared; delete p.order; await invoke('paper_save', { kind: 'papers', doc: p }).catch(() => {}); } } }
     await invoke('paper_drop', { kind: 'shared', id: f.id }).catch(() => {});
     for (const [k, o] of others_) if (o.f === f.id) others_.delete(k);
     await lists(); shown_state(); who_(); if (!doc) draw();
-    if (why) say(`${f.name || 'The folder'} is not shared any more. ${why} Your copies stay here.`);
+    if (why) say(`${title || 'The folder'} is not shared any more. ${why} ${f.one ? 'Your copy stays' : 'Your copies stay'} here.`);
   }
   async function hold_(p, f) {
     const d = doc?.id === p.id ? (await save(), doc) : await invoke('paper_load', { kind: 'papers', id: p.id });
     // Pictures inside the text become files, which can be sent on their own.
     if (doc !== d && /src="data:image/.test(d.html)) d.html = stored_(await pictures(d.html));
-    d.shared = f.id; d.folder = f.name;
+    d.shared = f.id; if (!f.one) d.folder = f.name;
     f.out = (f.out || []).filter(x => x !== d.id);
     home_.set(d.id, f.id);
     held.set(d.id, doc === d ? (page_.dataset.of = d.id, pieces_here()) : pieces_of(d));
@@ -1307,36 +1313,56 @@ const Papers = (() => {
   function shown_state() {
     const f = doc?.shared && shares.get(doc.shared), b = $('p-live'), w = f && wires.get(f.id);
     b.hidden = !f;
-    if (f) { b.textContent = w?.up ? 'Shared' : 'Offline'; b.classList.toggle('off', !w?.up); b.title = w?.up ? `In the shared folder ${f.name}. Changes appear for everyone at once.` : 'Not connected. What you write is kept here and sent when the connection is back.'; }
+    if (f) { b.textContent = w?.up ? 'Shared' : 'Offline'; b.classList.toggle('off', !w?.up); b.title = w?.up ? `${f.one ? 'Shared by a link' : `In the shared folder ${f.name}`}. Changes appear for everyone at once.` : 'Not connected. What you write is kept here and sent when the connection is back.'; }
   }
 
   // ---- Sharing a folder, and accepting one
-  async function server_() {
-    if (localStorage.shareServer && localStorage.shareCode) return true;
-    const a = await ask_name('Your sharing server', 'Address of the server', localStorage.shareServer || 'https://', 'Next');
-    if (!a) return false;
-    if (!/^https:\/\/[^/\s]+\/?$|^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(a)) { say('The address starts with https:// and is only the name of the server.', true); return false; }
-    const c = await ask_name('Your sharing server', 'Code for making folders', '', 'Save');
-    if (!c) return false;
-    localStorage.shareServer = a.replace(/\/$/, ''); localStorage.shareCode = c;
-    return true;
+  // The server and the code for it are kept in the settings, and typed once, as one piece.
+  async function server_(again) {
+    if (WEB) { if (localStorage.shareServer) return [localStorage.shareServer, localStorage.shareCode]; say('To share your own papers, use the Scholia app. What others share with you opens here.'); return null; }
+    if (prefs.share && !again) return prefs.share;
+    const c = await ask_name('Sharing needs a code', 'Paste the code you were given. Links from others open without one.', '', 'Save');
+    if (!c) return null;
+    const p = SHARE.unpass(c);
+    if (!p) { say('That is not a sharing code. It looks like name-of-the-server/letters-and-numbers.', true); return null; }
+    if (!await set_prefs('set_share', { server: p[0], code: p[1] })) return null;
+    return prefs.share;
   }
-  async function share_folder(name) {
-    if (share_of(name)) return copy_link(share_of(name));
-    if (!await server_()) return;
-    const mine_ = list.filter(p => p.folder === name);
-    if (!await ask(`Share ${name}?`, `Everyone who has the link can read, change and comment on the ${mine_.length === 1 ? 'paper' : `${mine_.length} papers`} in it. Nobody gets a message until you send the link yourself.`, 'Share')) return;
-    const f = { ...SHARE.make(localStorage.shareServer, localStorage.shareCode), name, called: name, changed: now() };
+  // One dialog for all: a paper or a folder, from a list. `first` is "p:" and an id, or "f:" and a name.
+  async function share_what(first) {
+    const at_ = await server_();
+    if (!at_) return;
+    const pick = $('h-what'), group = (name, l) => { if (!l.length) return ''; const g = document.createElement('optgroup'); g.label = name; g.append(...l.map(([v, n]) => new Option(n, v))); return g; };
+    const now_ = doc && !loose_ ? list.find(p => p.id === doc.id) || doc : null, papers = [...(now_ ? [now_] : []), ...list.filter(p => p.id !== now_?.id)];
+    pick.replaceChildren(group('Papers', papers.map(p => ['p:' + p.id, named_(p) + apart(p)])), group('Folders', folders_().map(f => { const n = list.filter(p => p.folder === f).length; return ['f:' + f, `${f} (${n} ${n === 1 ? 'paper' : 'papers'})`]; })));
+    if (!pick.options.length) return say('There is nothing to share yet.');
+    if (first) pick.value = first;
+    const of_ = v => v.startsWith('f:') ? share_of(v.slice(2)) : shares.get(papers.find(p => p.id === v.slice(2))?.shared);
+    const told = () => { const v = pick.value, f = of_(v), one = v.startsWith('p:'); $('h-yes').textContent = f ? 'Copy the link' : 'Share'; $('h-text').textContent = f ? (one && !f.one ? `This paper is in the shared folder ${f.name}. The link opens the whole folder.` : 'It is shared already.') : `Everyone who has the link can read, change and comment on ${one ? 'this paper' : 'all papers in this folder'}, in a browser or in Scholia. ${one ? 'Other papers stay private. ' : ''}Nobody gets a message until you send the link yourself.`; };
+    pick.onchange = told; told();
+    $('shr').showModal(); pick.focus();
+    const v = await new Promise(done => { $('shr').querySelector('form').onsubmit = e => { e.preventDefault(); $('shr').close(); done(pick.value); }; $('h-no').onclick = () => { $('shr').close(); done(''); }; $('shr').oncancel = () => done(''); });
+    if (!v) return;
+    if (of_(v)) return copy_link(of_(v));
+    const one = v.startsWith('p:'), id = v.slice(2), mine_ = one ? papers.filter(p => p.id === id) : list.filter(p => p.folder === id), name = one ? named_(mine_[0]) : id;
+    // A paper that is shared alone cannot be in a shared folder as well.
+    const alone = one ? null : mine_.find(p => shares.get(p.shared)?.one);
+    if (alone) return say(`${named_(alone)} is shared on its own. Stop sharing it first, or take it out of this folder.`, true);
+    const f = { ...SHARE.make(...at_), name, called: name, changed: now(), ...(one ? { one: true } : {}) };
     shares.set(f.id, f);
     for (const p of mine_) await hold_(p, f);
     await invoke('paper_save', { kind: 'shared', doc: { ...f, title: name } });
     wire(f);
-    await lists(); draw();
+    // The link is given out once the server has taken it.
+    for (let i = 0; i < 80 && shares.has(f.id) && !wires.get(f.id)?.up; i++) await new Promise(r => setTimeout(r, 100));
+    await lists(); draw(); shown_state();
+    if (!shares.has(f.id)) return;
+    if (!wires.get(f.id)?.up) return say('The sharing server does not answer now. The link works as soon as the paper shows “Shared”.', true);
     copy_link(f);
   }
-  async function copy_link(f) { try { await navigator.clipboard.writeText(SHARE.link(f)); say(`The link to ${f.name} is copied. Whoever has it can read and change the papers.`); } catch { ask_name('Link to the folder', 'Copy this link', SHARE.link(f), 'Done'); } }
+  async function copy_link(f) { try { await navigator.clipboard.writeText(SHARE.link(f)); say(`The link to ${title_of(f)} is copied. Whoever has it can read and change ${f.one ? 'this paper' : 'the papers'}.`); } catch { ask_name(f.one ? 'Link to the paper' : 'Link to the folder', 'Copy this link', SHARE.link(f), 'Done'); } }
   // Opens a new message with the link. The person sends it.
-  function invite(f) { write({ subject: `${f.called || f.name}: shared folder`, body: `\n\nI would like to share the folder "${f.called || f.name}" with you. You can read, change and comment on the papers in it at this link, in the browser or in Scholia:\n\n${SHARE.link(f)}\n\nPlease keep the link to yourself: whoever has it can change the papers.` }); }
+  function invite(f) { const n = title_of(f), it = f.one ? 'paper' : 'folder'; write({ subject: `${n}: shared ${it}`, body: `\n\nI would like to share the ${it} "${n}" with you. You can read, change and comment on ${f.one ? 'it' : 'the papers in it'} at this link, in the browser or in Scholia:\n\n${SHARE.link(f)}\n\nPlease keep the link to yourself: whoever has it can change ${f.one ? 'the paper' : 'the papers'}.` }); }
   async function join_folder(text) {
     const link = text || await ask_name('Open a shared folder', 'Link you received', '', 'Open');
     if (!link) return;
@@ -1348,20 +1374,24 @@ const Papers = (() => {
     await invoke('paper_save', { kind: 'shared', doc: { ...f, title: '', changed: now() } });
     say('Opening the shared folder.');
     wire(shares.get(f.id));
+    for (let i = 0; i < 40 && !list.some(p => p.shared === f.id); i++) await new Promise(r => setTimeout(r, 300));
+    const p = shares.get(f.id)?.one && list.find(p => p.shared === f.id);
+    if (p) await openId(p.id);
     return f.id;
   }
   async function stop_share(f) {
     if (f.owner) {
-      if (!await ask(`Stop sharing ${f.name}?`, 'The link stops working and the papers are deleted from the server. Everyone keeps the copy they have now.', 'Stop sharing')) return;
+      if (!await ask(`Stop sharing ${title_of(f)}?`, `The link stops working and the ${f.one ? 'paper is' : 'papers are'} deleted from the server. Everyone keeps the copy they have now.`, 'Stop sharing')) return;
       if (!wires.get(f.id)?.up || !wires.get(f.id).end()) return say('There is no connection to the server now. Try again when it is back.', true);
-      return over_(f, '');
+      await over_(f, ''); return true;
     }
-    if (await ask(`Leave ${f.name}?`, 'You no longer get the changes of others. Your copies stay here.', 'Leave')) over_(f, '');
+    if (await ask(`Leave ${title_of(f)}?`, 'You no longer get the changes of others. What you have now stays here.', 'Leave')) { await over_(f, ''); return true; }
   }
   // Moving a paper into or out of a shared folder.
   async function moved_share(p, folder) {
     const from = p.shared && shares.get(p.shared), to = share_of(folder);
     if (from === to) return true;
+    if (from?.one) { if (!to) return true; say(`${named_(p)} is shared on its own. Stop sharing it before it goes into a shared folder.`, true); return false; }
     if (from) {
       if (!await ask(`Take ${named_(p)} out of ${from.name}?`, 'It is no longer shared. The others keep the copy they have now.', 'Take it out')) return false;
       await take_out(p, from);
@@ -2240,16 +2270,11 @@ const Papers = (() => {
   const DO = {
     link: () => copy_link(shares.get(doc.shared)),
     invite: async () => { const f = shares.get(doc.shared); if (await leave() === false) return; invite(f); },
+    stop: () => stop_share(shares.get(doc.shared)),
     together: async () => {
       if (loose_) return say('Save this document first.');
-      const name = await ask_name('Write together', 'Name of the shared folder', doc.folder || named_(doc), 'Next');
-      if (!name) return;
-      if (!folders_().includes(name)) await set_prefs('set_folders', { folders: [...folders_(), name] });
-      await save();
-      if (share_of(name)) return doc.shared === share_of(name).id ? copy_link(share_of(name)) : put_in(doc, name);
-      doc.folder = name; dirty = true;
       await save(); await lists();
-      await share_folder(name);
+      await share_what('p:' + doc.id);
     },
     mail: async () => { const data = await word(), g = groups.find(g => g.id === doc.link?.group), name = fileName('docx'), subject = doc.title; if (await leave() === false) return; write({ to: g ? g.members.map(p => p.addr).join(', ') : '', subject, files: [{ name, kind: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data }] }); },
     latex: async () => told_(await latex('export')),
@@ -2260,7 +2285,7 @@ const Papers = (() => {
       menu($('p-share'), 'Put it in', groups.map(g => [g.id, g.title]), '', id => { doc.link = { group: id, file: stem(fileName('docx')) }; dirty = true; version(); });
     },
   };
-  $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', 'Copy the link to the folder', shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), null] : [['together', 'Write together…', 'In a shared folder'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group'], null]), ['latex', 'Export to LaTeX…'], ['print', 'Print or save as PDF']], '', k => DO[k]().catch(e => say(String(e), true)));
+  $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', shares.get(doc.shared).one ? 'Copy the link' : 'Copy the link to the folder', shares.get(doc.shared).one ? '' : shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), ...(shares.get(doc.shared).one ? [['stop', shares.get(doc.shared).owner ? 'Stop sharing…' : 'Leave…']] : []), null] : [['together', 'Write together…', 'Share this paper or a folder'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group'], null]), ['latex', 'Export to LaTeX…'], ['print', 'Print or save as PDF']], '', k => DO[k]().catch(e => say(String(e), true)));
   $('p-save').onclick = store_;
   $('p-mode').onclick = () => { const now_ = mode(), n = page_.querySelectorAll('ins,del').length; menu($('p-mode'), '', [...MODES, ...(/^(edit|rev)$/.test(now_) ? [null, ['see', doc.see ? 'Hide tracked changes' : 'Show tracked changes', doc.see ? '' : n ? `${n} in this paper, not shown now` : 'None in this paper']] : [])], now_, k => { if (k !== 'see') return mode(k); doc.see = !doc.see; dirty = true; mode(); lines_(); save(); }); };
   $('p-ink').onmousedown = e => e.preventDefault();
@@ -2339,7 +2364,19 @@ const Papers = (() => {
     await close_({ id: doc.id, name: named_(doc), loose: loose_ });
     return true;
   }
-  return { join: join_folder, shares, wires, share_folder, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n) => { const x = known_.find(x => x.kind === kind && x.n === n); if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  let making_ = Promise.resolve();
+  const file_of = id => making_ = making_.catch(() => {}).then(async () => {
+    // The one that is open is as it stands on the page. Others are opened out of sight.
+    if (doc?.id === id) return { name: fileName('docx'), data: await word() };
+    if (shares.has(home_.get(id))) await store_held(id, shares.get(home_.get(id)));
+    const f = document.createElement('iframe');
+    f.className = 'unseen'; f.setAttribute('aria-hidden', 'true'); f.tabIndex = -1;
+    try {
+      await new Promise((ok, no) => { const t = setTimeout(() => no('The paper could not be opened.'), 20000); window.beside_ready = () => { clearTimeout(t); ok(); }; f.src = `index.html?beside=${encodeURIComponent(id)}`; document.body.append(f); });
+      return await f.contentWindow.Papers.made();
+    } finally { f.remove(); }
+  });
+  return { join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n) => { const x = known_.find(x => x.kind === kind && x.n === n); if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

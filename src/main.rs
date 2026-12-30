@@ -690,6 +690,8 @@ struct Settings {
     folders: Vec<String>,
     /// The file each paper was last saved to, and its time then.
     copies: std::collections::BTreeMap<String, (PathBuf, u64)>,
+    /// The person's own server for shared papers: its address and the code for sharing on it.
+    share: Option<(String, String)>,
 }
 
 /// Held while the settings are changed.
@@ -711,13 +713,22 @@ impl Settings {
         }
     }
     fn shown(&self, h: &AppHandle) -> Res<Value> {
-        Ok(json!({ "author": self.author, "folder": self.place(h)?, "own": self.folder.is_some(), "size": self.size.unwrap_or(1.0), "folders": self.folders }))
+        Ok(json!({ "author": self.author, "folder": self.place(h)?, "own": self.folder.is_some(), "size": self.size.unwrap_or(1.0), "folders": self.folders, "share": self.share }))
     }
 }
 
 #[tauri::command(async)]
 fn settings(h: AppHandle) -> Res<Value> {
     Settings::load(&h).shown(&h)
+}
+
+#[tauri::command(async)]
+fn set_share(h: AppHandle, server: String, code: String) -> Res<Value> {
+    let _held = lock(&SETTINGS);
+    let mut s = Settings::load(&h);
+    s.share = Some((server, code));
+    s.save(&h)?;
+    s.shown(&h)
 }
 
 /// Opens the folder of saved papers in Finder or Explorer.
@@ -1031,7 +1042,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_folder, show_folder, save_copy, export, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]

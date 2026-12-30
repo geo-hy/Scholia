@@ -53,7 +53,7 @@
       <label class="line"><span>Subject</span><input id="w-subject" autocomplete="off"></label>
       <div id="w-tools" role="toolbar" aria-label="Formatting"><button type="button" class="drop" id="w-font" aria-haspopup="menu" title="Font"></button><i></i><button type="button" id="w-b" aria-label="Bold" title="Bold"><b>B</b></button><button type="button" id="w-i" aria-label="Italic" title="Italic"><em>I</em></button><button type="button" id="w-u" aria-label="Underline" title="Underline"><u>U</u></button><i></i><button type="button" id="w-ul">List</button><button type="button" id="w-ol">1. List</button><button type="button" id="w-link">Link</button><button type="button" id="w-clear" title="Remove formatting from the selected text">Clear format</button><span class="grow"></span><button type="button" class="drop" id="w-start" aria-haspopup="menu">Templates</button><button type="button" id="w-sig"></button></div>
       <div id="w-text" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Message"></div>
-      <div id="w-files"><button type="button" class="soft" id="w-attach">Attach files</button><button type="button" class="soft" id="w-meet">Calendar invitation</button><input type="file" id="w-pick" multiple hidden></div>
+      <div id="w-files"><button type="button" class="soft" id="w-attach" aria-haspopup="menu">Attach files</button><button type="button" class="soft" id="w-meet">Calendar invitation</button><input type="file" id="w-pick" multiple hidden></div>
     </div>
   </form>
   <section id="paper" hidden>
@@ -72,6 +72,9 @@
 <div id="days" popover></div><div id="menu" popover role="menu"></div>
 <div id="person" popover></div>
 <dialog id="tour"><form method="dialog"><h1 id="u-title"></h1><div id="u-list"></div><div class="end"><button class="go">Done</button><button type="button" class="soft" id="u-all">Show the whole guide</button></div></form></dialog>
+<dialog id="shr"><form><h1>Share</h1><label>What to share<select id="h-what"></select></label><p id="h-text"></p><div class="end"><button class="go" id="h-yes">Share</button><button type="button" class="soft" id="h-no">Cancel</button></div></form></dialog>
+<dialog id="cod"><form><h1>Give someone a code</h1><label>Name, only for your list<input id="c-name" required maxlength="80" autocomplete="off"></label><label>Papers and folders shared at a time<select id="c-most"><option>1</option><option selected>5</option><option>20</option></select></label><div class="end"><button class="go">Make the code</button><button type="button" class="soft" id="c-no">Cancel</button></div></form></dialog>
+<dialog id="frw"><form><h1>Attach from Write</h1><div id="f-list"></div><div class="end"><button class="go" id="f-yes">Attach</button><button type="button" class="soft" id="f-no">Cancel</button></div></form></dialog>
 <dialog id="one"><form><h1 id="o-title"></h1><label><span id="o-label"></span><input id="o-text" required maxlength="400" autocomplete="off"></label><div class="end"><button class="go" id="o-yes">Save</button><button type="button" class="soft" id="o-no">Cancel</button></div></form></dialog>
 <dialog id="vers"><h1 id="v-title"></h1><p class="small">The paper is saved by itself while you write. An earlier version is kept every ten minutes, and each time you press Save.</p><div id="v-list"></div><div class="end"><button type="button" class="soft" id="v-no">Close</button></div></dialog>
 <dialog id="lnk"><form><h2>Add a link</h2><label>Address<input id="l-url" required autocomplete="off" spellcheck="false" placeholder="https://"></label><div class="end"><button class="go">Add</button><button type="button" class="soft" id="l-no">Cancel</button></div></form></dialog>

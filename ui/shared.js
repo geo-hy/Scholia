@@ -96,12 +96,12 @@ const SHARE = (() => {
 
   // ---- A line to one folder. `mine(d)` gives the pieces as they are here now: Map of piece → { h, p }. `show` puts a piece on the page.
   class Line {
-    constructor(f, on) { Object.assign(this, { f, on, truth: f.truth ? Truth.load(f.truth) : new Truth(), sent: null, up: false, wait: 800, pics: new Map(), parts: [] }); this.todo = Promise.resolve(); }
+    constructor(f, on) { Object.assign(this, { f, on, truth: f.truth ? Truth.load(f.truth) : new Truth(), sent: null, up: false, wait: 800, pics: new Map(), parts: [] }); f.sent = [...(f.sent || [])]; this.todo = Promise.resolve(); }
     async start() {
       this.keys ||= await keys(this.f.key);
       if (this.over) return;
       const ws = this.ws = new WebSocket(`${this.f.server.replace(/^http/, 'ws')}/room/${this.f.id}`);
-      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', join: this.keys.join, after: this.truth.seq, make: this.f.make, owner: this.f.owner }));
+      ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', id: this.f.id, join: this.keys.join, after: this.truth.seq, make: this.f.make, owner: this.f.owner }));
       // One after the other, as opening what is locked takes time.
       ws.onmessage = e => { this.todo = this.todo.then(() => ws === this.ws && this.hear(JSON.parse(e.data))).catch(x => this.on.trouble?.(x)); };
       ws.onclose = () => { if (ws !== this.ws) return; this.ws = null; this.up = false; this.sent = null; this.on.state?.(); if (!this.over) { this.again = setTimeout(() => this.start(), this.wait * (.7 + Math.random() * .6)); this.wait = Math.min(30000, this.wait * 1.7); } };
@@ -124,9 +124,11 @@ const SHARE = (() => {
       if (m.t === 'put') {
         await this.on.calm?.();
         if (m.seq <= this.truth.seq) return;
-        const got = JSON.parse(await open_(this.keys.aes, m.body)), own = this.sent && got.n === this.sent;
+        const got = JSON.parse(await open_(this.keys.aes, m.body)), own = this.f.sent.includes(got.n);
+        // A parcel of one's own can also come back after the line was down, or after the app was closed. What it says is on the page already.
+        if (own) this.f.sent = this.f.sent.filter(n => n !== got.n);
         const changed = this.truth.take(m.seq, got.ops);
-        if (own) this.sent = null; else this.settle(changed, got.by);
+        if (!own) this.settle(changed, got.by); else if (got.n === this.sent) this.sent = null;
         if (this.up) { this.on.kept?.(); this.flush(); }
         if (own && this.up && ++this.count >= 200) this.pack();
       }
@@ -135,7 +137,7 @@ const SHARE = (() => {
       if (m.t === 'come') this.on.come?.();
       if (m.t === 'left') this.on.left?.(m.who);
       if (m.t === 'ended') { this.over = true; this.on.ended?.(); }
-      if (m.t === 'no') { if (['key', 'none'].includes(m.why)) this.over = true; this.on.no?.(m.why); }
+      if (m.t === 'no') { if (['key', 'none', 'code', 'most'].includes(m.why)) this.over = true; this.on.no?.(m.why); }
       if (m.t === 'pic') { const w = this.pics.get(m.id); if (w) { if (!m.parts) { this.pics.delete(m.id); return w.no('The picture is not here yet.'); } w.got.push(m.body); if (w.got.length === m.parts) { this.pics.delete(m.id); w.ok((await Promise.all(w.got.map(p => open_(this.keys.aes, p)))).join('')); } } }
       if (m.t === 'kept') this.pics.get(`${m.id}/${m.part}`)?.();
     }
@@ -171,6 +173,8 @@ const SHARE = (() => {
       let size = 0, n = 0;
       while (n < ops.length && (n === 0 || size + (ops[n].h || '').length < 300_000)) size += (ops[n++].h || '').length;
       const id = this.sent = hex(rand(8));
+      this.f.sent = [...this.f.sent.slice(-49), id];
+      this.on.kept?.();
       const body = await lock_(this.keys.aes, { n: id, by: this.on.name?.(), ops: ops.slice(0, n) });
       if (this.sent === id && !this.say({ t: 'put', body })) this.sent = null;
     }
@@ -199,6 +203,18 @@ const SHARE = (() => {
   const make = (server, code) => ({ id: hex(rand(16)), key: url64(rand(32)), owner: hex(rand(24)), server: server.replace(/\/+$/, ''), make: code });
   const link = f => `${f.server}/#${f.id}.${f.key}`;
   const read = s => { const m = String(s).trim().match(/^(https?:\/\/[^/#\s]+)\/?#([0-9a-f]{32})\.([\w-]{43})$/); return m ? { server: m[1], id: m[2], key: m[3] } : null; };
-  return { Line, Truth, merge, mix, between, keys, make, link, read };
+  // The owner of a server gives codes to others. Only a print of the code goes there, so the code itself is seen once.
+  const print = async s => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s))));
+  const desk = (server, code, m) => new Promise((ok, no) => {
+    const ws = new WebSocket(`${server.replace(/^http/, 'ws')}/codes`), t = setTimeout(() => { ws.close(); no('The sharing server does not answer.'); }, 15000);
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'desk', code, ...m }));
+    ws.onmessage = e => { clearTimeout(t); const r = JSON.parse(e.data); ok(r.t === 'codes' ? r.list : null); ws.close(); };
+    ws.onerror = () => { clearTimeout(t); no('The sharing server cannot be reached.'); };
+  });
+  // A code as people get it: the server and the code in one piece.
+  const pass = (server, code) => `${server.replace(/^https:\/\//, '')}/${code}`;
+  const unpass = s => { const m = String(s).trim().match(/^(https?:\/\/)?([\w.-]+(?::\d+)?)\/([\w-]{6,100})$/); return m ? [(m[1] || 'https://') + m[2], m[3]] : null; };
+  const code = () => hex(rand(16));
+  return { desk, print, pass, unpass, code, Line, Truth, merge, mix, between, keys, make, link, read };
 })();
 if (typeof module !== 'undefined') module.exports = SHARE;

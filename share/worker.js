@@ -8,7 +8,7 @@ const same = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string' || a
 
 export default {
   async fetch(q, env) {
-    const m = new URL(q.url).pathname.match(/^\/room\/([0-9a-f]{32})$/);
+    const path = new URL(q.url).pathname, m = path === '/codes' ? [0, 'codes'] : path.match(/^\/room\/([0-9a-f]{32})$/);
     if (!m) return env.ASSETS ? env.ASSETS.fetch(q) : new Response('Not here', { status: 404 });
     if (q.headers.get('Upgrade') !== 'websocket') return new Response('A WebSocket is needed', { status: 426 });
     return env.ROOM.get(env.ROOM.idFromName(m[1])).fetch(q);
@@ -29,10 +29,10 @@ export class Room extends DurableObject {
   }
   get(k) { return this.sql.exec('SELECT v FROM facts WHERE k = ?', k).toArray()[0]?.v; }
   set(k, v) { this.sql.exec('INSERT OR REPLACE INTO facts VALUES (?, ?)', k, String(v)); }
-  async fetch() {
+  async fetch(q) {
     const [a, b] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(b);
-    b.serializeAttachment({ in: false });
+    b.serializeAttachment({ in: false, desk: new URL(q.url).pathname === '/codes' });
     return new Response(null, { status: 101, webSocket: a });
   }
   tell(ws, m) { try { ws.send(JSON.stringify(m)); } catch {} }
@@ -42,6 +42,7 @@ export class Room extends DurableObject {
     if (typeof raw !== 'string' || raw.length > MAX) return this.tell(ws, { t: 'no', why: 'large' });
     try { m = JSON.parse(raw); } catch { return; }
     const at = ws.deserializeAttachment();
+    if (at?.desk) return this.desk(ws, m);
     if (m.t === 'hello') return this.hello(ws, m);
     if (!at?.in) return ws.close(4001, 'Not in this folder');
     if (m.t === 'put') {
@@ -79,17 +80,60 @@ export class Room extends DurableObject {
     }
     if (m.t === 'end') {
       if (!same(await hash(String(m.owner)), this.get('owner'))) return this.tell(ws, { t: 'no', why: 'owner' });
-      this.others({ t: 'ended' });
-      for (const t of ['log', 'snap', 'pics', 'facts']) this.sql.exec(`DELETE FROM ${t}`);
-      this.set('ended', 1);
-      for (const x of this.ctx.getWebSockets()) try { x.close(4003, 'Sharing has ended'); } catch {}
+      const by = this.get('by'), id = this.get('id');
+      this.finish();
+      if (by) await this.codes().free(id);
     }
+  }
+  finish() {
+    this.others({ t: 'ended' });
+    for (const t of ['log', 'snap', 'pics', 'facts']) this.sql.exec(`DELETE FROM ${t}`);
+    this.set('ended', 1);
+    for (const x of this.ctx.getWebSockets()) try { x.close(4003, 'Sharing has ended'); } catch {}
+  }
+
+  // ---- Codes. One object, "codes", knows who may share here, and how many shares each code has made.
+  codes() { return this.env.ROOM.get(this.env.ROOM.idFromName('codes')); }
+  shelf() {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS codes (id TEXT PRIMARY KEY, name TEXT, hash TEXT, most INTEGER, made INTEGER, off INTEGER)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS shares (room TEXT PRIMARY KEY, code TEXT)');
+  }
+  // May this code make one more share? Says '' for yes, or why not.
+  claim(h, room) {
+    this.shelf();
+    const c = this.sql.exec('SELECT * FROM codes WHERE hash = ?', h).toArray()[0];
+    if (!c || c.off) return 'code';
+    if (this.sql.exec('SELECT 1 FROM shares WHERE room = ?', room).toArray().length) return '';
+    if (this.sql.exec('SELECT COUNT(*) AS n FROM shares WHERE code = ?', c.id).one().n >= c.most) return 'most';
+    this.sql.exec('INSERT INTO shares VALUES (?, ?)', room, c.id);
+    return '';
+  }
+  free(room) { this.shelf(); this.sql.exec('DELETE FROM shares WHERE room = ?', room); }
+  // The owner of the server, who has its first code, gives codes to others and stops them.
+  async desk(ws, m) {
+    if (!this.env.MAKE || !same(await hash(String(m.code)), await hash(this.env.MAKE))) { this.tell(ws, { t: 'no', why: 'owner' }); return ws.close(4001, 'Not the owner'); }
+    this.shelf();
+    const id = String(m.id || ''), most = Math.min(1000, Math.max(1, Math.floor(+m.most) || 5));
+    if (m.do === 'add') this.sql.exec('INSERT INTO codes VALUES (?, ?, ?, ?, ?, 0)', crypto.randomUUID(), String(m.name).trim().slice(0, 80) || 'No name', String(m.hash), most, Date.now());
+    if (m.do === 'most') this.sql.exec('UPDATE codes SET most = ? WHERE id = ?', most, id);
+    if (m.do === 'off' || m.do === 'on') this.sql.exec('UPDATE codes SET off = ? WHERE id = ?', m.do === 'off' ? 1 : 0, id);
+    if (m.do === 'drop') this.sql.exec('DELETE FROM codes WHERE id = ? AND off = 1 AND NOT EXISTS (SELECT 1 FROM shares WHERE code = codes.id)', id);
+    if (m.do === 'end') {
+      this.sql.exec('UPDATE codes SET off = 1 WHERE id = ?', id);
+      for (const { room } of this.sql.exec('SELECT room FROM shares WHERE code = ?', id).toArray()) { await this.env.ROOM.get(this.env.ROOM.idFromName(room)).finish(); this.free(room); }
+    }
+    this.tell(ws, { t: 'codes', list: this.sql.exec('SELECT id, name, most, off, (SELECT COUNT(*) FROM shares WHERE code = codes.id) AS n FROM codes ORDER BY made').toArray() });
   }
   async hello(ws, m) {
     if (this.get('ended')) { this.tell(ws, { t: 'ended' }); return ws.close(4003, 'Sharing has ended'); }
     if (!this.get('join')) {
       // Only people with the code of this server can make a folder on it.
-      if (!m.make || !this.env.MAKE || !same(await hash(String(m.make)), await hash(this.env.MAKE))) { this.tell(ws, { t: 'no', why: 'none' }); return ws.close(4004, 'No such folder'); }
+      const room = String(m.id), h = m.make ? await hash(String(m.make)) : '', first = !!this.env.MAKE && same(h, await hash(this.env.MAKE));
+      if (!h || !this.ctx.id.equals(this.env.ROOM.idFromName(room))) { this.tell(ws, { t: 'no', why: 'none' }); return ws.close(4004, 'No such folder'); }
+      const no = first ? '' : await this.codes().claim(h, room);
+      if (no) { this.tell(ws, { t: 'no', why: no }); return ws.close(4004, 'Not allowed'); }
+      if (!first) this.set('by', h);
+      this.set('id', room);
       this.set('join', await hash(String(m.join)));
       this.set('owner', await hash(String(m.owner)));
       this.set('seq', 0);

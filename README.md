@@ -24,11 +24,13 @@ The newest version for Mac and Windows is under [Releases](https://github.com/ge
 
 Microsoft 365 mailboxes are not supported yet.
 
-## Shared folders
+## Sharing
 
-A folder of papers can be shared with a link. Everyone who has the link can read, change and comment on the papers in it, at the same time, in Scholia (Write, New folder, Open a shared folder) or in a browser without installing anything. The papers are encrypted on your computer, and the key is only in the link, so the server cannot read them. Whoever has the link can change the papers, so send it only to co-authors. The person who shared the folder can stop sharing at any time; everyone keeps the copy they have.
+A paper or a folder of papers can be shared with a link. Everyone who has the link can read, change and comment, at the same time, in Scholia (Write, New folder, Open a shared folder) or in a browser without installing anything. It does not matter which mailbox the link was sent to. The content is encrypted on the computers of the people who share; the server cannot read it.
 
-This needs a small server of your own: see [share/README.md](share/README.md).
+**To share your own papers you need a code.** The server that Scholia uses has a limited allowance, so its owner gives a code to each person. Ask for one from whoever gave you Scholia, and paste it under Settings, Sharing. Everything else in the app works without a code, also opening what others share with you.
+
+You can also run a server of your own: see [share/README.md](share/README.md).
 
 ## Use
 

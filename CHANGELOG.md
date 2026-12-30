@@ -2,6 +2,15 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.9.0: share one paper, codes for sharing, attach from Write
+
+- Share a single paper or a whole folder, chosen from a list.
+- Sharing needs a code, which is entered once. The owner of the sharing server gives each person a code of their own under Settings, sets how many shares it allows, and can stop it. Opening a link needs no code.
+- Attach files in a message can take papers from Write, as Word documents.
+- People who open a link without giving a name appear as "Guest" with a number.
+- Fixed: a word could appear twice when the connection dropped right after it was typed.
+- The web page no longer carries the templates of the publishers.
+
 ## 2026-12-30, version 0.8.2: names of mailboxes
 
 - The list at the bottom left shows the part of the address before the @. A mailbox with another address set under Settings shows that one.

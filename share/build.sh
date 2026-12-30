@@ -4,6 +4,8 @@ set -e
 cd "$(dirname "$0")"
 rm -rf site
 cp -R ../ui site
+# The templates of the journals belong to the publishers, so they are only in the app.
+rm -rf site/official
 cp web.js site/web.js
 sed -i.old -e 's|<script src="holidays.js">|<script src="web.js"></script><script src="holidays.js">|' -e 's|<head><meta charset="utf-8">|<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="logo.svg"><meta name="robots" content="noindex">|' site/index.html
 rm site/index.html.old
