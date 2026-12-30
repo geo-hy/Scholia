@@ -1,0 +1,77 @@
+# Builds the apps when a version tag such as v0.5.0 is pushed, and publishes them as a release named by date and content.
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+concurrency: release-${{ github.ref_name }}
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Tests
+        shell: bash
+        run: cargo test --lib 2>&1 | tee log.txt; exit ${PIPESTATUS[0]}
+      - name: Windows installer
+        shell: bash
+        run: npx --yes @tauri-apps/cli@2 build --bundles nsis 2>&1 | tee -a log.txt; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: target/release/bundle/nsis/*.exe, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: log-windows, path: log.txt }
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+      - name: Mac app for Apple and Intel chips
+        shell: bash
+        run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles dmg 2>&1 | tee log.txt; exit ${PIPESTATUS[0]}
+      - uses: actions/upload-artifact@v4
+        with: { name: mac, path: target/universal-apple-darwin/release/bundle/dmg/*.dmg, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: log-mac, path: log.txt }
+  publish:
+    needs: [test, mac]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: got }
+      - name: Release
+        if: needs.test.result == 'success' && needs.mac.result == 'success'
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ github.ref_name }}' }
+        run: |
+          V=${TAG#v}
+          mkdir out
+          cp got/mac/*.dmg "out/Scholia-$V-mac.dmg"
+          cp got/windows/*.exe "out/Scholia-$V-windows-setup.exe"
+          # The newest part of the change log: its title has the date and the version, its first line says what is new.
+          awk '/^## /{n++} n==1' CHANGELOG.md > part.md
+          DAY=$(sed -n '1s/^## \([0-9-]*\).*/\1/p' part.md)
+          WHAT=$(sed -n '1s/^## [0-9-]*, version [0-9.]*: *//p' part.md)
+          { sed 1d part.md; cat .github/install.md; } > notes.md
+          gh release create "$TAG" out/* --title "$DAY · ${WHAT:-Version $V}" --notes-file notes.md || { gh release upload "$TAG" out/* --clobber; gh release edit "$TAG" --notes-file notes.md; }
+      # What happened is also kept in the branch "builds", so that it can be read without opening GitHub.
+      - name: Note the result
+        if: always()
+        env: { WIN: '${{ needs.test.result }}', MAC: '${{ needs.mac.result }}', JOB: '${{ job.status }}', TAG: '${{ github.ref_name }}' }
+        run: |
+          mkdir note
+          { echo "$TAG windows=$WIN mac=$MAC release=$JOB $(date -u +%FT%TZ)"; ls -l out 2>/dev/null || true; } > note/status.txt
+          for k in windows mac; do tail -n 120 got/log-$k/log.txt > note/$k.txt 2>/dev/null || true; done
+          cd note
+          git init -q -b builds
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A && git commit -qm "$TAG"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" builds

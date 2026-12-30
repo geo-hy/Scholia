@@ -4,7 +4,11 @@
 
 A small, calm mail and writing app for researchers. It shows the mail worth reading, keeps the rest out of sight and out of the count, and puts flights, meetings and payment dates in a calendar.
 
-Early version, tested on macOS with Gmail and one Chinese university mailbox. Windows builds are planned.
+Early version, tested on macOS with Gmail and one Chinese university mailbox. The Windows version is built automatically and has not been tried by many people yet.
+
+## Download
+
+The newest version for Mac and Windows is under [Releases](https://github.com/geo-hy/scholia/releases). Each release is named by its date and what changed, and says how to install it.
 
 ## What it does
 
@@ -39,6 +43,8 @@ You need [Rust](https://rustup.rs) and [Node.js](https://nodejs.org).
     npx @tauri-apps/cli@2 build
 
 Tests: `cargo test --lib`
+
+To publish a version, add it at the top of `CHANGELOG.md`, set the number in `Cargo.toml`, `tauri.conf.json` and `ui/app.js`, and push a tag such as `v0.5.0`. GitHub then builds the Mac and Windows versions and makes the release.
 
 ## Code
 
