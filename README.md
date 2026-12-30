@@ -44,7 +44,7 @@ What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 ## Privacy
 
-Scholia talks only to your mail servers. To find those of a new mailbox it also looks up the domain's public mail records. There is no Scholia server and no tracking. Mailboxes are opened read-only: nothing is moved, deleted or marked as read. The one thing it adds is a copy of a message you send. Passwords are kept in the system keychain. Recent messages from the inbox are kept on your computer so that they open at once, and removed when you sign out. Papers, groups and contacts are files on your computer too. Citations come from Zotero on the same computer. Pictures in mail that was set aside stay off until you ask for them.
+Your mail goes only between this computer and your mail servers. To find the servers of a new mailbox Scholia also looks up the domain's public mail records. There is no tracking. A sharing server is used only for papers that are shared, and it cannot read them. Mailboxes are opened read-only: nothing is moved, deleted or marked as read. The one thing it adds is a copy of a message you send. Passwords are kept in the system keychain. Recent messages from the inbox are kept on your computer so that they open at once, and removed when you sign out. Papers, groups and contacts are files on your computer too. Citations come from Zotero on the same computer. Pictures in mail that was set aside stay off until you ask for them.
 
 ## Build
 
@@ -87,4 +87,4 @@ The files in `ui/official` are the Word templates that Copernicus (EGU), AGU and
 
 ## License
 
-© 2026 Yuan He. No license has been chosen yet, so all rights are reserved. Other people's code in this folder keeps its own license: KaTeX (MIT) in `ui/katex.min.js`, pdf.js by Mozilla (Apache 2.0) in `ui/pdf`, pptx-renderer (Apache 2.0, with parts under MPL 2.0) in `ui/slides`.
+© 2026 Yuan He. All rights reserved. You may read the code here, and download and use the app. You may not change it and pass it on, or use the code in other work, without written permission. Other people's code in this folder keeps its own license: KaTeX (MIT) in `ui/katex.min.js`, pdf.js by Mozilla (Apache 2.0) in `ui/pdf`, pptx-renderer (Apache 2.0, with parts under MPL 2.0) in `ui/slides`.

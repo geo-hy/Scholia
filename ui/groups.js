@@ -254,7 +254,11 @@ function arrange({ nodes, edges }, W, H) {
   // The map uses the room there is.
   const reach = (k, m) => Math.max(...nodes.map(n => Math.abs(n[k] - m)), 1), sx = Math.max(.6, Math.min(big ? 2.2 : 1.7, (W / 2 - 80) / reach('x', W / 2))), sy = Math.max(.6, Math.min(1.5, (H / 2 - 62) / reach('y', H / 2)));
   for (const n of nodes) { n.x = W / 2 + (n.x - W / 2) * sx; n.y = H / 2 + (n.y - H / 2) * sy; }
-  // No name may lie on another one.
+  apart_({ nodes }, W, H);
+}
+// No name may lie on another one.
+function apart_({ nodes }, W, H) {
+  const N = nodes.length;
   for (let k = 0; k < 160; k++) {
     let moved = false;
     for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) {
@@ -269,8 +273,8 @@ function arrange({ nodes, edges }, W, H) {
     if (!moved) break;
   }
 }
-// People who mostly write with each other share a soft patch of color.
-function patches({ nodes, edges }) {
+// Those who mostly write with each other.
+function circles({ nodes, edges }) {
   const mark = new Map(nodes.filter(n => !n.you).map(n => [n, n.id]));
   for (let k = 0; k < 8; k++) for (const n of mark.keys()) {
     const v = new Map();
@@ -280,7 +284,24 @@ function patches({ nodes, edges }) {
   }
   const sets = new Map();
   for (const [n, k] of mark) (sets.get(k) || sets.set(k, []).get(k)).push(n);
-  return [...sets.values()].filter(s => s.length > 1).sort((a, b) => b.length - a.length).slice(0, 5).map(s => {
+  return [...sets.values()];
+}
+// A large group stands in two rings around the person: those with the most mail inside, the others outside. People who write with each other stand side by side.
+function rings(data, W, H) {
+  const { nodes } = data, people = nodes.filter(n => !n.you), sets = circles(data).sort((a, b) => b.length - a.length), order = new Map(), rank = [...people].sort((a, b) => b.n - a.n), inner = new Set(rank.slice(0, Math.max(6, Math.min(16, Math.round(people.length * .3)))));
+  sets.flatMap(s => s.sort((a, b) => b.n - a.n)).forEach((n, i, all) => order.set(n, i / all.length));
+  for (const n of nodes) if (n.you) { n.x = W / 2; n.y = H / 2; }
+  for (const [list, k] of [[people.filter(n => inner.has(n)), .52], [people.filter(n => !inner.has(n)), 1]]) {
+    list.sort((a, b) => order.get(a) - order.get(b));
+    // Each stands as near to its circle as an even distance to its neighbours allows.
+    const turn = list.reduce((t, n, i) => t + order.get(n) - i / list.length, 0) / (list.length || 1), a = (W / 2 - 70) * k, b = (H / 2 - 62) * k;
+    list.forEach((n, i) => { const w = (i / list.length + turn) * 2 * Math.PI - Math.PI / 2; n.x = W / 2 + a * Math.cos(w); n.y = H / 2 + b * Math.sin(w); });
+  }
+  apart_(data, W, H);
+}
+// They share a soft patch of color.
+function patches(data) {
+  return circles(data).filter(s => s.length > 1).sort((a, b) => b.length - a.length).slice(0, 5).map(s => {
     const x = s.reduce((t, n) => t + n.x, 0) / s.length, y = s.reduce((t, n) => t + n.y, 0) / s.length, far = k => Math.sqrt(s.reduce((t, n) => t + (n[k] - (k === 'x' ? x : y)) ** 2, 0) / s.length);
     return { cx: x, cy: y, rx: 55 + far('x') * 1.3, ry: 48 + far('y') * 1.3 };
   });
@@ -288,24 +309,28 @@ function patches({ nodes, edges }) {
 function chart(g, out, W) {
   const N = g.members.length, state = maps.get(g.id), H = Math.round(Math.max(420, Math.min(620, innerHeight * .56))), far = state.out ? out.slice(0, N > 15 ? 14 : 6) : [], data = net_of(g, far), { nodes, edges } = data;
   const rank = [...nodes].filter(n => !n.you).sort((a, b) => b.n - a.n), top = Math.max(1, rank[0]?.n || 1);
+  // From 0 for five people to 1 for sixty: the more there are, the smaller they are drawn.
+  const large = Math.max(0, Math.min(1, (N - 5) / 55));
   ruler.font = '500 12px -apple-system, "Segoe UI", sans-serif';
   for (const n of nodes) {
     const share = Math.log2(n.n + 1) / Math.log2(top + 1);
-    n.r = n.you ? 20 : n.out ? (N > 15 ? 9 : 12) : N > 15 ? 8 + 6 * share : 15 + 5 * share;
-    n.shown = n.you || N <= 15 || rank.indexOf(n) < 10;
+    n.r = n.you ? 22 - 4 * large : n.out ? (N > 15 ? 9 : 12) : 16 - 7 * large + (4 + 2 * large) * share;
+    n.shown = n.you || N <= 15 || rank.indexOf(n) < 12;
     const w = n.name.split(/\s+/);
     n.label = N > 15 && w.length > 1 && !/\p{Script=Han}/u.test(n.name) ? `${w[0]} ${w.at(-1)[0]}.` : n.name.length > 24 ? n.name.slice(0, 23) + '…' : n.name;
     n.lw = ruler.measureText(n.label).width + 14;
     n.w = Math.max(n.r * 2, n.shown ? n.lw : 0);
   }
-  arrange(data, W, H);
+  N > 15 ? rings(data, W, H) : arrange(data, W, H);
   // In a large group only the strongest ties of each person are drawn at rest.
   const strong = new Set();
   for (const n of nodes) edges.filter(e => e.a === n || e.b === n).sort((a, b) => b.n - a.n).slice(0, N > 15 ? 2 : 99).forEach(e => strong.add(e));
+  if (N > 15) for (const e of [...strong].sort((a, b) => b.n - a.n).slice(70)) strong.delete(e);
   const svg = svg_('svg', { viewBox: `0 0 ${W} ${H}`, class: 'map-svg' }), world = svg_('g', {}), id = 'm' + g.id.slice(0, 8), lines = svg_('g', {}), dots = svg_('g', {}), names = svg_('g', {});
   svg.append(svg_('defs', {}, svg_('pattern', { id: id + 'd', width: 20, height: 20, patternUnits: 'userSpaceOnUse' }, svg_('circle', { cx: 2, cy: 2, r: 1, class: 'map-dot' })), svg_('filter', { id: id + 'b', x: '-50%', y: '-50%', width: '200%', height: '200%' }, svg_('feGaussianBlur', { stdDeviation: 24 }))), svg_('rect', { width: W, height: H, fill: `url(#${id}d)` }), world);
   world.append(...patches(data).map((p, i) => svg_('ellipse', { ...p, class: `cloud c${i % 3}`, filter: `url(#${id}b)` })), lines, dots, names);
-  const cap = N > 25 ? 2.3 : 3.2;
+  const cap = N > 15 ? 2.2 : 3.2;
+  svg.classList.toggle('many_', N > 15);
   for (const e of edges) {
     const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, d = Math.hypot(dx, dy) || 1, mx = (e.a.x + e.b.x) / 2, my = (e.a.y + e.b.y) / 2, bend = Math.min(26, 10 + d * .07);
     // The line bows away from the middle, where the person is.
@@ -398,6 +423,12 @@ function web(box, g) {
   const state = maps.get(g.id), sign = [W, innerHeight, (g.mail || []).length, g.synced, g.members.map(p => p.addr + p.name).join()].join();
   // The page is drawn again whenever mail comes in. The map stays as it is until its people or their mail change.
   if (!state.el || state.sign !== sign) { state.el = chart(g, out, W); state.sign = sign; }
+  // The search and the button for more people lie on the map itself.
+  const find_ = el('div', 'map-find'), add_ = el('button', 'soft', '+ Add people');
+  add_.onclick = () => { edit(g); $('g-add').focus(); };
+  state.el.querySelector('.map-find')?.remove();
+  find_.append(seek_, add_);
+  state.el.append(find_);
   box.append(state.el);
   if (!out.length) return box.append(el('p', 'small under', loading.has(g.id) ? 'Looking for their mail.' : 'Nobody else is on the mail of this group.'));
   const h = el('div', 'also');
@@ -436,8 +467,10 @@ function card_of_group(g) {
     return c;
   }
   const b = el('button', 'group-card'), top = el('div', 'gc-top'), t = el('div'), meta = el('div', 'gc-meta'), n = library(g).length;
-  t.append(el('b', '', g.title), el('span', 'small', names));
-  if (fresh) t.append(el('span', 'badge', `${fresh} new ${fresh > 1 ? 'files' : 'file'}`));
+  const name_ = el('div', 'gc-name');
+  name_.append(el('b', '', g.title));
+  if (fresh) name_.append(el('span', 'badge', `${fresh} new ${fresh > 1 ? 'files' : 'file'}`));
+  t.append(name_, el('span', 'small', names));
   top.append(t, mini(g));
   meta.append(el('span', '', [people, ...(g.mail ? [`${mail.length} mail`, `${n} ${n === 1 ? 'file' : 'files'}`] : [])].join(' · ')), el('span', '', mail[0] ? `Active ${since(mail[0].date)}` : ''));
   b.append(top, faces(g), meta);
@@ -479,7 +512,7 @@ function team(box) {
     tabs.append(b);
   }
   if (g.auto) { const y = el('button', 'go', 'Add to your groups'); y.onclick = () => adopt(g); tabs.append(el('span', 'grow'), y); }
-  bar.append(seek_);
+  if (tab !== 'people' || !g.id) bar.append(seek_);
   if (tab !== 'people' && g.members.length > 1) {
     const who = el('button', 'pickone', member ? nameOf(member) : 'Everyone');
     who.setAttribute('aria-label', `Person: ${member ? nameOf(member) : 'Everyone'}`);
@@ -493,8 +526,8 @@ function team(box) {
   const extra = (label, go) => { const b = el('button', 'soft', label); b.onclick = go; bar.append(b); };
   if (g.id && tab === 'files') extra('Add a file', () => choose(null));
   if (g.id && tab === 'dates') extra('Add a date', () => fresh('', g));
-  if (g.id && tab === 'people') extra('+ Add people', () => { edit(g); $('g-add').focus(); });
-  top.append(tabs, bar);
+  top.append(tabs);
+  if (bar.children.length) top.append(bar);
   box.append(top);
   const lost_ = g_bad.get(g.id || g.members[0].addr);
   if (lost_) {
@@ -532,6 +565,7 @@ function team(box) {
     else {
       for (const f of files) part.append(shelf(g, f));
       if (!files.length) part.append(el('p', 'empty', wait ? 'Looking for their files.' : words.length ? 'No file of this group with these words.' : 'No files yet. Files in mail with these people appear here by themselves.'));
+      Viewer.mark();
     }
   };
   fill_();
@@ -577,8 +611,11 @@ function shelf(g, f) {
   const into = window.openPaper && /\.docx$/i.test(top.name) && (async () => { const d = await contents(top); look(); await openPaper(d, { group: g.id, file: f.key }, top.mail && letter_(top.mail)); });
   // The file opens in the pane on the right, and the list stays. Its name does the same as Read.
   if (Viewer.reads(top.name)) {
-    act('Read', () => show_file(top, look, into));
-    t.classList.add('opens'); t.title = 'Read'; t.onclick = () => show_file(top, look, into);
+    const key = `${g.id || g.title} ${f.key}`, go = () => show_file(top, look, into, key, g.id && [['New version…', () => choose(f)]]);
+    act('Read', go);
+    row.dataset.file = key;
+    t.classList.add('opens'); t.title = 'Read';
+    row.onclick = e => { if (!e.target.closest('button')) go(); };
   }
   if (into) act('Open in Write', into);
   act('Save', async () => { await fetch_file(top); look(); });
@@ -600,10 +637,10 @@ function shelf(g, f) {
   });
   return item;
 }
-function show_file(x, look, into) {
+function show_file(x, look, into, key, more) {
   const got = contents(x), data = got.then(d => d.data);
   data.then(() => look?.(), () => {});
-  return Viewer.open({ name: x.name, data }, async () => invoke('put_file', await got), into);
+  return Viewer.open({ name: x.name, data }, async () => invoke('put_file', await got), into, key, more);
 }
 // The bytes of a version, from the message it came with or from this app.
 async function contents(x) {

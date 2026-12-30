@@ -32,6 +32,8 @@ pub struct Event {
     pub about: bool,
     /// The sentence that names a deadline.
     pub note: String,
+    /// Where an online meeting is joined.
+    pub link: String,
     /// Set when events of several accounts are put together.
     pub acct: String,
 }
@@ -152,6 +154,14 @@ fn in_data(v: &Value, out: &mut Vec<Event>) {
     }
 }
 
+/// The first link of an online meeting in a text. Other links, such as those for help or for changing an answer, are left out.
+fn meeting(s: &str) -> String {
+    static JOIN: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?i)https://(?:[\w-]+\.)*(?:zoom\.(?:us|com|com\.cn)/(?:j|my|w|s)/|zoomgov\.com/j/|teams\.(?:microsoft|live)\.com/(?:l/meetup-join|meet)/|meet\.google\.com/[a-z]{3}-|webex\.com/(?:[^\s"'<>]*/j\.php|meet/|join/|[^\s"'<>]*meeting)|meeting\.tencent\.com/|voovmeeting\.com/|vc\.(?:feishu\.cn|larksuite\.com)/j/|meet\.jit\.si/|whereby\.com/|gotomeet(?:ing)?\.(?:me|com)/|bluejeans\.com/)[^\s"'<>\\]*"#).unwrap()
+    });
+    JOIN.find(s).map(|m| m.as_str().replace("&amp;", "&").trim_end_matches(['.', ',', ';', ')', ']']).to_string()).unwrap_or_default()
+}
+
 /// A calendar invitation (text/calendar).
 fn in_ics(s: &str) -> Vec<Event> {
     let s = s.replace("\r\n", "\n").replace("\n ", "").replace("\n\t", "");
@@ -171,7 +181,8 @@ fn in_ics(s: &str) -> Vec<Event> {
         };
         let (Some((start, tz)), id) = (when("DTSTART"), text("UID")) else { continue };
         let title = text("SUMMARY");
-        out.push(Event { id: if id.is_empty() { format!("{title} {start}") } else { id }, title, start, end: when("DTEND").map(|e| e.0), place: text("LOCATION"), tz, cancelled: cancelled || text("STATUS") == "CANCELLED", ..Default::default() });
+        let link = ["LOCATION", "X-GOOGLE-CONFERENCE", "X-MICROSOFT-SKYPETEAMSMEETINGURL", "URL", "DESCRIPTION", "X-ALT-DESC"].iter().map(|k| meeting(&text(k))).find(|l| !l.is_empty()).unwrap_or_default();
+        out.push(Event { id: if id.is_empty() { format!("{title} {start}") } else { id }, title, start, end: when("DTEND").map(|e| e.0), place: text("LOCATION"), tz, link, cancelled: cancelled || text("STATUS") == "CANCELLED", ..Default::default() });
     }
     out
 }
@@ -191,6 +202,10 @@ pub fn find(raw: &[u8], sent: i64) -> Vec<Event> {
                 }
             }
         }
+    }
+    // Some programs write the link only in the message around the invitation.
+    if out.len() == 1 && out[0].link.is_empty() && out[0].start.len() > 10 {
+        out[0].link = m.parts().filter(|p| p.is_content_type("text", "plain") || p.is_content_type("text", "html")).filter_map(|p| p.text()).map(|t| meeting(&t)).find(|l| !l.is_empty()).unwrap_or_default();
     }
     if out.is_empty() {
         out = in_text(m.subject().unwrap_or(""), &plain(&m), sent);
@@ -247,6 +262,11 @@ mod tests {
         let ics = "BEGIN:VCALENDAR\r\nMETHOD:REQUEST\r\nBEGIN:VTIMEZONE\r\nDTSTART:19700101T000000\r\nEND:VTIMEZONE\r\nBEGIN:VEVENT\r\nUID:u1\r\nDTSTART;TZID=America/Halifax:20270106T160000\r\nDTEND;TZID=America/Halifax:20270106T170000\r\nSUMMARY:Call\\, lake gr\r\n oup\r\nEND:VEVENT\r\nEND:VCALENDAR";
         let e = mail("text/calendar", ics);
         assert_eq!((e[0].title.as_str(), e[0].start.as_str(), e[0].tz.as_deref()), ("Call, lake group", "2027-01-06T16:00", Some("America/Halifax")));
+        let with = |line: &str| mail("text/calendar", &ics.replace("SUMMARY", &format!("{line}\r\nSUMMARY"))).remove(0).link;
+        assert_eq!(with("LOCATION:https://uni.zoom.us/j/123?pwd=a.1"), "https://uni.zoom.us/j/123?pwd=a.1");
+        assert_eq!(with("DESCRIPTION:Help: https://support.zoom.us/hc\\nJoin: https://teams.microsoft.com/l/meetup-join/19%3a\r\n x/0?c=1\\nBye"), "https://teams.microsoft.com/l/meetup-join/19%3ax/0?c=1");
+        assert_eq!(with("X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij"), "https://meet.google.com/abc-defg-hij");
+        assert_eq!(with("DESCRIPTION:See https://example.org/agenda"), "");
         let mut all = e;
         merge(&mut all, mail("text/calendar", &ics.replace("REQUEST", "CANCEL")).remove(0));
         assert!(all.len() == 1 && all[0].cancelled);

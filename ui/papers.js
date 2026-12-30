@@ -138,7 +138,7 @@ const Papers = (() => {
     }
     return html;
   }
-  const stored_ = html => html.replace(/ data-tail=""/g, '').replace(/src="(blob:[^"]+)"/g, (a, u) => PICTURES.has(u) ? `src="pic:${PICTURES.get(u).id}"` : a).replace(/\u200b/g, '');
+  const stored_ = html => html.replace(/ data-tail="\w*"/g, '').replace(/src="(blob:[^"]+)"/g, (a, u) => PICTURES.has(u) ? `src="pic:${PICTURES.get(u).id}"` : a).replace(/\u200b/g, '');
 
   let waiting_ = [], loose_ = false;
   async function lists() {
@@ -298,7 +298,8 @@ const Papers = (() => {
     };
     if (!list.length && !waiting_.length && !folders_().length) return box.append(el('p', 'empty', 'No papers yet. Start one from a journal template, or open a Word document.'));
     for (const f of folders_()) part(f, list.filter(p => p.folder === f), true);
-    part('Not in a folder', list.filter(p => !p.folder), false);
+    // On the web page an empty area would only stand in the way of what was shared.
+    if (!WEB || waiting_.length || list.some(p => !p.folder)) part('Not in a folder', list.filter(p => !p.folder), false);
   }
   // Removed papers.
   let gone_ = null;
@@ -599,10 +600,11 @@ const Papers = (() => {
     $('p-bar').hidden = final_;
     $('p-mode').dataset.mode = now_;
     $('p-mode').textContent = MODES.find(m => m[0] === now_)[1];
-    $('p-note').hidden = now_ === 'edit' || now_ === 'rev';
+    $('p-note').hidden = now_ !== 'final';
+    $('p-mode').title = now_ === 'track' ? `What you add or delete is marked as ${me()}` : 'How your changes are recorded';
     $('p-note').dataset.mode = now_;
-    $('p-said').textContent = now_ === 'track' ? `Suggesting is on. What you add or delete is marked as ${me()}.` : 'Final view. The marks are hidden, not removed, and the page cannot be changed here.';
-    $('p-stop').textContent = now_ === 'track' ? 'Turn off' : 'Back to writing';
+    $('p-said').textContent = 'Final view. The marks are hidden, not removed, and the page cannot be changed here.';
+    $('p-stop').textContent = 'Back to writing';
     return now_;
   }
   // ---- Comments. Two marks in the text hold the ends, as in Word, and the words between them are tinted.
@@ -824,15 +826,18 @@ const Papers = (() => {
     $('p-named').setAttribute('aria-label', `Rename ${named_(doc)}`);
   }
   // WebKit leaves a line break at the end of what is typed into an empty paragraph. It is not seen, but the mark of the paragraph and a selection that starts below it are put on a line of their own.
-  // With text before it, it goes. In an empty paragraph it stays, as the line would have no height, and the mark is drawn on that line.
+  // With text before it, it goes. In an empty paragraph it stays, as the line would have no height, and the mark is drawn before it. The mark is part of the line and has no width: one that is placed on its own stays behind when WebKit moves the lines.
   function line_ends_() {
     for (const e of page_.querySelectorAll('p,h1,h2,h3,h4')) {
-      let n = before_(null, e), tail = n?.localName === 'br';
+      let n = before_(null, e), tail = n?.localName === 'br', more = false;
       if (tail) {
         const b = before_(n, e);
         if (b && b.localName !== 'br') { const s = getSelection(), at = s.anchorNode === n; n.remove(); tail = false; if (at) s.collapse(e, e.childNodes.length); }
+        more = !!b;
       }
-      if (e.hasAttribute('data-tail') !== tail) e.toggleAttribute('data-tail', tail);
+      // "" is an empty paragraph, "more" one that ends with a line break of its own.
+      const is = tail ? more ? 'more' : '' : null;
+      if (e.getAttribute('data-tail') !== is) is === null ? e.removeAttribute('data-tail') : e.setAttribute('data-tail', is);
     }
   }
   // The last thing that is seen in e before n: text, a line break, or something that is not typed in, such as a citation.
@@ -1020,7 +1025,7 @@ const Papers = (() => {
     const all = [...own.map(x => ({ ...x })), ...far.map(x => ({ ...x, series: 'S' }))], used = NUMBERS.names(page_, facts).filter(r => !r.gone);
     const word = k => used.find(r => r.kind === k)?.word.replace(/s\.?$/, m => m.length > 1 ? '.' : '').trim().replace(/^(Supplementary|Extended Data)\s+/i, '') || NAMES_[k][/Nature|Science|Copernicus/.test(doc.look.family || '') || k === 'eq' ? 1 : 0];
     const text = x => { const w = word(x.kind); return x.kind === 'eq' ? `${w} (${x.series}${x.n})` : x.series === 'E' ? `Extended Data ${w} ${x.n}` : x.series === 'S' && (doc.look.family === 'Nature' || used.some(r => /^Supp/i.test(r.word))) ? `Supplementary ${w} ${x.n}` : `${w} ${x.series}${x.n}`; };
-    menu($('p-name'), 'Name in the text', all.map((x, i) => [String(i), text(x), short(x) || ' ']), '', i => {
+    menu($('p-insert'), 'Name in the text', all.map((x, i) => [String(i), text(x), short(x) || ' ']), '', i => {
       back_();
       mark(true);
       const t = text(all[+i]).replace(' ', '\u00a0');
@@ -1388,7 +1393,8 @@ const Papers = (() => {
     if (!doc || !all.length) return box.replaceChildren();
     Object.assign(box.style, { width: page_.style.width, zoom: page_.style.zoom });
     const p = page_.getBoundingClientRect(), unit = page_.offsetHeight / (p.height || 1);
-    box.replaceChildren(...all.map(o => { const e = o.b && [...page_.children].find(e => bids.get(e) === o.b); if (!e) return ''; const r = e.getBoundingClientRect(), x = el('i', '', o.name); x.dataset.hue = hue(o.name); x.style.top = `${(r.top - p.top) * unit}px`; x.style.height = `${r.height * unit}px`; return x; }).filter(Boolean));
+    box.style.setProperty('--pad', page_.style.paddingRight);
+    box.replaceChildren(...all.map(o => { const e = o.b && [...page_.children].find(e => bids.get(e) === o.b); if (!e) return ''; const r = e.getBoundingClientRect(), x = el('i'); x.append(el('span', '', o.name)); x.dataset.hue = hue(o.name); x.style.top = `${(r.top - p.top) * unit}px`; x.style.height = `${r.height * unit}px`; return x; }).filter(Boolean));
   }
   function shown_state() {
     const f = doc?.shared && shares.get(doc.shared), b = $('p-live'), w = f && wires.get(f.id);
@@ -1815,8 +1821,31 @@ const Papers = (() => {
   }
   document.execCommand('defaultParagraphSeparator', false, 'p');
   page_.addEventListener('input', e => { neat(e.inputType); touched(); });
+  // Tab gives a paragraph the first-line indent of the journal's file, or half an inch where the file has none. Shift and Tab take it away.
+  // It is kept as a format of the paragraph, as Word does, so no spaces stand in the text and the next paragraph has it too.
+  function first_line() {
+    const all = doc.sheet?.styles, own = all?.[doc.map?.text]?.first;
+    if (own > 0) return own;
+    const used = {};
+    for (const p of all ? page_.querySelectorAll(':scope>p[data-ppr]') : []) { const f = all[style_of(p)]?.first; if (f > 0) used[f] = (used[f] || 0) + 1; }
+    return +Object.entries(used).sort((a, b) => b[1] - a[1])[0]?.[0] || 36;
+  }
+  function indent_(on) {
+    const s = getSelection(), r = s.rangeCount && s.getRangeAt(0);
+    if (!r || !page_.contains(r.startContainer)) return;
+    const list_ = [...page_.children].filter(b => r.collapsed ? b === blockAt() : r.intersectsNode(b)).filter(b => b.matches('p:not(.refs,.caption)')), by = first_line(), at = p => parseFloat(getComputedStyle(p).textIndent) || 0, todo = list_.filter(p => on ? at(p) <= 0 : at(p) > 0);
+    if (!todo.length) return;
+    mark(true);
+    for (const p of todo) {
+      const old = p.dataset.ppr || '', body = old.replace(/^<w:pPr[^>]*?(\/>|>)|<\/w:pPr>$/g, ''), cut = body.search(/<w:(contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)(?=[\s/>])/), head = cut < 0 ? body : body.slice(0, cut), tail = cut < 0 ? '' : body.slice(cut);
+      const kept = (head.match(/<w:ind(?=[\s/>])[^>]*>/)?.[0] || '').match(/w:(left|right|start|end)="[^"]*"/g) || [];
+      p.dataset.ppr = `<w:pPr>${head.replace(/<w:ind(?=[\s/>])[^>]*>/, '')}<w:ind ${[...kept, `w:firstLine="${on ? Math.round(by * 20) : 0}"`].join(' ')}/>${tail}</w:pPr>`;
+      p.style.textIndent = on ? `${by}pt` : '0';
+    }
+    touched();
+  }
   page_.addEventListener('keydown', e => {
-    if (!(e.metaKey || e.ctrlKey)) { if (e.key === 'Tab') { const c = getSelection().anchorNode?.parentElement?.closest('td'); if (c) { e.preventDefault(); const all = [...c.closest('table').querySelectorAll('td')], n = all[all.indexOf(c) + (e.shiftKey ? -1 : 1)]; if (n) getSelection().collapse(n, 0); } } return; }
+    if (!(e.metaKey || e.ctrlKey)) { if (e.key === 'Tab' && !e.altKey && !e.isComposing && !final_ && !getSelection().anchorNode?.parentElement?.closest('td,th')) { e.preventDefault(); indent_(!e.shiftKey); return; } if (e.key === 'Tab') { const c = getSelection().anchorNode?.parentElement?.closest('td'); if (c) { e.preventDefault(); const all = [...c.closest('table').querySelectorAll('td')], n = all[all.indexOf(c) + (e.shiftKey ? -1 : 1)]; if (n) getSelection().collapse(n, 0); } } return; }
     const k = e.key.toLowerCase();
     if (k === 'z') { e.preventDefault(); e.shiftKey ? step(ahead, past) : step(past, ahead); }
     if (e.key === 'Enter') { e.preventDefault(); new_page(e.shiftKey); }
@@ -1966,7 +1995,7 @@ const Papers = (() => {
     break: () => new_page(), empty: () => new_page(true),
     lines: () => { const by = every_() ? 0 : doc.sheet?.lines?.by || 1; Object.assign(doc.look, { by, lines: !!by }); lines_(); dirty = true; save(); },
     five: () => { doc.look.by = every_() === 5 ? 1 : 5; doc.look.lines = true; lines_(); dirty = true; save(); },
-    marks: () => { marks_ = !marks_; localStorage.marks = marks_ ? '' : 'no'; marks(); },
+    marks: () => { marks_ = !marks_; localStorage.marks = marks_ ? 'yes' : 'no'; marks(); },
     size: () => menu($('p-page-new'), 'Size and spacing', [...[10, 11, 12, 14].map(n => ['s' + n, `${n} pt`]), null, ...[[1, 'Single'], [1.5, 'One and a half'], [2, 'Double']].map(([n, t]) => ['l' + n, `${t} line spacing`])], 's' + doc.look.size, k => { doc.look[k[0] === 's' ? 'size' : 'spacing'] = +k.slice(1); dress(); touched(); }),
   };
   $('p-page-new').onclick = () => { const by = every_(); menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page'], null, ['lines', by ? 'Hide line numbers' : 'Show line numbers'], ...(by ? [['five', by === 5 ? 'Number every line' : 'Number every fifth line']] : []), ['marks', marks_ ? 'Hide spaces and paragraph marks' : 'Show spaces and paragraph marks'], ...(doc.map ? [] : [null, ['size', 'Size and spacing…', `${doc.look.size} pt`]])], '', k => k === 'size' ? setTimeout(PAGE[k]) : PAGE[k]()); };
@@ -2103,7 +2132,7 @@ const Papers = (() => {
       b.onclick = () => { box.hidePopover(); table(r, c); };
       g.append(b);
     }
-    menu($('p-table'), '', [], '', () => {});
+    menu($('p-insert'), '', [], '', () => {});
     box.replaceChildren(p, g);
     g.children[18].focus({ preventScroll: true });
     box.onkeydown = e => { const i = [...g.children].indexOf(document.activeElement), d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 8, ArrowUp: -8 }[e.key]; e.stopPropagation(); if (d) { e.preventDefault(); g.children[Math.max(0, Math.min(63, i + d))].focus(); } if (e.key === 'Escape') { box.hidePopover(); page_.focus(); } };
@@ -2464,10 +2493,10 @@ const Papers = (() => {
     as: async () => told_(await word('export')),
     final: async () => told_(await word('save_new')),
   };
-  $('p-save-more').onclick = () => menu($('p-save-more'), '', [['as', 'Save as…', 'Another name or folder'], ['final', 'Save the final version', 'A new file without marks or comments']], '', k => MORE[k]().catch(e => say(String(e), true)));
+  $('p-save-more').onclick = () => menu($('p-save-more'), '', [['as', 'Save as…', 'Another name or folder'], ['final', 'Save the final version', 'A new file without marks or comments'], null, ['latex', 'Export to LaTeX…'], ['print', 'Print or save as PDF']], '', k => (MORE[k] || DO[k])().catch(e => say(String(e), true)));
   // ---- Dots for spaces. They are drawn by a font that only has the space, as wide as the space of the font in use, so no line moves.
   const DOTS = Uint8Array.from(atob('AAEAAAAKAIAAAwAgT1MvMkUCQzcAAAEoAAAAYGNtYXABMf/9AAABlAAAADxnbHlmtiwncwAAAdgAAABmaGVhZC7EtWEAAACsAAAANmhoZWEEHAB5AAAA5AAAACRobXR4AvEAjgAAAYgAAAAMbG9jYQATADMAAAHQAAAACG1heHAABgAUAAABCAAAACBuYW1lByACOgAAAkAAAABycG9zdHR2Y3UAAAK0AAAALQABAAAAAQAASdWNel8PPPUAAwPoAAAAAOdaOOcAAAAA51o45wA/ANEAuwHiAAAAAwACAAAAAAAAAAEAAAMg/zgAAAD8AD8AQQC7AAEAAAAAAAAAAAAAAAAAAAADAAEAAAADABIAAgAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAwD7AZAABQAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAAAAAAAAAAPz8/PwAAACAAoAMg/zgAAAMgAMgAAAAAAAAAAAAAAAAAAAAgAAAA+wAAAPoATwD8AD8AAAACAAAAAwAAABQAAwABAAAAFAAEACgAAAAGAAQAAQACACAAoP//AAAAIACg////4f9iAAEAAAAAAAAAAAAAABMAMwABAE8A0QCrAS0ACAAANxQGIiY0NjIWqxsmGxsmG/8TGxsmGxsAAAIAPwFmALsB4gAIABEAABMUBiImNDYyFgc0JiIGFBYyNrskNCQkNCQaFR4VFR4VAaQaJCQ0JCQaDxUVHhUVAAAAAAAABAA2AAEAAAAAAAEADQAAAAEAAAAAAAIABwANAAMAAQQJAAEAGgAUAAMAAQQJAAIADgAuU2Nob2xpYSBNYXJrc1JlZ3VsYXIAUwBjAGgAbwBsAGkAYQAgAE0AYQByAGsAcwBSAGUAZwB1AGwAYQByAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAwECBG5ic3AAAAA='), c => c.charCodeAt(0)), dotted = new Map();
-  let marks_ = localStorage.marks !== 'no';
+  let marks_ = localStorage.marks === 'yes';
   function dots(font) {
     if (!dotted.has(font)) {
       const c = document.createElement('canvas').getContext('2d'), raw = DOTS.slice(), v = new DataView(raw.buffer);
@@ -2512,9 +2541,9 @@ const Papers = (() => {
       menu($('p-share'), 'Put it in', groups.map(g => [g.id, g.title]), '', id => { doc.link = { group: id, file: stem(fileName('docx')) }; dirty = true; version(); });
     },
   };
-  $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', shares.get(doc.shared).one ? 'Copy the link' : 'Copy the link to the folder', shares.get(doc.shared).one ? '' : shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), ['stop', shares.get(doc.shared).owner ? 'Stop sharing…' : 'Leave…', shares.get(doc.shared).one ? '' : `The folder ${shares.get(doc.shared).name}`], null] : [['together', 'Write together…', 'Share this paper or a folder'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group'], null]), ['latex', 'Export to LaTeX…'], ['print', 'Print or save as PDF']], '', k => DO[k]().catch(e => say(String(e), true)));
+  $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', shares.get(doc.shared).one ? 'Copy the link' : 'Copy the link to the folder', shares.get(doc.shared).one ? '' : shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), ['stop', shares.get(doc.shared).owner ? 'Stop sharing…' : 'Leave…', shares.get(doc.shared).one ? '' : `The folder ${shares.get(doc.shared).name}`], null] : [['together', 'Write together…', 'Share this paper or a folder'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group']])], '', k => DO[k]().catch(e => say(String(e), true)));
   $('p-save').onclick = store_;
-  $('p-mode').onclick = () => { const now_ = mode(), n = page_.querySelectorAll('ins,del').length; menu($('p-mode'), '', [...MODES, ...(/^(edit|rev)$/.test(now_) ? [null, ['see', doc.see ? 'Hide tracked changes' : 'Show tracked changes', doc.see ? '' : n ? `${n} in this paper, not shown now` : 'None in this paper']] : [])], now_, k => { if (k !== 'see') return mode(k); doc.see = !doc.see; dirty = true; mode(); lines_(); save(); }); };
+  $('p-mode').onclick = () => { const now_ = mode(), n = page_.querySelectorAll('ins,del').length; menu($('p-mode'), '', [...MODES.map(m => m[0] === 'track' ? [m[0], m[1], `Your changes are marked as ${me()}`] : m), ...(/^(edit|rev)$/.test(now_) ? [null, ['see', doc.see ? 'Hide tracked changes' : 'Show tracked changes', doc.see ? '' : n ? `${n} in this paper, not shown now` : 'None in this paper']] : [])], now_, k => { if (k !== 'see') return mode(k); doc.see = !doc.see; dirty = true; mode(); lines_(); save(); }); };
   $('p-ink').onmousedown = e => e.preventDefault();
   $('p-ink').onclick = () => {
     const picked = chosen_ink(), blue = localStorage.blue !== 'no';
@@ -2592,9 +2621,9 @@ const Papers = (() => {
   new ResizeObserver(ends_).observe(bar_);
   for (const [id, cmd] of [['p-b', 'bold'], ['p-i', 'italic'], ['p-sup', 'superscript'], ['p-sub', 'subscript']]) $(id).onclick = () => act(cmd);
   $('p-style').onclick = () => menu($('p-style'), '', [['p', 'Text'], ['h2', 'Heading 1'], ['h3', 'Heading 2'], ['h4', 'Heading 3'], ['h1', 'Title']], '', restyle);
-  $('p-fig').onclick = () => { place = 'figure'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
-  $('p-table').onclick = size_menu;
-  $('p-name').onclick = name_menu;
+  $('p-insert').onmousedown = e => e.preventDefault();
+  $('p-insert').onclick = () => menu($('p-insert'), '', [['fig', 'Figure…', 'A picture with a caption'], ['table', 'Table…'], null, ['name', 'Refer to a figure or table…', 'The number follows by itself']], '', k => setTimeout({ fig: figure_, table: size_menu, name: name_menu }[k]));
+  const figure_ = () => { place = 'figure'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
   $('p-supp').onclick = supp_menu;
   $('p-eq').onclick = () => equation();
   $('p-cite').onclick = () => { side = 'refs'; panel(); $('z-q').focus(); };

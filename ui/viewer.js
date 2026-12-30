@@ -80,10 +80,16 @@ const Viewer = (() => {
   }
   // `f` has the name and the data in base64, or a promise of it, so that the pane is there while the file is fetched. `keep` saves the file.
   // `write` opens a Word file in Write.
-  async function open(f, keep, write) {
+  // `key` names the row the file was opened from, so that it can be marked. `more` is a menu for what is done less often: [label, what to do].
+  let key_ = '';
+  const mark = () => { for (const e of document.querySelectorAll('[data-file]')) e.classList.toggle('at_now', !!now && e.dataset.file === key_); };
+  async function open(f, keep, write, key = '', more = null) {
     const me = ++turn;
     clear();
     now = { ...f, keep };
+    key_ = key; mark();
+    $('v-more').hidden = !more;
+    if (more) { $('v-more').replaceChildren(icon('more')); $('v-more').onclick = () => menu($('v-more'), '', more.map(([l], i) => [String(i), l]), '', i => more[i][1]()); }
     $('v-write').hidden = !write;
     $('v-write').onclick = async () => { const b = $('v-write'); b.disabled = true; try { await write(); close(); } catch (e) { say(String(e), true); } b.disabled = false; };
     $('v-name').textContent = $('v-name').title = f.name;
@@ -160,7 +166,7 @@ const Viewer = (() => {
     sheets = []; job?.destroy(); job = pdf = null;
     pages.replaceChildren(); $('v-of').textContent = ''; $('v-at').value = ''; $('v-at').disabled = true; $('v-size').textContent = '';
   }
-  function close() { turn++; clear(); now = null; box.hidden = $('g-pdf').hidden = true; }
+  function close() { turn++; clear(); now = null; mark(); box.hidden = $('g-pdf').hidden = true; }
   const STEPS = [.25, .33, .5, .67, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
   const step = d => { const s = top_(); if (!s && !leaf) return; const k = leaf ? zoom || 1 : scale_(s); zoom = d > 0 ? STEPS.find(z => z > k + .01) || 4 : STEPS.findLast(z => z < k - .01) || .25; lay(); };
   $('v-less').onclick = () => step(-1);
@@ -176,5 +182,5 @@ const Viewer = (() => {
   let wide = 0;
   new ResizeObserver(() => { if (pages.clientWidth !== wide) { wide = pages.clientWidth; if (!zoom && wide) lay(); } }).observe(pages);
   const reads = name => /\.pdf$/i.test(name) || SLIDES.test(name) || !!Leaf.kind(name);
-  return { reads, open, close, get on() { return !!now; } };
+  return { reads, open, mark, close, get on() { return !!now; } };
 })();

@@ -2,6 +2,16 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.15.0: a clearer agenda, meeting links, Tab in Write, and calmer narrow panes
+
+- Agenda of a group: a cancelled meeting has a "Cancelled" tag. An invitation, its answers, its reminders and the entry in your calendar are one line.
+- An online meeting has its link in the calendar and the agenda (Zoom, Teams, Meet, Webex, Tencent Meeting, Lark and others).
+- Write: Tab indents the first line as the journal's file does, or by half an inch, and Shift and Tab take it back. Word files have it too.
+- Write: Insert holds figures, tables and references to them. Export and Print are in the menu beside Save. Paragraph marks are off until you switch them on in Page, and stay at the end of their paragraph.
+- A message beside a file has one short bar, with less used actions in a menu. Its file is marked, and the file has one bar of its own. The first row and column of a sheet stay in sight.
+- Network: a dot for new files, a press on a row opens the file, and a map of a large group in two rings with fewer lines.
+- Better contrast for small text, square pictures for journals and offices, and even columns in Contacts.
+
 ## 2026-12-30, version 0.14.3: the web page on tablets and phones, and a Font choice in Write
 
 - The web page fits what is seen on a tablet, so the bottom is no longer cut off. The guide lies over the page where there is little room, and it opens by itself only when there is a paper.

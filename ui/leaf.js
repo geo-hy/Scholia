@@ -44,6 +44,7 @@ const Leaf = (() => {
     rows.slice(0, MOST).forEach((r, y) => {
       const tr = el('tr');
       tr.append(el('th', '', y + 1));
+      if (!y) tr.className = 'top_';
       for (let x = 0; x < wide; x++) { const v = r[x] ?? '', d = el('td', typeof v === 'number' || /^-?[\d,.]+%?$/.test(v) ? 'n' : '', v); tr.append(d); }
       b.append(tr);
     });

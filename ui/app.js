@@ -10,6 +10,8 @@ const mine = x => !only || x.acct === only;
 const KINDS = { people: 'People', research: 'Research', travel: 'Travel', transfers: 'Transfers', bills: 'Bills and plans', parcels: 'Parcels', security: 'Security', home: 'Home', other: 'Other' };
 // Line drawings on a 20 by 20 grid.
 const ICONS = {
+  download: 'M10 3.500v9M6.200 8.900l3.800 3.800 3.800-3.800M4 16.200h12',
+  insert: 'M10 4v12M4 10h12',
   folder: 'M3 6a1.200 1.200 0 0 1 1.200-1.200h3.600l1.700 1.800h6.300A1.200 1.200 0 0 1 17 7.800v6.400a1.200 1.200 0 0 1-1.200 1.200H4.200A1.200 1.200 0 0 1 3 14.200z',
   accounts: 'M4 6h7M15 6h1M4 14h1M9 14h7M13 4v4M7 12v4',
   tuck: 'M10 3.500v9M6 8.800l4 4 4-4M5 16.300h10',
@@ -78,6 +80,7 @@ function say(text, bad) {
   if (text) timer = setTimeout(say, bad ? 12000 : 4000);
 }
 function when(s) {
+  if (!(s > 0)) return '—';
   const d = new Date(s * 1000), n = new Date();
   if (d.toDateString() === n.toDateString()) return d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false });
   return d.toLocaleDateString('en', d.getFullYear() === n.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', year: 'numeric' });
@@ -105,7 +108,9 @@ function mailbox(user) {
 const tag = m => view.accounts.length < 2 || only ? [] : [mailbox(m.acct)];
 // Everybody has a small logo. Companies and lists have a letter in a square instead.
 function face(m) {
-  if (!m.kind || m.kind === 'people' || m.kind === 'research' || m.place === 'reply') return emblem(m.addr || m.name, m.name !== m.addr && !m.name.startsWith('You to ') ? m.name : '');
+  // Journals, offices and other senders that are not a person have a square, people a circle.
+  const office = m.kind === 'research' && (ROBOT.test(m.addr || '') || /\b(journals?|press|publish\w*|editor\w*|office|society|union|associat\w*|conference|institut\w*|universit\w*|college|library|foundation|council|team|submissions?|elsevier|springer|wiley|nature|science|copernicus|agu|egu|arxiv|researchgate|scholar|zotero|orcid|overleaf|github)\b|期刊|编辑部|出版社|学会/i.test(m.name));
+  if (!office && (!m.kind || m.kind === 'people' || m.kind === 'research' || m.place === 'reply')) return emblem(m.addr || m.name, m.name !== m.addr && !m.name.startsWith('You to ') ? m.name : '');
   const first = [...m.name.replace(/[^\p{L}\p{N}]/gu, '')][0] || '?';
   let n = 0;
   for (const c of (m.addr || m.name).toLowerCase()) n = (n * 31 + c.codePointAt(0)) >>> 0;
@@ -135,10 +140,22 @@ function row(m) {
   return item;
 }
 // What can be done with a message, on its row and in the open message.
+// Where the pane is narrow, all but the answers go into one menu.
+function more_tools() {
+  const b = el('button', 'soft dots only_', ''), find_ = q => $('r-tools').querySelector(q);
+  b.append(icon('more'));
+  b.setAttribute('aria-label', 'More'); b.title = 'More'; b.setAttribute('aria-haspopup', 'menu');
+  b.onclick = () => {
+    const m = open, all = [...$('r-tools').querySelectorAll('.fold_')], now_ = m.rule === 'hide' ? 'hide' : m.chosen || 'auto';
+    menu(b, '', [...all.map((x, i) => [String(i), x.dataset.name || x.textContent]), ...(find_('.pickone') ? [['move', 'Move…', `All mail from ${m.name}`]] : [])], '', k => k === 'move' ? setTimeout(() => menu(b, `All mail from ${m.name}`, [...Object.entries(KINDS), null, ['hide', 'Set aside'], ['auto', 'Sort automatically']], now_, to => move(m, to))) : all[k].click());
+  };
+  return b;
+}
 function tools(m) {
   const box = el('div', 'tools');
   if (m.place === 'reply' || m.settled) {
     const b = el('button', 'soft', m.settled ? 'Needs a reply' : 'Mark as read');
+    b.classList.add('fold_');
     b.onclick = () => settle(m, !m.settled);
     if (!m.settled || open) box.append(b);
   }
@@ -146,11 +163,11 @@ function tools(m) {
   s.setAttribute('aria-label', `Move mail from ${m.name}`);
   s.setAttribute('aria-haspopup', 'menu');
   s.onclick = () => menu(s, `All mail from ${m.name}`, [...Object.entries(KINDS), null, ['hide', 'Set aside'], ['auto', 'Sort automatically']], now, to => move(m, to));
-  const f = el('button', 'flag'), pair = el('div', 'pair-of');
+  const f = el('button', 'flag fold_'), pair = el('div', 'pair-of');
   f.append(icon('flag'));
   f.setAttribute('aria-pressed', !!m.flagged);
   f.setAttribute('aria-label', `Flag ${m.subject}`);
-  f.title = m.flagged ? 'Remove the flag' : 'Flag';
+  f.title = f.dataset.name = m.flagged ? 'Remove the flag' : 'Flag';
   f.onclick = async () => {
     f.disabled = true;
     try {
@@ -473,7 +490,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.14';
+const VERSION = '0.15';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -797,6 +814,13 @@ async function gone_event(e) {
   try { view = await invoke('drop_event', { acct: e.acct, id: e.id }); } catch (y) { say(String(y), true); }
   draw();
 }
+// An online meeting is joined from the calendar. The link comes from the invitation, or from the place that the person typed.
+const JOINS = [[/zoom/i, 'Zoom'], [/teams\./i, 'Teams'], [/meet\.google/i, 'Google Meet'], [/webex/i, 'Webex'], [/tencent|voov/i, 'Tencent Meeting'], [/feishu|larksuite/i, 'Feishu']];
+const link_of = e => /^https:\/\//i.test(e.link || '') ? e.link : (e.place || '').match(/https:\/\/[^\s"'<>]+/i)?.[0].replace(/[.,;)]+$/, '') || '';
+const join_name = l => { const n = JOINS.find(([r]) => r.test(l.split('/')[2]))?.[1]; return n ? `Join on ${n}` : 'Open the link'; };
+const join_ = l => invoke('open_link', { url: l }).catch(x => say(String(x), true));
+// The place without the link, which has a button of its own.
+const where_ = e => (e.place || '').replace(/https?:\/\/[^\s"'<>]+/gi, '').replace(/^[\s,;()|-]+|[\s,;()|-]+$/g, '');
 // The bubble of an event: when and where it is, and the message it comes from.
 function beside(at) {
   const box = $('bubble'), a = at.getBoundingClientRect();
@@ -817,7 +841,9 @@ async function bubble(at, e) {
   const long = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), last = days(e).at(-1);
   fact('When', `${long(e.start)}${last > e.start.slice(0, 10) ? ` to ${long(last)}` : ''}`);
   if (e.start.length >= 16) fact('Time', hours(e) + (e.tz ? ', your time' : ''));
-  fact('Where', e.place);
+  const link = link_of(e);
+  fact('Where', where_(e) || (link ? 'Online' : ''));
+  if (link) { const d = el('dd'), b = el('button', 'plain link_', link); b.title = join_name(link); b.onclick = () => join_(link); d.append(b); fact('Link', d); }
   if (pay(e)) fact('Amount', e.amount);
   if (m) fact('From', `${m.name}${m.name === m.addr ? '' : ` <${m.addr}>`}, ${when(m.date)}`);
   else if (e.addr) fact('From', e.addr);
@@ -825,7 +851,8 @@ async function bubble(at, e) {
   box.replaceChildren(el('h2', '', label(e)), facts);
   if (e.note) box.append(el('p', 'said', `“${e.note}”`));
   const act = (label_, go, cls = 'soft') => { const b = el('button', cls, label_); b.onclick = () => { box.hidePopover(); go(); }; acts.append(b); };
-  if (m) act('Open message', () => read(m), 'go');
+  if (link) act(join_name(link), () => join_(link), 'go');
+  if (m) act('Open message', () => read(m), link ? 'soft' : 'go');
   act('Remove', () => gone_event(e));
   const letter_box = el('div', 'letter_box');
   letter_box.tabIndex = 0;
@@ -851,7 +878,9 @@ function card(e, onDay) {
   name_.onclick = () => bubble(name_, e);
   k.append(name_, el('div', '', pay(e) ? (onDay ? e.about ? 'Expected date' : e.kind === 'ends' ? 'No more payments after this' : 'Payment date' : `${e.about ? 'About ' : ''}${dayName(e.start)}`) : onDay ? hours(e) : `${dayName(e.start)}, ${hours(e)}`));
   if (e.about) k.append(el('div', '', `Worked out from earlier payments. The amount and the day can differ.`));
-  if (e.place && !e.title.includes(e.place)) k.append(el('div', '', e.place));
+  const link = link_of(e), at_ = where_(e);
+  if (at_ && !e.title.includes(at_)) k.append(el('div', '', at_));
+  if (link) { const b = el('button', 'plain', join_name(link)); b.title = link; b.onclick = () => join_(link); links.append(b); }
   if (view.rows.some(m => same(m, e))) { const b = el('button', 'plain', 'Open message'); b.onclick = () => source(e); links.append(b); }
   const x = el('button', 'gone_', '×');
   x.title = 'Remove';
@@ -887,7 +916,7 @@ function draw() {
   }));
   $('n-inbox').textContent = shown().filter(m => m.unread).length || '';
   $('n-drafts').textContent = view.drafts.filter(mine).length || '';
-  $('n-groups').textContent = groups.reduce((n, g) => n + news(g).length, 0) || '';
+  { const n = groups.reduce((n, g) => n + news(g).length, 0), b = $('n-groups'); b.className = n ? 'dot-new' : ''; b.textContent = ''; b.title = n ? `${n} new ${n === 1 ? 'file' : 'files'} in your groups` : ''; b.setAttribute('aria-label', b.title); }
   kinds();
   document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === page && part !== 'write' && !form ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   Papers.nav();
@@ -903,11 +932,12 @@ function draw() {
   $('g-edit').hidden = !team_?.id;
   $('g-new').hidden = page !== 'groups' || !!team_;
   const rows = view.rows.filter(mine), fresh = shown().filter(m => m.unread && (page === 'inbox' || m.kind === page)).length;
-  $('sub').textContent = { search: hunting ? 'Looking in your mailboxes' : wanted ? `${results().length} ${results().length === 1 ? 'message' : 'messages'}` : '', removed: 'The last 20 messages of each kind', aside: `${rows.filter(m => m.place === 'aside').length} of your latest ${rows.length} messages, not counted as unread`, sent: 'The newest 50', junk: 'The newest 50, as sorted by your mail service', drafts: 'Kept in this app', accounts: '', papers: prefs.folder ? `Saved in ${prefs.folder.replace(/^\/Users\/[^/]+(?=\/|$)/, '~').replace(/^[A-Z]:\\Users\\[^\\]+(?=\\|$)/, '~')}` : '', contacts: 'Only people you add yourself', groups: team_ ? (loading.has(team_.id || team_.members[0].addr) ? 'Reading' : team_.id ? 'Private' : '') : 'Only you can see your groups' }[page] ?? (fresh ? `${fresh} unread` : 'All read');
+  $('sub').textContent = { search: hunting ? 'Looking in your mailboxes' : wanted ? `${results().length} ${results().length === 1 ? 'message' : 'messages'}` : '', removed: 'The last 20 messages of each kind', aside: `${rows.filter(m => m.place === 'aside').length} of your latest ${rows.length} messages, not counted as unread`, sent: 'The newest 50', junk: 'The newest 50, as sorted by your mail service', drafts: 'Kept in this app', accounts: '', papers: WEB ? 'Synced automatically' : prefs.folder ? `Saved in ${prefs.folder.replace(/^\/Users\/[^/]+(?=\/|$)/, '~').replace(/^[A-Z]:\\Users\\[^\\]+(?=\\|$)/, '~')}` : '', contacts: 'Only people you add yourself', groups: team_ ? (loading.has(team_.id || team_.members[0].addr) ? 'Reading' : team_.id ? 'Private' : '') : 'Only you can see your groups' }[page] ?? (fresh ? `${fresh} unread` : 'All read');
   $('sub').classList.toggle('way', page === 'papers');
   $('sub').classList.toggle('quiet', !!team_);
-  $('sub').title = page === 'papers' ? `${prefs.folder}\nPress to open the folder. The papers themselves are also kept in the app.` : team_ ? 'Only you can see this group' : '';
-  $('sub').onclick = page === 'papers' ? () => invoke('show_folder').catch(e => say(String(e), true)) : null;
+  $('sub').title = page === 'papers' && WEB ? 'Shared papers are the same for everyone who has the link' : page === 'papers' ? `${prefs.folder}\nPress to open the folder. The papers themselves are also kept in the app.` : team_ ? 'Only you can see this group' : '';
+  if (WEB && !$('hello').hidden && $('hello').dataset.at !== ($('paper').hidden ? 'list' : 'paper')) hello();
+  $('sub').onclick = page === 'papers' && !WEB ? () => invoke('show_folder').catch(e => say(String(e), true)) : null;
   $('refresh').hidden = page === 'drafts' || page === 'accounts' || page === 'groups' || page === 'papers' || page === 'bin' || page === 'contacts' || page === 'search';
   $('refresh').disabled = busy;
   $('refresh').textContent = busy ? 'Refreshing' : 'Refresh';
@@ -988,8 +1018,11 @@ function addresses_(label, text, known) {
     if (own(a.toLowerCase())) { b.disabled = true; b.title = 'You'; } else { b.title = name && name !== a ? name : 'Mail, files and contact'; b.onclick = () => person(b, a, name && name !== a ? name : ''); }
     return b;
   };
-  row.append(el('span', 'small', label === 'to' ? 'To' : 'Cc'), ...all.slice(0, all.length > 10 ? 8 : 10).map(chip));
-  if (all.length > 10) { const more = el('button', 'plain', `${all.length - 8} more`); more.onclick = () => more.replaceWith(...all.slice(8).map(chip)); row.append(more); }
+  const them = el('div', 'them_');
+  row.append(el('span', 'small', label === 'to' ? 'To' : 'Cc'), them);
+  them.append(...all.slice(0, all.length > 10 ? 8 : 10).map(chip));
+  if (all.length > 3) { const b = el('button', 'plain few_', `+${all.length - 3} more`); b.onclick = () => { row.classList.add('all_'); them.querySelector('.rest__')?.click(); }; them.append(b); }
+  if (all.length > 10) { const more = el('button', 'plain rest__', `${all.length - 8} more`); more.onclick = () => more.replaceWith(...all.slice(8).map(chip)); them.append(more); }
   $('r-to').append(row);
 }
 // Messages opened in this session stay at hand.
@@ -1036,6 +1069,7 @@ async function read(m) {
     $('r-book').lastFull = f;
     to_book(m, f);
     if (m.folder !== 'junk' && m.folder !== 'trash') $('r-tools').prepend(...answers(m, f), ...(m.folder ? [] : [el('i', 'rule')]));
+    if ($('r-tools').querySelector('.fold_,.pickone')) $('r-tools').append(more_tools());
     // The HTML was cleaned in Rust, and the page's policy blocks scripts and remote files.
     const sheet = `<style>:host{font-size:15px;line-height:1.6;color:#26292B}a{color:#4F5E64}table{max-width:100%}pre{white-space:pre-wrap}blockquote{margin:12px 0;padding-left:14px;border-left:2px solid #DDD8D0;color:#4A4843}img{max-width:100%}img[height]{height:auto}</style>`;
     const quiet = m.folder === 'junk' || m.folder === 'trash' || m.place === 'aside';
@@ -1044,7 +1078,8 @@ async function read(m) {
     $('r-show').onclick = () => { paint(sheet, f.html, true); $('r-blocked').hidden = true; };
     $('r-blocked').hidden = !quiet || !/<img[^>]+src=/.test(f.html);
     f.files.forEach((x, i) => {
-      const c = el('div', 'file-chip'), b = el('button', 'plain', 'Save');
+      const c = el('div', 'file-chip'), b = el('button', 'plain', 'Save'), key = `${place_} ${i}`;
+      c.dataset.file = key;
       b.setAttribute('aria-label', `Save ${x.name}`);
       c.append(icon('clip'), el('b', '', x.name), el('span', 'small', size(x.size)));
       b.onclick = async () => {
@@ -1060,14 +1095,16 @@ async function read(m) {
       });
       const act = (label, what, go) => { const w = el('button', 'plain', label); w.setAttribute('aria-label', what); w.onclick = async () => { w.disabled = true; try { await go(); } catch (e) { say(String(e), true); } w.disabled = false; }; c.append(w); };
       if (Viewer.reads(x.name)) {
-        const show = () => Viewer.open({ name: x.name, data: invoke('file', from).then(d => d.data) }, () => invoke('save_file', from), into);
+        const show = () => Viewer.open({ name: x.name, data: invoke('file', from).then(d => d.data) }, () => invoke('save_file', from), into, key);
         act('Read', `Read ${x.name}`, show);
+        c.lastChild.classList.add('reads_');
         const n = c.querySelector('b');
         n.classList.add('opens'); n.title = 'Read'; n.onclick = show;
       }
       if (into) act('Open in Write', `Open ${x.name} in Write`, into);
       c.append(b);
     });
+    Viewer.mark();
     draw();
   };
   try {
@@ -1111,6 +1148,7 @@ function answers(m, f) {
     } catch (e) { say(String(e), true); }
     b.disabled = false;
   }));
+  out.at(-1).classList.add('fold_');
   return out;
 }
 let saving, sending = false;
@@ -1416,12 +1454,13 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.14', items: [
+const NEWS = { id: '0.15', items: [
+  ['calendar', 'Join a meeting from the calendar', 'Press an online meeting to get its link: Zoom, Teams, Meet, Webex, Tencent Meeting and others.'],
+  ['people', 'A clearer agenda', 'The same meeting is shown once, however many messages speak of it, and a cancelled one says so.'],
+  ['papers', 'Tab and Insert in Write', 'Tab indents a paragraph as its journal does. Insert has figures, tables and references to them. Exports are in the menu beside Save.'],
   ['calendar', 'Deadlines in the calendar', 'Days such as “open until January 11” are read from your mail. Press an event to see its time and its message.'],
-  ['people', 'Search and agenda in every group', 'Search the mail, files, dates and people of a group. Agenda lists its meetings, and the deadlines named in its mail.'],
   ['bell', 'See new mail at a glance', 'A small icon shows how many messages wait for you, and new mail worth reading gives a notification. Both can be switched off in Settings.'],
-  ['clip', 'Read files beside your mail', 'Press Read at a PDF, PowerPoint, Word, Excel, text or picture file. It opens on the right, and the line between the two can be dragged.'],
-  ['people', 'Press any address', 'Every address in a message opens the person, with their mail and files and Add contact.'],
+  ['clip', 'Read files beside your mail', 'Press a PDF, PowerPoint, Word, Excel, text or picture file. It opens on the right, and the line between the two can be dragged.'],
   ['folder', 'Share a paper or a folder', 'Press Share, choose from the list, and send the link. Whoever has it can write along, in a browser or in Scholia.'],
 ] };
 function guide(all) {
@@ -1768,7 +1807,8 @@ const HELLO = {
   ], '知道了', 'English'],
 };
 function hello(on = true) {
-  const box = $('hello'), lang = localStorage.helloLang || (/^zh/i.test(navigator.language) ? 'zh' : 'en'), [title, text, steps, done, other] = HELLO[lang];
+  const inside = !$('paper').hidden, box = $('hello'), lang = localStorage.helloLang || (/^zh/i.test(navigator.language) ? 'zh' : 'en'), [title, text, all_, done, other] = HELLO[lang], steps = inside ? all_ : [lang === 'zh' ? ['rows', '打开文稿', '点文稿的名字就能打开，然后直接修改。'] : ['rows', 'Open a paper', 'Press the name of a paper. Then click in the text and type.'], ...all_.filter(s => !s[0] || s[0] === 'get')];
+  box.dataset.at = inside ? 'paper' : 'list';
   box.hidden = $('g-hello').hidden = !on;
   if (!on) return void (localStorage.hello = 'seen');
   const head = el('header'), o = el('button', 'plain', other), x = el('button', 'soft x-pdf', '×'), ol = el('ol'), ok = el('button', 'go', done);
@@ -1815,7 +1855,8 @@ function get_app() {
   $('get-no').textContent = w.no;
   const tell = k => { how.replaceChildren(el('p', 'small', w.how[k])); if (location.hash.length > 30) { const b = el('button', 'plain', w.copy); b.type = 'button'; b.onclick = () => navigator.clipboard.writeText(location.href).then(() => say(zh ? '已复制。' : 'Copied.'), () => {}); how.append(el('p', 'small', w.then), b); } };
   box.replaceChildren(...['mac', 'win'].sort(a => a === here ? -1 : 1).map(k => {
-    const a = el('a', k === here ? 'go' : 'soft', w[k][0]);
+    const a = el('a', k === here ? 'go' : 'soft', '');
+    a.append(icon('download'), el('b', '', w[k][0]));
     a.href = k === 'mac' ? 'app/Scholia-mac.dmg' : 'app/Scholia-windows.exe';
     a.download = `Scholia-${app_.version}${k === 'mac' ? '.dmg' : '-setup.exe'}`;
     a.append(el('span', '', w[k][1]));

@@ -466,6 +466,8 @@ const DOCX = (() => {
     function ppr(e, made) {
       let p = e.dataset.ppr;
       if (!p) return made ? `<w:pPr>${made}</w:pPr>` : '';
+      // A paragraph that has only an indent of its own keeps the style of its sort.
+      if (made && /^<w:pPr><w:ind [^>]*\/><\/w:pPr>$/.test(p)) return p.replace('<w:pPr>', `<w:pPr>${made}`);
       // A paragraph that was split in two must not repeat a section break.
       if (/<w:sectPr/.test(p)) { if (seen.has(p)) p = p.replace(/<w:sectPr[\s\S]*<\/w:sectPr>/, ''); seen.add(p); }
       return p;
