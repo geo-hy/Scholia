@@ -206,3 +206,4 @@ nav button{white-space:nowrap}
 .item .tools{top:9px;height:48px;padding-block:0}
 .group-card{align-items:stretch;overflow:hidden}.group-card.suggested{align-items:center}.group-card>*{max-width:100%}
 .map-svg{user-select:none;-webkit-user-select:none}.day_of{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}.area_{margin:12px 0 4px;border:1px dashed var(--line-strong);background:#F8F5F0;overflow:hidden}.area_ .folder-head .small+.small{color:var(--muted)}.not_{color:var(--clay)}
+#p-page>[data-far]{content-visibility:auto}

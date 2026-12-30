@@ -437,7 +437,7 @@ function accounts(box) {
   m.append(b);
   box.append(m, writing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He.`));
 }
-const VERSION = '0.5';
+const VERSION = '0.5.1';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});

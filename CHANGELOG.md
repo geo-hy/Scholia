@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.5.1: long papers no longer lag
+
+- Only the paragraphs near the window are laid out and drawn. Before, a writing helper or similar program on the same computer could keep a long paper busy for seconds at a time, because the whole paper was measured for each of its questions.
+
 ## 2026-12-29, version 0.5: documents from mail are kept only on Save
 
 - A document opened from a message is kept only when you press Save. Leaving it with changes asks first.

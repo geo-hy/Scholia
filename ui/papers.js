@@ -20,15 +20,50 @@ const Papers = (() => {
   // ---- What each paragraph holds, worked out again only for those that changed. Without this a long paper would be read whole at every pause.
   const kept = new WeakMap(), watch = new MutationObserver(l => stale(l));
   function stale(l) {
-    for (const m of l) { let e = m.target; while (e && e.parentNode !== page_) e = e.parentNode; if (e) kept.delete(e); }
+    for (const m of l) {
+      if (m.attributeName === 'data-far') continue;
+      if (m.target === page_ && looking_) for (const n of m.addedNodes) if (n.nodeType === 1) near_.observe(n);
+      let e = m.target; while (e && e.parentNode !== page_) e = e.parentNode; if (e) kept.delete(e);
+    }
   }
   watch.observe(page_, { subtree: true, childList: true, characterData: true, attributes: true });
   const facts = e => kept.get(e) || kept.set(e, {}).get(e);
   const fresh_ = () => stale(watch.takeRecords());
   const loose = () => page_.childNodes.length !== page_.children.length;
-  const pieces = () => { fresh_(); return loose() ? null : Array.from(page_.children, e => facts(e).html ??= e.outerHTML); };
-  const whole = () => { const l = pieces(); return l ? l.join('') : page_.innerHTML; };
+  const pieces = () => { fresh_(); return loose() ? null : Array.from(page_.children, e => facts(e).html ??= (e.dataset.far ? e.outerHTML.replace(/ data-far="\d+"/, '') : e.outerHTML)); };
+  const whole = () => { const l = pieces(); return l ? l.join('') : page_.innerHTML.replace(/ data-far="\d+"/g, ''); };
   const wordsIn = e => facts(e).words ??= count(text_(e));
+
+  // ---- Only what is near the window is laid out and drawn, so a long paper costs no more than a short one. It also matters for other programs
+  // that ask which words are in view, such as writing helpers: WebKit measures all laid out text for each such question.
+  // A paragraph that is far away keeps its last height, so the page does not jump. The mark for that never reaches the saved paper.
+  let looking_ = false, unit_ = 1;
+  const heights = new Set(), tall_ = document.head.appendChild(document.createElement('style')).sheet;
+  const near_ = new IntersectionObserver(l => {
+    for (const { target: e, isIntersecting, boundingClientRect: b } of l) {
+      if (!looking_ || e.parentNode !== page_) continue;
+      if (isIntersecting) { if (e.dataset.far) delete e.dataset.far; continue; }
+      const h = e.offsetHeight;
+      if (e.dataset.far || !b.height || !h) continue;
+      if (!heights.has(h)) { heights.add(h); tall_.insertRule(`#p-page>[data-far="${h}"]{contain-intrinsic-height:${((h - pad_(e)) * unit_).toFixed(2)}px}`); }
+      e.dataset.far = h;
+    }
+  }, { root: $('p-scroll'), rootMargin: '150px 0px' });
+  const pad_ = e => { const c = getComputedStyle(e); return parseFloat(c.paddingTop) + parseFloat(c.paddingBottom) + parseFloat(c.borderTopWidth) + parseFloat(c.borderBottomWidth); };
+  function lazy_(on) {
+    near_.disconnect();
+    looking_ = on;
+    if (on) {
+      // Engines differ in how zoom counts for kept heights, so it is measured.
+      const t = page_.appendChild(el('div'));
+      t.style.cssText = 'contain:strict;contain-intrinsic-height:1000px;padding:0;margin:0;border:0';
+      const u = 1000 / (t.offsetHeight || 1000);
+      t.remove();
+      if (Math.abs(u - unit_) > .001) { unit_ = u; heights.clear(); while (tall_.cssRules.length) tall_.deleteRule(0); }
+    }
+    if (on) for (const e of page_.children) near_.observe(e);
+    else for (const e of page_.querySelectorAll('[data-far]')) delete e.dataset.far;
+  }
 
   // ---- Pictures are files of their own. The page only has short links to them.
   const pics = new Map();
@@ -365,10 +400,12 @@ const Papers = (() => {
     hues = [];
     past = []; ahead = []; caret = null; changedNow = false; dirty = false;
     $('p-saved').textContent = loose ? 'Not saved' : '';
+    lazy_(false);
     dress();
     tidy();
     draw();
     $('p-scroll').scrollTop = 0;
+    lazy_(true);
     page_.querySelector('h1')?.textContent.trim() || page_.focus();
     panel();
     if (Object.values(doc.refs).some(r => !r.cite)) fetchRefs().then(() => { format(); panel(); });
@@ -609,7 +646,7 @@ const Papers = (() => {
     const box = $('p-scroll'), at = box.scrollTop / (box.scrollHeight || 1);
     if (to !== undefined) { scale = to; localStorage.zoom = to || ''; }
     const z = scaled();
-    if (page_.style.zoom !== String(z)) { page_.style.zoom = $('p-feet').style.zoom = z; box.scrollTop = at * box.scrollHeight; }
+    if (page_.style.zoom !== String(z)) { const was = looking_; if (was) lazy_(false); page_.style.zoom = $('p-feet').style.zoom = z; if (was) lazy_(true); box.scrollTop = at * box.scrollHeight; }
     $('p-zoom').textContent = `${Math.round(z * 100)}%`;
   }
   const bigger = d => { const z = scaled(); zoom(d > 0 ? STEPS.find(s => s > z + .01) || 3 : STEPS.findLast(s => s < z - .01) || .5); };
@@ -628,7 +665,7 @@ const Papers = (() => {
   // The app keeps its own history, because tracked changes edit the page behind the browser's back.
   const path = (n, o) => { const p = []; for (; n && n !== page_; n = n.parentNode) p.unshift([...n.parentNode.childNodes].indexOf(n)); return n ? [p, o] : null; };
   const find = p => { let n = page_; for (const i of p[0]) n = n.childNodes[i] || n; return [n, Math.min(p[1], n.nodeType === 3 ? n.length : n.childNodes.length)]; };
-  const shot = () => { const s = getSelection(); return { list: pieces() || [page_.innerHTML], at: s.rangeCount && page_.contains(s.anchorNode) ? path(s.anchorNode, s.anchorOffset) : null }; };
+  const shot = () => { const s = getSelection(); return { list: pieces() || [whole()], at: s.rangeCount && page_.contains(s.anchorNode) ? path(s.anchorNode, s.anchorOffset) : null }; };
   // Only the paragraphs that differ are put back.
   function restore(list) {
     const now_ = pieces();
@@ -1294,12 +1331,12 @@ const Papers = (() => {
   }
   $('p-marks').onmousedown = e => e.preventDefault();
   $('p-marks').onclick = () => { marks_ = !marks_; localStorage.marks = marks_ ? '' : 'no'; marks(); };
-  addEventListener('beforeprint', () => marks(true));
-  addEventListener('afterprint', () => marks());
+  addEventListener('beforeprint', () => { lazy_(false); marks(true); });
+  addEventListener('afterprint', () => { marks(); if (doc) lazy_(true); });
   const DO = {
     mail: async () => { const data = await word(), g = groups.find(g => g.id === doc.link?.group), name = fileName('docx'), subject = doc.title; if (await leave() === false) return; write({ to: g ? g.members.map(p => p.addr).join(', ') : '', subject, files: [{ name, kind: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data }] }); },
     latex: async () => told_(await latex('export')),
-    print: async () => { await save(); marks(true); await wait_paint(); await invoke('print'); },
+    print: async () => { await save(); lazy_(false); marks(true); await wait_paint(); await invoke('print'); },
     group: async () => {
       if (doc.link) return version();
       if (!groups.length) return say('Make a group first, under Network.');

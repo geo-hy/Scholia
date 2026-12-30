@@ -777,6 +777,8 @@ mod tests {
     }
 
     /// A network that dropped the connection does not say so: nothing answers any more.
+    /// On Windows the copy of a plain connection has its own waiting time, so this stand-in cannot show it there. The app's own `Tls` shares one.
+    #[cfg(not(windows))]
     #[test]
     fn a_silent_connection_is_replaced_quickly() {
         let l = TcpListener::bind("127.0.0.1:0").unwrap();
