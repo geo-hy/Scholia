@@ -107,7 +107,9 @@ const SHARE = (() => {
       ws.onclose = () => { if (ws !== this.ws) return; this.ws = null; this.up = false; this.sent = null; this.on.state?.(); if (!this.over) { this.again = setTimeout(() => this.start(), this.wait * (.7 + Math.random() * .6)); this.wait = Math.min(30000, this.wait * 1.7); } };
       ws.onerror = () => {};
     }
-    stop() { this.over = true; clearTimeout(this.again); this.ws?.close(); }
+    // A new domain is not known everywhere at once, so it is tried again until it answers.
+    async look(home) { clearTimeout(this.later); if (await reach(home)) { if (!this.over) this.on.home?.(home); } else if (!this.over) this.later = setTimeout(() => this.look(home), 60000); }
+    stop() { clearTimeout(this.later); this.over = true; clearTimeout(this.again); this.ws?.close(); }
     say(m) { if (this.ws?.readyState === 1) { this.ws.send(JSON.stringify(m)); return true; } return false; }
     async hear(m) {
       if (m.t === 'snap') {
@@ -132,6 +134,7 @@ const SHARE = (() => {
         if (this.up) { this.on.kept?.(); this.flush(); }
         if (own && this.up && ++this.count >= 200) this.pack();
       }
+      if (m.t === 'ready' && /^https:\/\/[\w.-]+$/.test(m.home || '') && m.home !== this.f.server) this.look(m.home);
       if (m.t === 'ready') { this.up = true; this.wait = 800; this.count = m.log; this.sent = null; this.on.state?.(); this.on.kept?.(); this.flush(); }
       if (m.t === 'here') this.on.here?.(m.who, JSON.parse(await open_(this.keys.aes, m.body)));
       if (m.t === 'come') this.on.come?.();
@@ -211,6 +214,8 @@ const SHARE = (() => {
     ws.onmessage = e => { clearTimeout(t); const r = JSON.parse(e.data); ok(r.t === 'codes' ? r.list : null); ws.close(); };
     ws.onerror = () => { clearTimeout(t); no('The sharing server cannot be reached.'); };
   });
+  // Can this server be reached from here?
+  const reach = server => new Promise(ok => { const ws = new WebSocket(`${server.replace(/^http/, 'ws')}/codes`), t = setTimeout(() => end(false), 15000), end = yes => { clearTimeout(t); ws.onerror = ws.onopen = null; ok(yes); try { ws.close(); } catch {} }; ws.onopen = () => end(true); ws.onerror = () => end(false); });
   // A code as people get it: the server and the code in one piece.
   const pass = (server, code) => `${server.replace(/^https:\/\//, '')}/${code}`;
   const unpass = s => { const m = String(s).trim().match(/^(https?:\/\/)?([\w.-]+(?::\d+)?)\/([\w-]{6,100})$/); return m ? [(m[1] || 'https://') + m[2], m[3]] : null; };

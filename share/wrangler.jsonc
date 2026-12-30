@@ -1,6 +1,8 @@
 {
   "name": "scholia-share",
   "main": "worker.js",
+  // The first address goes on working beside a domain of your own.
+  "workers_dev": true,
   "assets": { "directory": "./site", "binding": "ASSETS", "run_worker_first": ["/room/*", "/codes"] },
   "compatibility_date": "2026-01-01",
   "durable_objects": { "bindings": [{ "name": "ROOM", "class_name": "Room" }] },

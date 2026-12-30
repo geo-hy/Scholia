@@ -1254,6 +1254,12 @@ const Papers = (() => {
     if (wires.has(f.id) || f.over) return;
     const w = new SHARE.Line(f, {
       name: me,
+      // The server has a new address. New links and codes use it, and so does the next connection.
+      home: async at => {
+        const was = f.server;
+        f.server = at; keep_share(f);
+        if (!WEB && prefs.share?.[0] === was) await set_prefs('set_share', { server: at, code: prefs.share[1] });
+      },
       papers: () => ['_', ...[...held.keys()].filter(d => home_.get(d) === f.id)],
       mine: d => {
         if (d === '_') return f.name ? new Map([['', { h: JSON.stringify({ name: f.called || f.name, ...(f.one ? { one: true } : {}) }), p: '' }]]) : null;
@@ -1414,6 +1420,9 @@ const Papers = (() => {
     if (!f) return say('This is not a link to a shared folder.', true);
     await waking_;
     if (shares.has(f.id)) {
+      // A newer link can have a new address of the server, for people who cannot reach the old one.
+      const old = shares.get(f.id), w = wires.get(f.id);
+      if (f.server !== old.server && !w?.up) { w?.stop(); wires.delete(f.id); old.server = f.server; await invoke('paper_save', { kind: 'shared', doc: old }); wire(old); }
       // A link that was opened before, for example after the page was loaded again, leads to its paper.
       const had = shares.get(f.id).one && list.find(p => p.shared === f.id);
       if (had) await openId(had.id); else if (!text) say(`You already have ${shares.get(f.id).name}.`);

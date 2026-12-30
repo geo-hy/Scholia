@@ -144,7 +144,7 @@ export class Room extends DurableObject {
     const whole = after < snap || after > seq;
     if (whole && snap) { const parts = this.sql.exec('SELECT body FROM snap ORDER BY part').toArray(); parts.forEach((p, i) => this.tell(ws, { t: 'snap', upto: snap, part: i, parts: parts.length, body: p.body })); }
     for (const r of this.sql.exec('SELECT seq, body FROM log WHERE seq > ? ORDER BY seq', whole ? snap : after)) this.tell(ws, { t: 'put', seq: r.seq, body: r.body });
-    this.tell(ws, { t: 'ready', seq, log: seq - snap });
+    this.tell(ws, { t: 'ready', seq, log: seq - snap, home: this.env.HOME });
     this.others({ t: 'come' }, ws);
   }
   webSocketClose(ws, code) { const at = ws.deserializeAttachment(); if (at?.in) this.others({ t: 'left', who: at.who }, ws); try { ws.close(code < 1015 && code !== 1005 && code !== 1006 ? code : 1000); } catch {} }

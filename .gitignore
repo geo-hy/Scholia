@@ -4,4 +4,5 @@
 node_modules
 share/.wrangler
 share/.dev.vars
+share/.domain
 share/site/

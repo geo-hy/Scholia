@@ -16,5 +16,6 @@ cat > site/_headers <<'H'
   Content-Security-Policy: default-src 'none'; connect-src 'self' ws: wss:; frame-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
-  Cache-Control: no-cache
+  Strict-Transport-Security: max-age=31536000
+  Cache-Control: no-cache, no-transform
 H

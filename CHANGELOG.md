@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.10.2: a sharing server can have its own domain
+
+- A sharing server can move to a domain of its own. Links, codes and papers that are shared already change to it by themselves, and old links go on working.
+
 ## 2026-12-30, version 0.10.1: tracked changes for people you invite, a guide on the web page
 
 - Papers shared with somebody open for them with tracked changes on (Suggesting). Each person can choose another mode for themselves.
