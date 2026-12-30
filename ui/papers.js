@@ -138,7 +138,7 @@ const Papers = (() => {
     }
     return html;
   }
-  const stored_ = html => html.replace(/src="(blob:[^"]+)"/g, (a, u) => PICTURES.has(u) ? `src="pic:${PICTURES.get(u).id}"` : a).replace(/\u200b/g, '');
+  const stored_ = html => html.replace(/ data-tail=""/g, '').replace(/src="(blob:[^"]+)"/g, (a, u) => PICTURES.has(u) ? `src="pic:${PICTURES.get(u).id}"` : a).replace(/\u200b/g, '');
 
   let waiting_ = [], loose_ = false;
   async function lists() {
@@ -807,6 +807,7 @@ const Papers = (() => {
     if (!page_.children.length) page_.innerHTML = '<p><br></p>';
     for (const e of page_.querySelectorAll('[data-hint]')) e.classList.toggle('blank', (!e.textContent.trim() || e.textContent.trim() === e.dataset.lead) && !e.querySelector('img,.eq,.cite'));
     styles_();
+    if (!composing) line_ends_();
     for (const c of page_.querySelectorAll('figcaption .num')) {
       const x = known_.find(x => x.own === c);
       if (!x && c.textContent) continue;
@@ -817,6 +818,28 @@ const Papers = (() => {
     doc.title = t ? text_(t).trim() : doc.title;
     $('p-title').textContent = named_(doc);
     $('p-named').setAttribute('aria-label', `Rename ${named_(doc)}`);
+  }
+  // WebKit leaves a line break at the end of what is typed into an empty paragraph. It is not seen, but the mark of the paragraph and a selection that starts below it are put on a line of their own.
+  // With text before it, it goes. In an empty paragraph it stays, as the line would have no height, and the mark is drawn on that line.
+  function line_ends_() {
+    for (const e of page_.querySelectorAll('p,h1,h2,h3,h4')) {
+      let n = before_(null, e), tail = n?.localName === 'br';
+      if (tail) {
+        const b = before_(n, e);
+        if (b && b.localName !== 'br') { const s = getSelection(), at = s.anchorNode === n; n.remove(); tail = false; if (at) s.collapse(e, e.childNodes.length); }
+      }
+      if (e.hasAttribute('data-tail') !== tail) e.toggleAttribute('data-tail', tail);
+    }
+  }
+  // The last thing that is seen in e before n: text, a line break, or something that is not typed in, such as a citation.
+  function before_(n, e) {
+    let at = n;
+    while (true) {
+      if (!at) at = e.lastChild; else { while (at !== e && !at.previousSibling) at = at.parentNode; if (at === e) return null; at = at.previousSibling; }
+      while (at && at.nodeType === 1 && at.lastChild && at.contentEditable !== 'false') at = at.lastChild;
+      if (!at) return null;
+      if (at.nodeType === 3 ? at.data.replace(/\u200b/g, '') : at.nodeType === 1 && (at.localName === 'br' || at.localName === 'img' || at.contentEditable === 'false')) return at;
+    }
   }
   // New headings, paragraphs and captions take the styles of the journal's file.
   const style_of = e => e.dataset.ppr?.match(/<w:pStyle w:val="([^"]*)"/)?.[1] || '';
@@ -1807,6 +1830,42 @@ const Papers = (() => {
   }
   function back_() { page_.focus(); if (caret && page_.contains(caret.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(caret); } else getSelection().collapse(page_.lastElementChild, 0); }
   function act(cmd, v) { back_(); mark(true); document.execCommand('styleWithCSS', false, false); document.execCommand(cmd, false, v); touched(); }
+  // Lists are made here and not by the browser: WebKit puts the list inside the paragraph, and such a paragraph falls apart when it is read again.
+  function list_(tag) {
+    back_();
+    const s = getSelection(), r = s.rangeCount && s.getRangeAt(0);
+    if (!r || !page_.contains(r.startContainer)) return;
+    if ((r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentElement).closest('td,figure')) return say('Lists cannot be put into tables and figures.');
+    mark(true);
+    const keep = [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset], swap = new Map(), move = (from, to) => { swap.set(from, to); to.append(...from.childNodes); return to; };
+    const all = [...page_.children].filter(b => r.collapsed ? b === blockAt() : r.intersectsNode(b)).filter(b => b.matches('p,h2,h3,h4,ul,ol'));
+    if (!all.length) return;
+    const lis = all.flatMap(b => b.matches('ul,ol') ? [...b.children].filter(li => r.collapsed ? li.contains(s.anchorNode) : r.intersectsNode(li)) : []);
+    if (all.every(b => b.matches(tag))) {
+      // Pressed again: these lines are text once more, and the lines around them stay in the list.
+      for (const li of lis) {
+        const l = li.parentElement, rest = l.cloneNode(false);
+        while (li.nextSibling) rest.append(li.nextSibling);
+        const p = el('p'), under = [...li.children].filter(x => x.matches('ul,ol'));
+        move(li, p); li.remove(); l.after(p);
+        let at = p; for (const u of under) { at.after(u); at = u; }
+        if (rest.children.length) at.after(rest);
+        if (!l.children.length) l.remove();
+        if (!p.childNodes.length) p.append(el('br'));
+      }
+    } else {
+      let out = null;
+      for (const b of all) {
+        if (out && b.previousElementSibling !== out) out = null;
+        if (!out) { out = el(tag); b.before(out); }
+        if (b.matches('ul,ol')) { swap.set(b, out); out.append(...b.childNodes); } else { const li = move(b, el('li')); if (b.dataset.hint) li.dataset.hint = b.dataset.hint; if (!li.childNodes.length) li.append(el('br')); out.append(li); }
+        b.remove();
+      }
+    }
+    const to = n => swap.get(n) || n;
+    if (to(keep[0]).isConnected && to(keep[2]).isConnected) s.setBaseAndExtent(to(keep[0]), Math.min(keep[1], (to(keep[0]).childNodes.length || to(keep[0]).length || 0)), to(keep[2]), Math.min(keep[3], (to(keep[2]).childNodes.length || to(keep[2]).length || 0)));
+    touched();
+  }
   function restyle(tag) {
     back_();
     mark(true);
@@ -1874,7 +1933,7 @@ const Papers = (() => {
     size: () => menu($('p-page-new'), 'Size and spacing', [...[10, 11, 12, 14].map(n => ['s' + n, `${n} pt`]), null, ...[[1, 'Single'], [1.5, 'One and a half'], [2, 'Double']].map(([n, t]) => ['l' + n, `${t} line spacing`])], 's' + doc.look.size, k => { doc.look[k[0] === 's' ? 'size' : 'spacing'] = +k.slice(1); dress(); touched(); }),
   };
   $('p-page-new').onclick = () => { const by = every_(); menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page'], null, ['lines', by ? 'Hide line numbers' : 'Show line numbers'], ...(by ? [['five', by === 5 ? 'Number every line' : 'Number every fifth line']] : []), ['marks', marks_ ? 'Hide spaces and paragraph marks' : 'Show spaces and paragraph marks'], ...(doc.map ? [] : [null, ['font', 'Font…', doc.look.font], ['size', 'Size and spacing…', `${doc.look.size} pt`]])], '', k => /^(font|size)$/.test(k) ? setTimeout(PAGE[k]) : PAGE[k]()); };
-  $('p-list').onclick = () => menu($('p-list'), '', [['insertUnorderedList', 'Bullets'], ['insertOrderedList', 'Numbers']], '', act);
+  $('p-list').onclick = () => menu($('p-list'), '', [['ul', 'Bullets'], ['ol', 'Numbers']], '', list_);
   // ---- The table under the cursor can grow and shrink. A small bar above it holds the numbers of rows and columns.
   const cell_ = () => { const s = getSelection(), n = s.rangeCount && s.anchorNode, c = (n?.nodeType === 3 ? n.parentElement : n)?.closest?.('td'); return c && page_.contains(c) ? c : null; };
   const wide_ = t => Math.max(1, ...[...t.rows].map(r => [...r.cells].reduce((n, c) => n + c.colSpan, 0)));
@@ -2415,7 +2474,7 @@ const Papers = (() => {
       menu($('p-share'), 'Put it in', groups.map(g => [g.id, g.title]), '', id => { doc.link = { group: id, file: stem(fileName('docx')) }; dirty = true; version(); });
     },
   };
-  $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', shares.get(doc.shared).one ? 'Copy the link' : 'Copy the link to the folder', shares.get(doc.shared).one ? '' : shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), ...(shares.get(doc.shared).one ? [['stop', shares.get(doc.shared).owner ? 'Stop sharing…' : 'Leave…']] : []), null] : [['together', 'Write together…', 'Share this paper or a folder'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group'], null]), ['latex', 'Export to LaTeX…'], ['print', 'Print or save as PDF']], '', k => DO[k]().catch(e => say(String(e), true)));
+  $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', shares.get(doc.shared).one ? 'Copy the link' : 'Copy the link to the folder', shares.get(doc.shared).one ? '' : shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), ['stop', shares.get(doc.shared).owner ? 'Stop sharing…' : 'Leave…', shares.get(doc.shared).one ? '' : `The folder ${shares.get(doc.shared).name}`], null] : [['together', 'Write together…', 'Share this paper or a folder'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group'], null]), ['latex', 'Export to LaTeX…'], ['print', 'Print or save as PDF']], '', k => DO[k]().catch(e => say(String(e), true)));
   $('p-save').onclick = store_;
   $('p-mode').onclick = () => { const now_ = mode(), n = page_.querySelectorAll('ins,del').length; menu($('p-mode'), '', [...MODES, ...(/^(edit|rev)$/.test(now_) ? [null, ['see', doc.see ? 'Hide tracked changes' : 'Show tracked changes', doc.see ? '' : n ? `${n} in this paper, not shown now` : 'None in this paper']] : [])], now_, k => { if (k !== 'see') return mode(k); doc.see = !doc.see; dirty = true; mode(); lines_(); save(); }); };
   $('p-ink').onmousedown = e => e.preventDefault();

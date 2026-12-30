@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.14.1: lists, selection and Stop sharing in Write
+
+- Bullets and Numbers stay where they are put, also in a shared paper. Before, the list was made inside a paragraph and fell apart when the paper was read again. Pressing the same choice again turns the lines back into text.
+- A selection dragged from below the text takes in the last line, and its color is even on every line. The paragraph mark stands behind the text and no longer on a line of its own.
+- Share has "Stop sharing" for a folder as well as for a single paper. People who were invited have "Leave".
+- Save and the arrow beside it are one button without a gap.
+
 ## 2026-12-30, version 0.14.0: deadlines in the calendar, and search and agenda in a group
 
 - Days that a message names as a deadline go into the calendar by themselves, such as "open until January 11, 2027", "submit by 1 February" or "截止日期：1月11日". Mail that is already in the inbox is read again for them. Calls for papers count even when they are newsletters.
