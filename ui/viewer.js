@@ -70,7 +70,7 @@ const Viewer = (() => {
       pages.scrollTop = s.box.offsetTop + (y == null ? 0 : s.page.getViewport({ scale: scale_(s) }).convertToViewportPoint(0, y)[1] - 20);
     } catch {}
   }
-  // `f` has the name and the data in base64. `keep` saves the file.
+  // `f` has the name and the data in base64, or a promise of it, so that the pane is there while the file is fetched. `keep` saves the file.
   async function open(f, keep) {
     const me = ++turn;
     clear();
@@ -79,10 +79,13 @@ const Viewer = (() => {
     box.hidden = $('g-pdf').hidden = false;
     $('g-pdf').fold?.(false);
     pages.replaceChildren(el('p', 'empty', 'Opening the document.'));
+    let given;
+    try { given = await f.data; } catch (e) { if (me === turn) pages.replaceChildren(el('p', 'empty', String(e))); return; }
+    if (me !== turn) return;
     try {
       const slides = SLIDES.test(f.name), l = slides ? await (deck_ ||= import('./slides/slides.js')) : await load();
       if (me !== turn) return;
-      const raw = atob(f.data), data = new Uint8Array(raw.length);
+      const raw = atob(given), data = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
       if (slides) {
         const files = await l.parseZipLazyMedia(data.buffer, l.RECOMMENDED_ZIP_LIMITS), p = l.buildPresentation(files, { lazySlides: true });

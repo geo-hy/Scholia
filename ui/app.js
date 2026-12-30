@@ -454,7 +454,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.11';
+const VERSION = '0.11.1';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -914,6 +914,7 @@ async function read(m) {
   open = m;
   $('back').textContent = page === 'groups' && group ? group.title : NAMES[page] || KINDS[page];
   $('r-subject').textContent = m.subject;
+  $('r-wait').textContent = '';
   const by = el('button', 'by'), firm = m.folder === 'sent' ? el('span') : face(m);
   by.append(firm, m.folder === 'sent' ? m.acct : m.name === m.addr ? m.addr : `${m.name} <${m.addr}>`);
   by.onclick = () => person(by, m.folder === 'sent' ? m.acct : m.addr, m.name);
@@ -925,7 +926,8 @@ async function read(m) {
   $('r-book').replaceChildren();
   $('r-blocked').hidden = true;
   const place_ = `${m.acct} ${m.folder || 'inbox'} ${m.uid}`, had = letters.get(place_);
-  if (!had) letter.textContent = m.excerpt ? `${m.excerpt}\n\nOpening the rest.` : 'Opening the message.';
+  if (!had) letter.textContent = m.excerpt || '';
+  if (!had) $('r-wait').textContent = 'Opening the message.';
   if (!had) letter.prepend(Object.assign(el('style'), { textContent: ':host{white-space:pre-wrap;font-size:15px;line-height:1.6;color:#26292B}' }));
   draw();
   $('letter').scrollTop = 0;
@@ -939,7 +941,8 @@ async function read(m) {
   // `more` says that only the first part of a long message is here yet.
   const show = (f, more) => {
     $('r-to').textContent = date_;
-    $('r-files').replaceChildren(...(more ? [el('span', 'small', 'Loading the rest of this message.')] : []));
+    $('r-wait').textContent = more ? 'Loading the rest of this message.' : '';
+    $('r-files').replaceChildren();
     $('r-tools').replaceChildren(...(m.folder ? [] : [tools(m)]));
     if (f.to) $('r-to').textContent += `, to ${f.to}`;
     if (f.cc) $('r-to').textContent += `, cc ${f.cc}`;
@@ -969,7 +972,7 @@ async function read(m) {
         w.onclick = async () => {
           w.disabled = true;
           const from = { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i };
-          try { await Viewer.open({ name: x.name, data: (await invoke('file', from)).data }, () => invoke('save_file', from)); } catch (e) { say(String(e), true); }
+          try { await Viewer.open({ name: x.name, data: invoke('file', from).then(d => d.data) }, () => invoke('save_file', from)); } catch (e) { say(String(e), true); }
           w.disabled = false;
         };
         c.append(w);
@@ -1002,6 +1005,7 @@ async function read(m) {
     if (open === m) show(all.message); else draw();
   } catch (e) {
     if (open !== m) return;
+    $('r-wait').textContent = '';
     if (shown) $('r-files').replaceChildren(el('span', 'small', String(e))); else letter.textContent = String(e);
   }
 }

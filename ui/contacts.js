@@ -82,13 +82,16 @@ function people(box) {
   q.placeholder = 'Search by name or address';
   q.setAttribute('aria-label', 'Search contacts');
   q.value = sought;
-  const list = el('div');
+  const list = el('div'), much_ = p => { const n = p.sent + p.got; return el('span', 'small much', n ? `${n} ${n === 1 ? 'message' : 'messages'}` : ''); };
   const fill = () => {
     const fits = p => !sought || (p.name + ' ' + p.addr).toLowerCase().includes(sought.toLowerCase()), all = contacts().filter(fits), near = suggested().filter(fits);
     list.replaceChildren(...all.map(p => {
       const item = el('div', 'item'), b = el('button', 'contact'), t = el('div'), x = el('button', 'soft', 'Edit'), inside = groups.filter(g => g.members.some(m => m.addr === p.addr)).map(g => g.title);
+      // One line for every person: the first group, and how many more. The whole list is in the tip and on the card.
+      const in_ = el('span', 'small in_', inside.length > 1 ? `${inside[0]} +${inside.length - 1}` : inside[0] || '');
+      if (inside.length) in_.title = inside.join('\n');
       t.append(el('b', '', p.name), el('span', 'small', p.addr));
-      b.append(emblem(p.addr), t, el('span', 'small', [inside.join(', '), p.sent + p.got ? `${p.sent + p.got} messages` : ''].filter(Boolean).join(' · ')));
+      b.append(emblem(p.addr), t, in_, much_(p));
       b.onclick = () => person(b, p.addr, p.name);
       x.setAttribute('aria-label', `Edit ${p.name}`);
       x.onclick = () => card_edit(p);
@@ -101,7 +104,7 @@ function people(box) {
     for (const p of near.slice(0, all_near || sought ? 200 : 8)) {
       const item = el('div', 'item'), b = el('button', 'contact'), t = el('div'), y = el('button', 'soft', 'Add'), x = el('button', 'plain', 'Dismiss'), a = el('div', 'near');
       t.append(el('b', '', p.name), el('span', 'small', p.addr));
-      b.append(emblem(p.addr), t, el('span', 'small', `${p.sent + p.got} messages`));
+      b.append(emblem(p.addr), t, much_(p));
       b.onclick = () => person(b, p.addr, p.name);
       y.setAttribute('aria-label', `Add ${p.name} to your contacts`);
       x.setAttribute('aria-label', `Do not suggest ${p.name}`);

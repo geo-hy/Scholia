@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.11.1: even contacts, a tidy group page, files read inside a group
+
+- Contacts: every row has the same height. The first group is shown with the number of others, and the number of messages has its own column.
+- Network: the tabs of a group are drawn as they should be, and its buttons no longer break into two lines, also in a narrow window.
+- While a message is still loading, the note about it stands above the title.
+- Files of a group: press a file's name or Read, and it opens on the right at once while the list stays. Older versions can be read too.
+
 ## 2026-12-30, version 0.11.0: slides beside your mail, tables you can pull, the app from the web page
 
 - PowerPoint files have "Read", like PDF files, and open on the right: text, pictures, charts and tables, with zoom, slide number and links. Files in the old .ppt format cannot be shown.

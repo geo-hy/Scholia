@@ -474,7 +474,8 @@ function team(box) {
   }
   tabs.append(el('span', 'grow'));
   if (tab !== 'people' && g.members.length > 1) {
-    const who = el('button', 'pickone', `Person: ${member ? nameOf(member) : 'Everyone'}`);
+    const who = el('button', 'pickone', member ? nameOf(member) : 'Everyone');
+    who.setAttribute('aria-label', `Person: ${member ? nameOf(member) : 'Everyone'}`);
     who.setAttribute('aria-haspopup', 'menu');
     who.onclick = () => menu(who, '', [['=', 'Everyone'], null, ...g.members.map(p => ['=' + p.addr, p.name || nameOf(p.addr)])], '=' + (member || ''), k => { member = k.slice(1) || null; draw(); });
     tabs.append(who);
@@ -526,7 +527,11 @@ function shelf(g, f) {
   const act = (label, go) => { const b = el('button', 'soft', label); b.setAttribute('aria-label', `${label}: ${top.name}`); b.onclick = async () => { b.disabled = true; try { await go(); } catch (e) { say(String(e), true); } b.disabled = false; }; row.append(b); };
   const look = () => { if (g.id && fresh) { g.seen[f.key] = top.at; store(g); } };
   if (window.openPaper && /\.docx$/i.test(top.name)) act('Open in Write', async () => { const d = await contents(top); look(); await openPaper(d, { group: g.id, file: f.key }, top.mail && letter_(top.mail)); });
-  if (Viewer.reads(top.name)) act('Read', async () => { const d = await contents(top); look(); await Viewer.open(d, () => invoke('put_file', d)); });
+  // The file opens in the pane on the right, and the list stays. Its name does the same as Read.
+  if (Viewer.reads(top.name)) {
+    act('Read', () => show_file(top, look));
+    t.classList.add('opens'); t.title = 'Read'; t.onclick = () => show_file(top, look);
+  }
   act('Save', async () => { await fetch_file(top); look(); });
   if (g.id) act('New version', () => choose(f));
   if (f.list.length > 1) {
@@ -539,10 +544,17 @@ function shelf(g, f) {
   if (unfolded.has(id)) f.list.slice(1).forEach((x, i) => {
     const o = el('div', 'older'), b = el('button', 'plain', 'Save');
     b.onclick = () => fetch_file(x).catch(e => say(String(e), true));
-    o.append(el('span', '', `Version ${f.list.length - 1 - i}`), el('span', 'nm', x.name), el('span', 'small', `${whose(x)}, ${when(x.at)}`), b);
+    o.append(el('span', '', `Version ${f.list.length - 1 - i}`), el('span', 'nm', x.name), el('span', 'small', `${whose(x)}, ${when(x.at)}`));
+    if (Viewer.reads(x.name)) { const r = el('button', 'plain', 'Read'); r.onclick = () => show_file(x); o.append(r); }
+    o.append(b);
     item.append(o);
   });
   return item;
+}
+function show_file(x, look) {
+  const got = contents(x), data = got.then(d => d.data);
+  data.then(() => look?.(), () => {});
+  return Viewer.open({ name: x.name, data }, async () => invoke('put_file', await got));
 }
 // The bytes of a version, from the message it came with or from this app.
 async function contents(x) {
