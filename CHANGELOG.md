@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.8.2: names of mailboxes
+
+- The list at the bottom left shows the part of the address before the @. A mailbox with another address set under Settings shows that one.
+
 ## 2026-12-30, version 0.8.1: mail in copy, the toolbar in narrow panes
 
 - "Needs your reply" only has mail that is addressed to you. Mail that went to someone else with a copy to you, also to your alias, is marked "Cc" and stands in a section of its own, "Network".

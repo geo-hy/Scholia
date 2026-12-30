@@ -93,8 +93,8 @@ function box(user) {
   return all.length > 1 ? `${s} ${all.findIndex(a => a.user === user) + 1}` : s;
 }
 const short = user => user.split('@')[0];
-// The name of a mailbox: the one that was set, else the name of its owner. A login is only the last resort.
-const called = a => { const real = x => x.nick || (x.name && !x.name.includes('@') && x.name !== short(x.user) && !/\d/.test(x.name) ? x.name : ''); return real(a) || prefs.author || view.accounts.map(real).find(Boolean) || short(a.user); };
+// The part before the @: of the other address when there is one, else of the address itself.
+const called = a => WEB ? a.name : short(a.alias || a.user);
 function mailbox(user) {
   const t = el('span', 'acct', box(user));
   t.title = user;
@@ -454,7 +454,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.8.1';
+const VERSION = '0.8.2';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -746,7 +746,7 @@ function draw() {
   if (!signedIn) return;
   $('users').replaceChildren(...view.accounts.map(a => {
     const many = view.accounts.length > 1, line = el('div', 'user'), b = el('button', 'who-am'), n = el('span', 'short', called(a));
-    n.title = a.user;
+    n.title = a.alias ? `${a.alias} (${a.user})` : a.user;
     b.append(mailbox(a.user), n);
     b.disabled = !many;
     if (many) { b.setAttribute('aria-pressed', only === a.user); b.title = `${a.user}. ${only === a.user ? 'Show all accounts' : 'Show only this account'}`; }

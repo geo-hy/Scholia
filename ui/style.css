@@ -225,3 +225,4 @@ nav button{white-space:nowrap}
 .web #nav>:not(.mark):not(#p-recent):not([data-go=papers]):not(#account),.web #account>:not(#users):not(#rights),.web .user small{display:none}
 #p-bar::-webkit-scrollbar{display:none}#p-bar .slide{position:sticky;z-index:1;display:none;width:28px;min-width:28px;padding:0;background:var(--paper) url("chevron.svg") center/10px no-repeat;border-radius:0}#p-bar .slide:hover{background-color:var(--tint)}#p-bar .slide.left{left:-14px;margin-right:-28px;order:-1;rotate:90deg}#p-bar .slide.right{right:-14px;margin-left:-28px;rotate:-90deg}#p-bar .slide.on{display:inline-flex}
 h2 small{display:inline;margin-left:10px;font-size:12px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--muted)}
+#users{margin-inline:-14px}#users .user{gap:5px;padding-inline:14px 8px}#users .who-am{gap:6px}#users .acct{min-width:45px;padding-inline:5px;letter-spacing:0}#users small{white-space:nowrap}
