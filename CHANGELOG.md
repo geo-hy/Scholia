@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.9.2: choose the folder first
+
+- New paper and Open a Word document ask which folder the paper goes in. Without a choice it goes to Temporary.
+- The menu of a folder has "New paper here" and "Open a Word document here".
+
 ## 2026-12-30, version 0.9.1: "Mark as read"
 
 - The button "No reply needed" is now "Mark as read". It marks the message as read in Scholia and takes it out of "Needs your reply". The mailbox itself is not changed.

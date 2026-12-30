@@ -259,7 +259,9 @@ const Papers = (() => {
           x.setAttribute('aria-label', `More for the folder ${name}`);
           const f = share_of(name);
           if (f) t.append(el('span', 'shared_', wires.get(f.id)?.up ? 'Shared' : 'Shared, offline'));
-          x.onclick = () => menu(x, '', [...(f ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the folder', 'The papers in it stay']])], '', async k => {
+          x.onclick = () => menu(x, '', [['start', 'New paper here…'], ['word', 'Open a Word document here…'], null, ...(f ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the folder', 'The papers in it stay']])], '', async k => {
+            if (k === 'start') return start_in(name);
+            if (k === 'word') { into_ = name; return choose_word('word'); }
             if (k === 'share') return share_what('f:' + name);
             if (LINKS[k]) return LINKS[k](f);
             const to = k === 'name' ? await ask_name('Rename the folder', 'Name', name, 'Rename') : '';
@@ -334,7 +336,34 @@ const Papers = (() => {
 
   // ---- Templates
   let place = null;
+  // The folder for what is started or opened next. Without one it goes to the temporary area.
+  let into_ = '';
+  const shared_folder = f => share_of(f) ? 'Shared' : undefined;
+  function where_() {
+    $('t-in').replaceChildren(new Option(area(), ''), ...folders_().map(f => new Option(shared_folder(f) ? `${f} (shared)` : f, '=' + f)), new Option('New folder…', 'new'));
+    $('t-in').value = into_ && folders_().includes(into_) ? '=' + into_ : '';
+  }
+  $('t-in').onchange = async () => {
+    const v = $('t-in').value;
+    if (v !== 'new') return into_ = v.slice(1);
+    await add_folder(f => { into_ = f; });
+    where_();
+  };
+  // A shared folder asks first, as others will see the paper.
+  async function settle_in(folder) {
+    if (!folder || !doc || doc.folder === folder) return;
+    if (!share_of(folder)) { doc.folder = folder; dirty = true; await save(); return lists().then(draw); }
+    dirty = true; await save(); await lists();
+    await put_in(doc, folder);
+  }
+  // Where should the Word document go? With no folders there is nothing to ask.
+  function open_where(from) {
+    if (!folders_().length) { into_ = ''; return choose_word('word'); }
+    menu(from, 'Open a Word document in', [['=', area()], ...folders_().map(f => ['=' + f, f, shared_folder(f)]), null, ['new', 'New folder…']], '', k => k === 'new' ? add_folder(f => { into_ = f; choose_word('word'); }) : (into_ = k.slice(1), choose_word('word')));
+  }
+  function start_in(folder) { into_ = folder; choose_(); }
   function choose_() {
+    where_();
     const box = $('t-list');
     box.replaceChildren();
     const card_ = (t, sub, go, src) => {
@@ -382,7 +411,9 @@ const Papers = (() => {
   }
   // A paper in the journal's own Word file.
   async function official(t) {
-    const data = await read64(await (await fetch(`official/${t.file}.docx`)).blob()), d = await imported({ name: `${t.name}.docx`, data });
+    const got = await fetch(`official/${t.file}.docx`);
+    if (!got.ok) throw `The template of ${t.name} is only in the Scholia app.`;
+    const data = await read64(await got.blob()), d = await imported({ name: `${t.name}.docx`, data });
     return { ...d, name: undefined, info: undefined, template: t.id, map: t.map, title: '', refs: {}, look: { ...look(t), numbered: t.numbered, by: d.sheet.lines?.by || 1 }, html: t.rows.map(r => row_of(r, true)).join('') };
   }
   async function fromJournal(t) {
@@ -401,10 +432,12 @@ const Papers = (() => {
   }
   async function begin(d) {
     $('tpl').close();
+    const to = into_;
+    into_ = '';
     const full = { id: crypto.randomUUID(), kind: 'paper', refs: {}, changed: now(), track: false, ...d };
-    await show(full);
+    if (await show(full) === false) return;
     dirty = true;
-    save();
+    if (to) await settle_in(to); else save();
   }
   async function takeTemplate(f) {
     const data = await read64(f), id = crypto.randomUUID(), title = f.name.replace(/\.[^.]*$/, '');
@@ -1458,7 +1491,7 @@ const Papers = (() => {
     const plus = el('button', 'plus', '+');
     plus.title = 'Open another document';
     plus.setAttribute('aria-label', plus.title);
-    plus.onclick = () => menu(plus, '', [['new', 'New paper…'], ['word', 'Open a Word document…'], ...list.filter(p => !tabs_.some(t => t.id === p.id)).slice(0, 8).map(p => ['p:' + p.id, named_(p) + apart(p)])], '', k => k === 'new' ? choose_() : k === 'word' ? $('p-open').click() : openId(k.slice(2)));
+    plus.onclick = () => menu(plus, '', [['new', 'New paper…'], ['word', 'Open a Word document…'], ...list.filter(p => !tabs_.some(t => t.id === p.id)).slice(0, 8).map(p => ['p:' + p.id, named_(p) + apart(p)])], '', k => k === 'new' ? start_in(doc?.folder || '') : k === 'word' ? setTimeout(() => open_where(plus)) : openId(k.slice(2)));
     box.replaceChildren(...tabs_.map(t => {
       const p = list.find(p => p.id === t.id), k = el('div', 'tab_' + (doc?.id === t.id ? ' on' : '')), b = el('button', '', (doc?.id === t.id ? named_(doc) : p ? named_(p) : t.name) + (p ? apart(p) : '')), x = el('button', 'x_', '×');
       b.title = b.textContent;
@@ -2320,10 +2353,10 @@ const Papers = (() => {
     if (go_) { e.preventDefault(); go_(); }
   });
   $('p-back').onclick = () => go('papers');
-  $('p-new').onclick = choose_;
+  $('p-new').onclick = () => start_in('');
   $('t-no').onclick = () => $('tpl').close();
   const choose_word = to => { place = to; $('p-pick').accept = '.docx'; $('p-pick').multiple = true; $('p-pick').click(); };
-  $('p-open').onclick = () => choose_word('word');
+  $('p-open').onclick = () => open_where($('p-open'));
   $('p-pick').onchange = async () => {
     const all = [...$('p-pick').files], [f] = all;
     $('p-pick').value = '';
@@ -2332,7 +2365,7 @@ const Papers = (() => {
       if (place === 'template') await takeTemplate(f);
       else if (place === 'figure') await figure(f);
       else if (place === 'supp') await add_supp(all);
-      else for (const x of all) await openFile({ name: x.name, data: await read64(x) });
+      else { const to = into_; into_ = ''; for (const x of all) { const had = new Set(list.map(p => p.id)); await openFile({ name: x.name, data: await read64(x) }); if (doc && !had.has(doc.id)) await settle_in(to); } }
     } catch (e) { say(String(e), true); }
   };
   // Buttons above the page must not take the cursor out of the text.
