@@ -68,6 +68,8 @@ jobs:
         run: |
           mkdir note
           { echo "$TAG windows=$WIN mac=$MAC release=$JOB $(date -u +%FT%TZ)"; ls -l out 2>/dev/null || true; } > note/status.txt
+          # The web page for shared papers offers these to people who cannot open this repository.
+          if [ -n "$(ls out 2>/dev/null)" ]; then mkdir note/app; cp out/*.dmg note/app/Scholia-mac.dmg; cp out/*.exe note/app/Scholia-windows.exe; echo "{\"version\":\"${TAG#v}\"}" > note/app/version.json; fi
           for k in windows mac; do tail -n 120 got/log-$k/log.txt > note/$k.txt 2>/dev/null || true; done
           cd note
           git init -q -b builds

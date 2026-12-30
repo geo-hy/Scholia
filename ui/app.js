@@ -454,7 +454,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.10.3';
+const VERSION = '0.11';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -963,7 +963,7 @@ async function read(m) {
         b.disabled = false;
       };
       $('r-files').append(c);
-      if (/\.pdf$/i.test(x.name)) {
+      if (Viewer.reads(x.name)) {
         const w = el('button', 'plain', 'Read');
         w.setAttribute('aria-label', `Read ${x.name}`);
         w.onclick = async () => {
@@ -1336,8 +1336,9 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.10', items: [
-  ['clip', 'Read a PDF beside your mail', 'Press Read at a PDF. It opens on the right, and the line between the two can be dragged.'],
+const NEWS = { id: '0.11', items: [
+  ['papers', 'Tables you can pull', 'Drag the line between two columns or rows. More has all borders, three lines, and columns of equal width.'],
+  ['clip', 'Read PDF files and slides beside your mail', 'Press Read at a PDF or a PowerPoint file. It opens on the right, and the line between the two can be dragged.'],
   ['folder', 'Share a paper or a folder', 'Press Share, choose from the list, and send the link. Whoever has it can write along, in a browser or in Scholia.'],
   ['papers', 'Attach from Write', 'Attach files in a message can take papers straight from Write, as Word documents.'],
   ['people', 'Needs your reply', 'Only mail addressed to you is there. Mail with you in copy is marked Cc and has its own part of the inbox.'],
@@ -1651,6 +1652,7 @@ const HELLO = {
     ['p-people', 'Who is here', 'The names of people who have the paper open now appear here and beside the line they work on.'],
     ['p-save', 'Keep a copy', 'Save downloads the paper as a Word document.'],
     ['', 'Your name', 'You appear as “{name}”. Press here to change it.'],
+    ['get', 'Get the app', 'Scholia for Mac and Windows, with mail, journal templates and Zotero.'],
   ], 'Got it', '中文'],
   zh: ['使用方法', '你可以阅读并修改这篇文稿。内容会自动保存，其他人马上就能看到。', [
     ['p-page', '修改', '点一下正文就可以打字。你增加或删除的内容会标上你的名字，其他人可以选择接受或拒绝。'],
@@ -1659,6 +1661,7 @@ const HELLO = {
     ['p-people', '谁在线', '正在看这篇文稿的人会显示在这里，名字也会出现在他们正在改的那一行旁边。'],
     ['p-save', '保存副本', '点 Save 可以下载 Word 文件。'],
     ['', '你的名字', '你现在显示为“{name}”。点这里可以修改。'],
+    ['get', '下载 app', 'Mac 版和 Windows 版，还带有邮件、期刊模板和 Zotero。'],
   ], '知道了', 'English'],
 };
 function hello(on = true) {
@@ -1672,13 +1675,14 @@ function hello(on = true) {
   x.setAttribute('aria-label', 'Close the guide');
   x.onclick = ok.onclick = () => hello(false);
   head.append(el('b', '', title), o, x);
-  ol.append(...steps.map(([id, t, d]) => {
+  ol.append(...steps.filter(s => s[0] !== 'get' || app_).map(([id, t, d]) => {
     const li = el('li'), b = el('button'), s = el('span');
     b.type = 'button';
     s.append(el('b', '', t), el('span', '', d.replace('{name}', prefs.author)));
     b.append(s);
     b.onclick = async () => {
       if (!id) { await web_name(); return hello(); }
+      if (id === 'get') return get_app();
       const at = $(id);
       if (!at?.offsetParent || !at.offsetWidth) return;
       at.scrollIntoView({ block: 'nearest', inline: 'nearest' });
@@ -1692,6 +1696,33 @@ function hello(on = true) {
   body.append(el('p', '', text), ol, ok);
   box.replaceChildren(head, body);
 }
+// The web page offers the app, when the installers are there.
+let app_ = null;
+const GET = {
+  en: { title: 'Get the app', text: v => `Scholia ${v} for Mac and Windows. It has everything on this page, and your mail, journal templates and Zotero.`, mac: ['Mac', 'Apple or Intel chip'], win: ['Windows', '10 or 11'],
+    how: { mac: 'Open the file and drag Scholia to Applications. It is not signed with an Apple certificate yet, so macOS stops it the first time. Open System Settings, Privacy & Security, and press Open Anyway.', win: 'Run the file. If a blue window appears, press More info, then Run anyway.' }, then: 'To open this paper in the app: Write, New folder, Open a shared folder, and paste this link.', copy: 'Copy the link', no: 'Close' },
+  zh: { title: '下载 app', text: v => `Scholia ${v}，有 Mac 版和 Windows 版。除了网页上的功能，还有邮件、期刊模板和 Zotero。`, mac: ['Mac', 'Apple 或 Intel 芯片'], win: ['Windows', '10 或 11'],
+    how: { mac: '打开文件，把 Scholia 拖到“应用程序”。它还没有 Apple 签名，第一次打开会被拦下。请到“系统设置”的“隐私与安全性”里点“仍要打开”。', win: '运行文件。如果出现蓝色窗口，点“更多信息”，再点“仍要运行”。' }, then: '在 app 里打开这篇文稿：点 Write，再点 New folder，选 Open a shared folder，粘贴这个链接。', copy: '复制链接', no: '关闭' },
+};
+function get_app() {
+  const zh = (localStorage.helloLang || (/^zh/i.test(navigator.language) ? 'zh' : 'en')) === 'zh', w = GET[zh ? 'zh' : 'en'], here = /Win/i.test(navigator.platform) ? 'win' : 'mac', box = $('get-list'), how = $('get-how');
+  $('get').lang = zh ? 'zh-CN' : 'en';
+  $('get').querySelector('h1').textContent = w.title;
+  $('get-text').textContent = w.text(app_.version);
+  $('get-no').textContent = w.no;
+  const tell = k => { how.replaceChildren(el('p', 'small', w.how[k])); if (location.hash.length > 30) { const b = el('button', 'plain', w.copy); b.type = 'button'; b.onclick = () => navigator.clipboard.writeText(location.href).then(() => say(zh ? '已复制。' : 'Copied.'), () => {}); how.append(el('p', 'small', w.then), b); } };
+  box.replaceChildren(...['mac', 'win'].sort(a => a === here ? -1 : 1).map(k => {
+    const a = el('a', k === here ? 'go' : 'soft', w[k][0]);
+    a.href = k === 'mac' ? 'app/Scholia-mac.dmg' : 'app/Scholia-windows.exe';
+    a.download = `Scholia-${app_.version}${k === 'mac' ? '.dmg' : '-setup.exe'}`;
+    a.append(el('span', '', w[k][1]));
+    a.addEventListener('click', () => tell(k));
+    return a;
+  }));
+  tell(here);
+  $('get').showModal();
+}
+$('get-no').onclick = () => $('get').close();
 async function web_start() {
   document.body.classList.add('web_');
   if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));
@@ -1703,6 +1734,8 @@ async function web_start() {
   if (!prefs.author) { await set_prefs('set_author', { name: `Guest ${10 + crypto.getRandomValues(new Uint8Array(1))[0] % 90}` }); view = await invoke('list'); draw(); say(`You appear as ${prefs.author}. Click that name at the bottom left to change it.`); }
   grip('g-hello', 'hello', 'right', 'hello', 300, 240, 460);
   $('rights').before(Object.assign(el('button', 'plain hello-again', 'Guide'), { onclick: () => hello() }));
+  app_ = await fetch('app/version.json').then(r => r.ok ? r.json() : null).catch(() => null);
+  if (app_) $('rights').before(Object.assign(el('button', 'plain hello-again', 'Get the app'), { onclick: get_app }));
   if (localStorage.hello !== 'seen') hello();
   if (location.hash.length > 30) await Papers.join(location.origin + '/' + location.hash);
 }

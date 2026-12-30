@@ -16,7 +16,7 @@ The newest version for Mac and Windows is under [Releases](https://github.com/ge
 - Sets newsletters, promotions and other bulk mail aside, with one menu to correct any sender
 - Reads trips, invitations and payment dates from your mail into a calendar, with holidays of Canada, the United States and China
 - Writes, replies and forwards, with drafts kept on your computer. A message can carry a calendar invitation that others accept in their own mail program
-- PDF files open beside the message, in a pane with a width of your choice
+- PDF files and PowerPoint slides open beside the message, in a pane with a width of your choice
 - Network: groups of colleagues with their shared mail, the newest version of every file, and a map of who writes with whom. Groups are private and never send anything
 - Contacts that only you add, with suggestions
 - Searches words, titles and people in all mailboxes
@@ -86,4 +86,4 @@ The files in `ui/official` are the Word templates that Copernicus (EGU), AGU and
 
 ## License
 
-© 2026 Yuan He. No license has been chosen yet, so all rights are reserved. Other people's code in this folder keeps its own license: KaTeX (MIT) in `ui/katex.min.js`, pdf.js by Mozilla (Apache 2.0) in `ui/pdf`.
+© 2026 Yuan He. No license has been chosen yet, so all rights are reserved. Other people's code in this folder keeps its own license: KaTeX (MIT) in `ui/katex.min.js`, pdf.js by Mozilla (Apache 2.0) in `ui/pdf`, pptx-renderer (Apache 2.0, with parts under MPL 2.0) in `ui/slides`.

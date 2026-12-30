@@ -1850,7 +1850,7 @@ const Papers = (() => {
   }
   function table(rows = 3, cols = 3) {
     const r = n => `<tr>${`<td>${n}</td>`.repeat(cols)}</tr>`;
-    const f = insertBlock(`<figure>${caption('table', 'Describe the table.')}<table><tbody>${r('Heading')}${r('<br>').repeat(rows - 1)}</tbody></table></figure>`);
+    const f = insertBlock(`<figure>${caption('table', 'Describe the table.')}<table data-lines="${/^(word|plain)$/.test(doc.template || 'plain') ? 'all' : 'three'}"><tbody>${r('Heading')}${r('<br>').repeat(rows - 1)}</tbody></table></figure>`);
     getSelection().collapse(f.querySelector('td').firstChild, 0);
     table_bar();
   }
@@ -1907,7 +1907,7 @@ const Papers = (() => {
     const c = at_ || cell_();
     if (!c) return;
     mark(true);
-    const t = c.closest('table'), tr = c.parentElement, i = col_(c);
+    const t = c.closest('table'), tr = c.parentElement, i = col_(c), cols_ = t.querySelector(':scope>colgroup') && parts_(t);
     if (k === 'rows') { while (t.rows.length < value) row_(t, t.rows[t.rows.length - 1]); while (t.rows.length > value) t.rows[t.rows.length - 1].remove(); }
     if (k === 'cols') { while (wide_(t) < value) col_add(t, wide_(t) - 1); while (wide_(t) > value) col_del(t, wide_(t) - 1); }
     if (k === 'above' || k === 'below') row_(t, tr, k === 'above');
@@ -1915,6 +1915,11 @@ const Papers = (() => {
     if (k === 'row-') t.rows.length > 1 && tr.remove();
     if (k === 'col-') col_del(t, i);
     if (k === 'all') { const f = t.closest('figure') || t; const n = f.nextElementSibling || f.previousElementSibling; f.remove(); if (n) getSelection().collapse(n, 0); }
+    if (/^lines-/.test(k)) t.dataset.lines = k.slice(6);
+    if (k === 'even') size_(t, Array(wide_(t)).fill(1));
+    if (k === 'full') t.setAttribute('style', 'width:100%'), size_(t, parts_(t));
+    if (k === 'fit') { t.querySelector(':scope>colgroup')?.remove(); t.removeAttribute('style'); for (const r of t.rows) r.removeAttribute('style'); delete t.dataset.sized; }
+    if (cols_ && t.isConnected && wide_(t) !== cols_.length) { const n = wide_(t), l = [...cols_], j = k === 'cols' ? l.length : k === 'right' ? i + c.colSpan : i; if (n > l.length) l.splice(j, 0, ...Array(n - l.length).fill(l.reduce((a, b) => a + b, 0) / l.length)); else k === 'cols' ? l.length = n : l.splice(j, l.length - n); size_(t, l); }
     if (at_ && !at_.isConnected) { at_ = t.isConnected ? t.rows[Math.min(tr.rowIndex >= 0 ? tr.rowIndex : t.rows.length - 1, t.rows.length - 1)]?.cells[0] : null; if (at_) getSelection().collapse(at_, 0); }
     touched();
     renumber();
@@ -1924,8 +1929,73 @@ const Papers = (() => {
     $(id).onchange = () => { const v = Math.max(1, Math.min(most, Math.round(+$(id).value) || 1)); $(id).value = v; table_do(k, v); };
     $(id).onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $(id).onchange(); } };
   }
-  $('t-more').onclick = () => { const keep_ = at_; menu($('t-more'), '', [['above', 'Insert a row above'], ['below', 'Insert a row below'], ['left', 'Insert a column to the left'], ['right', 'Insert a column to the right'], null, ['row-', 'Delete this row'], ['col-', 'Delete this column'], ['all', 'Delete the table']], '', k => { at_ = keep_; table_do(k); }); };
+  $('t-more').onclick = () => { const keep_ = at_; menu($('t-more'), '', [['above', 'Insert a row above'], ['below', 'Insert a row below'], ['left', 'Insert a column to the left'], ['right', 'Insert a column to the right'], null, ['lines-all', 'All borders'], ['lines-three', 'Three lines', 'As journals ask for'], ['lines-none', 'No borders'], null, ['even', 'Columns of equal width'], ['full', 'As wide as the text'], ['fit', 'Fit to the words'], null, ['row-', 'Delete this row'], ['col-', 'Delete this column'], ['all', 'Delete the table']], '', k => { at_ = keep_; table_do(k); }); };
   $('p-scroll').addEventListener('scroll', () => { $('p-go').hidden = true; if (!$('t-bar').hidden) table_bar(); }, { passive: true });
+  // ---- Sizes and lines of a table. The widths are parts of the table and stand in <col>, so that every row has the same edges.
+  const parts_ = t => {
+    const n = wide_(t), had = [...t.querySelectorAll(':scope>colgroup>col')].map(c => parseFloat(c.style.width) || 0);
+    if (had.length === n && had.every(x => x > 0)) return had;
+    const r = [...t.rows].find(r => r.cells.length === n), all = r ? [...r.cells].map(c => c.getBoundingClientRect().width) : Array(n).fill(1), sum = all.reduce((a, b) => a + b, 0) || 1;
+    return all.map(x => x / sum * 100);
+  };
+  function size_(t, l) {
+    const sum = l.reduce((a, b) => a + b, 0) || 1;
+    let g = t.querySelector(':scope>colgroup');
+    if (!g) t.prepend(g = el('colgroup'));
+    while (g.children.length > l.length) g.lastChild.remove();
+    while (g.children.length < l.length) g.append(el('col'));
+    l.forEach((x, i) => g.children[i].setAttribute('style', `width:${(x / sum * 100).toFixed(2)}%`));
+    t.dataset.sized = '1';
+  }
+  const EDGE = 5;
+  // The line under the pointer: the right side of a column, or the lower side of a row.
+  function edge_(e) {
+    if (final_) return null;
+    const c = e.target.closest?.('td'), t = c?.closest('table');
+    if (!t || !page_.contains(t)) return null;
+    const r = in_window(c.getBoundingClientRect()), i = col_(c);
+    if (r.right - e.clientX < EDGE) return { t, i: i + c.colSpan - 1 };
+    if (e.clientX - r.left < EDGE && i) return { t, i: i - 1 };
+    if (r.bottom - e.clientY < EDGE) return { t, tr: c.parentElement };
+    if (e.clientY - r.top < EDGE && c.parentElement.previousElementSibling) return { t, tr: c.parentElement.previousElementSibling };
+    return null;
+  }
+  let pull_ = null;
+  page_.addEventListener('pointermove', e => { if (pull_ || e.buttons) return; const x = edge_(e); page_.style.cursor = !x ? '' : x.tr ? 'row-resize' : 'col-resize'; });
+  page_.addEventListener('mousedown', e => { if (pull_ || edge_(e)) e.preventDefault(); }, true);
+  page_.addEventListener('pointerdown', e => {
+    const x = e.button === 0 && edge_(e);
+    if (!x) return;
+    e.preventDefault();
+    const { t, tr, i } = x, was = parts_(t), box = in_window(t.getBoundingClientRect()), scale_ = box.width / t.offsetWidth || 1, room = t.parentElement.clientWidth || t.offsetWidth, h0 = tr?.offsetHeight, line = el('div', tr ? 'pull row' : 'pull');
+    $('p-body').append(line);
+    const b = $('p-body').getBoundingClientRect(), v = $('p-scroll').getBoundingClientRect();
+    const show = (x, y) => { Object.assign(line.style, tr ? { left: `${box.left - b.left}px`, width: `${box.width}px`, top: `${y - b.top}px` } : { left: `${x - b.left}px`, top: `${Math.max(box.top, v.top) - b.top}px`, height: `${Math.min(box.bottom, v.bottom) - Math.max(box.top, v.top)}px` }); };
+    const left = box.left + was.slice(0, i).reduce((a, x) => a + x, 0) / 100 * box.width, next = i < was.length - 1, end = next ? left + (was[i] + was[i + 1]) / 100 * box.width : box.left + room * scale_, least = 24 * scale_;
+    const at = e => Math.max(left + least, Math.min(next ? end - least : end, e.clientX));
+    pull_ = x;
+    document.documentElement.classList.add(tr ? 'pulls-row' : 'pulls');
+    show(at(e), e.clientY);
+    const move = e => { e.preventDefault(); show(at(e), Math.max(in_window(tr ? tr.getBoundingClientRect() : box).top + 14 * scale_, e.clientY)); };
+    const stop = e => {
+      removeEventListener('pointermove', move, true); removeEventListener('pointerup', stop, true); removeEventListener('pointercancel', stop, true);
+      line.remove(); document.documentElement.classList.remove('pulls', 'pulls-row'); page_.style.cursor = '';
+      setTimeout(() => { pull_ = null; });
+      if (e.type === 'pointercancel' || !t.isConnected) return;
+      const dy = e.clientY - y0, dx = e.clientX - x0;
+      if (Math.abs(tr ? dy : dx) < 2) return;
+      mark(true);
+      if (tr) { tr.setAttribute('style', `height:${Math.max(14, Math.round(h0 + dy / scale_))}px`); t.dataset.sized = '1'; }
+      else {
+        const l = [...was], px = at(e) - left, w = px / box.width * 100;
+        if (next) { l[i + 1] += l[i] - w; l[i] = w; size_(t, l); if (!t.style.width) t.setAttribute('style', `width:${Math.min(100, box.width / scale_ / room * 100).toFixed(1)}%`); }
+        else { l[i] = w; size_(t, l); t.setAttribute('style', `width:${Math.min(100, (box.width + px - was[i] / 100 * box.width) / scale_ / room * 100).toFixed(1)}%`); }
+      }
+      touched(); table_bar();
+    };
+    const x0 = e.clientX, y0 = e.clientY;
+    addEventListener('pointermove', move, true); addEventListener('pointerup', stop, true); addEventListener('pointercancel', stop, true);
+  });
   // A new table starts with the size that is pointed at.
   function size_menu() {
     const box = $('menu'), g = el('div', 'grid-of'), p = el('p', '', 'Rows and columns');

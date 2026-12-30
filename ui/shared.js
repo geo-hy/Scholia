@@ -85,7 +85,7 @@ const SHARE = (() => {
   function merge(base, mine, theirs) {
     if (mine === theirs || theirs === base) return mine;
     if (mine === base) return theirs;
-    const B = row(base), M = row(mine), T = row(theirs), w = l => l.map(x => x.solid || x.t), m = new Map(same_runs(w(B), w(M))), t = new Map(same_runs(w(B), w(T))), out = [];
+    const B = row(base), M = row(mine), T = row(theirs), w = l => l.map(x => x.solid || (x.block || /^<col\b/.test(x.t) ? x.t.match(/^<\/?[\w-]+/)[0] : x.t)), m = new Map(same_runs(w(B), w(M))), t = new Map(same_runs(w(B), w(T))), out = [];
     let b = 0, i = 0, j = 0;
     const s = l => l.map(x => x.t).join(''), like = (x, y) => s(x) === s(y);
     // The formatting of a word: whoever changed it.

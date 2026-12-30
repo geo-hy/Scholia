@@ -1,8 +1,10 @@
 'use strict';
-// Reads a PDF beside whatever is open: a message, the list or a paper. Mozilla's pdf.js draws the pages; nothing inside a PDF is run.
+// Reads a PDF or slides beside whatever is open: a message, the list or a paper. Mozilla's pdf.js draws the pages, pptx-renderer the slides; nothing inside a file is run.
 const Viewer = (() => {
   const box = $('pdf'), pages = $('v-pages'), GAP = 14;
-  let lib, job = null, pdf = null, now = null, zoom = 0, sheets = [], seen, wait, turn = 0;
+  let lib, job = null, pdf = null, deck = null, now = null, zoom = 0, sheets = [], seen, wait, turn = 0;
+  const SLIDES = /\.(pptx|ppsx|pptm|ppsm|potx)$/i;
+  let deck_;
   const load = async () => {
     if (lib) return lib;
     lib = await import('./pdf/pdf.js');
@@ -27,7 +29,13 @@ const Viewer = (() => {
     clearTimeout(wait);
     wait = setTimeout(() => { for (const x of sheets) if (x.near) draw_(x); }, 120);
   }
+  // A slide is drawn once, and only grows and shrinks after that.
+  function slide_(s) {
+    if (!s.held) { const in_ = el('div', 'slide_'); Object.assign(in_.style, { width: `${s.w}px`, height: `${s.h}px` }); s.box.replaceChildren(in_); s.held = deck.renderSlideToContainer(s.n - 1, in_, 1); s.in_ = in_; }
+    s.in_.style.transform = `scale(${scale_(s)})`;
+  }
   async function draw_(s) {
+    if (deck) { try { slide_(s); } catch (e) { s.box.replaceChildren(el('p', 'empty', `Slide ${s.n} could not be drawn.`)); } return; }
     const k = scale_(s), dpr = Math.min(devicePixelRatio || 1, 3), mark = `${k.toFixed(3)} ${dpr}`;
     if (s.drawn === mark) return;
     s.drawn = mark;
@@ -54,7 +62,7 @@ const Viewer = (() => {
       links.append(l);
     }
   }
-  const drop = s => { s.task?.cancel(); s.drawn = ''; s.page?.cleanup(); s.box.replaceChildren(); };
+  const drop = s => { if (s.held) { try { s.held.dispose(); } catch {} s.held = s.in_ = null; } s.task?.cancel(); s.drawn = ''; s.page?.cleanup(); s.box.replaceChildren(); };
   async function jump(dest) {
     try {
       const d = typeof dest === 'string' ? await pdf.getDestination(dest) : dest, n = typeof d[0] === 'object' ? await pdf.getPageIndex(d[0]) : d[0], s = sheets[n], y = d[1]?.name === 'XYZ' ? d[3] : d[1]?.name === 'FitH' ? d[2] : null;
@@ -72,10 +80,19 @@ const Viewer = (() => {
     $('g-pdf').fold?.(false);
     pages.replaceChildren(el('p', 'empty', 'Opening the document.'));
     try {
-      const l = await load();
+      const slides = SLIDES.test(f.name), l = slides ? await (deck_ ||= import('./slides/slides.js')) : await load();
       if (me !== turn) return;
       const raw = atob(f.data), data = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
+      if (slides) {
+        const files = await l.parseZipLazyMedia(data.buffer, l.RECOMMENDED_ZIP_LIMITS), p = l.buildPresentation(files, { lazySlides: true });
+        if (me !== turn) return;
+        deck = new l.PptxViewer(el('div'), { pdfjs: false });
+        deck.load(p);
+        sheets = Array.from({ length: deck.slideCount }, (_, i) => ({ n: i + 1, w: deck.slideWidth, h: deck.slideHeight, box: el('div', 'sheet_') }));
+        if (!sheets.length) throw new Error('It has no slides.');
+        return begin_();
+      }
       job = l.getDocument({ data, cMapUrl: 'pdf/cmaps/', cMapPacked: true, standardFontDataUrl: 'pdf/standard_fonts/', isEvalSupported: false, useWorkerFetch: false, enableXfa: false });
       job.onPassword = async (give, why) => { const p = await ask_name('This PDF has a password', why === 2 ? 'That was not right. Password' : 'Password', '', 'Open'); if (p) give(p); else close(); };
       const got = await job.promise;
@@ -85,14 +102,7 @@ const Viewer = (() => {
       if (me !== turn) return;
       sheets = Array.from({ length: pdf.numPages }, (_, i) => ({ n: i + 1, w: v.width, h: v.height, box: el('div', 'sheet_') }));
       sheets[0].page = first;
-      pages.replaceChildren(...sheets.map(s => s.box));
-      $('v-of').textContent = `of ${pdf.numPages}`;
-      $('v-at').disabled = false;
-      zoom = 0; pages.scrollTop = 0;
-      lay();
-      seen = new IntersectionObserver(l => { for (const e of l) { const s = sheets.find(s => s.box === e.target); if (!s) continue; s.near = e.isIntersecting; s.near ? draw_(s).catch(() => {}) : drop(s); } }, { root: pages, rootMargin: '900px 0px' });
-      sheets.forEach(s => seen.observe(s.box));
-      pages.focus({ preventScroll: true });
+      begin_();
       // Pages of another size get their own shape, without holding up the first one.
       for (const s of sheets.slice(1)) {
         s.page ||= await pdf.getPage(s.n);
@@ -102,12 +112,26 @@ const Viewer = (() => {
       }
     } catch (e) {
       if (me !== turn) return;
-      pages.replaceChildren(el('p', 'empty', e?.name === 'InvalidPDFException' ? 'This file is damaged or is not a PDF. You can still save it.' : `This PDF could not be shown. You can still save it. ${e?.message || e}`));
+      pages.replaceChildren(el('p', 'empty', SLIDES.test(f.name) ? 'These slides could not be read. You can still save the file.' : e?.name === 'InvalidPDFException' ? 'This file is damaged or is not a PDF. You can still save it.' : `This PDF could not be shown. You can still save it. ${e?.message || e}`));
     }
   }
+  function begin_() {
+    pages.replaceChildren(...sheets.map(s => s.box));
+    $('v-of').textContent = `of ${sheets.length}`;
+    $('v-at').disabled = false;
+    zoom = 0; pages.scrollTop = 0;
+    lay();
+    seen = new IntersectionObserver(l => { for (const e of l) { const s = sheets.find(s => s.box === e.target); if (!s) continue; s.near = e.isIntersecting; s.near ? draw_(s).catch(() => {}) : drop(s); } }, { root: pages, rootMargin: '900px 0px' });
+    sheets.forEach(s => seen.observe(s.box));
+    pages.focus({ preventScroll: true });
+  }
+  // Links in slides open as links in messages do.
+  pages.addEventListener('click', e => { const a = deck && e.target.closest?.('a[href]'); if (!a) return; e.preventDefault(); e.stopPropagation(); const u = a.getAttribute('href'); if (/^(https?|mailto):/i.test(u)) follow(u); }, true);
   function clear() {
     clearTimeout(wait); seen?.disconnect();
-    sheets.forEach(s => s.task?.cancel());
+    sheets.forEach(s => { s.task?.cancel(); if (s.held) try { s.held.dispose(); } catch {} });
+    try { deck?.destroy(); } catch {}
+    deck = null;
     sheets = []; job?.destroy(); job = pdf = null;
     pages.replaceChildren(); $('v-of').textContent = ''; $('v-at').value = ''; $('v-at').disabled = true; $('v-size').textContent = '';
   }
@@ -126,5 +150,6 @@ const Viewer = (() => {
   box.addEventListener('keydown', e => { if (e.target === $('v-at')) return; if (e.key === 'Escape') { e.stopPropagation(); close(); } if ((e.metaKey || e.ctrlKey) && ['=', '+', '-', '0'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); e.key === '0' ? $('v-size').click() : step(e.key === '-' ? -1 : 1); } });
   let wide = 0;
   new ResizeObserver(() => { if (pages.clientWidth !== wide) { wide = pages.clientWidth; if (!zoom && wide) lay(); } }).observe(pages);
-  return { open, close, get on() { return !!now; } };
+  const reads = name => /\.pdf$/i.test(name) || SLIDES.test(name);
+  return { reads, open, close, get on() { return !!now; } };
 })();

@@ -526,7 +526,7 @@ function shelf(g, f) {
   const act = (label, go) => { const b = el('button', 'soft', label); b.setAttribute('aria-label', `${label}: ${top.name}`); b.onclick = async () => { b.disabled = true; try { await go(); } catch (e) { say(String(e), true); } b.disabled = false; }; row.append(b); };
   const look = () => { if (g.id && fresh) { g.seen[f.key] = top.at; store(g); } };
   if (window.openPaper && /\.docx$/i.test(top.name)) act('Open in Write', async () => { const d = await contents(top); look(); await openPaper(d, { group: g.id, file: f.key }, top.mail && letter_(top.mail)); });
-  if (/\.pdf$/i.test(top.name)) act('Read', async () => { const d = await contents(top); look(); await Viewer.open(d, () => invoke('put_file', d)); });
+  if (Viewer.reads(top.name)) act('Read', async () => { const d = await contents(top); look(); await Viewer.open(d, () => invoke('put_file', d)); });
   act('Save', async () => { await fetch_file(top); look(); });
   if (g.id) act('New version', () => choose(f));
   if (f.list.length > 1) {

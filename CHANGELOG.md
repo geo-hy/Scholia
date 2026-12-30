@@ -2,6 +2,14 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.11.0: slides beside your mail, tables you can pull, the app from the web page
+
+- PowerPoint files have "Read", like PDF files, and open on the right: text, pictures, charts and tables, with zoom, slide number and links. Files in the old .ppt format cannot be shown.
+- Tables: the lines between columns and rows can be dragged. All borders, three lines or none, columns of equal width, as wide as the text, or fit to the words. Word and LaTeX files get the same widths and lines, and tables from Word files keep theirs.
+- While writing, every cell has a faint edge. New tables in plain papers have all borders, those in journal papers have three lines.
+- The web page for shared papers offers the app for Mac and Windows.
+- The cards of the journal templates start at the same height.
+
 ## 2026-12-30, version 0.10.3: writing together between the Mac app and Chrome
 
 - Fixed: the Mac app and Chrome write some formatting differently, and each took that for a change by the other. A shared paper with Revising or Word formatting was sent back and forth without end, and the text filled up with formatting that nobody made.

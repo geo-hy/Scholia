@@ -59,7 +59,7 @@ const LATEX = (() => {
       files.push({ name, data: m[2] });
       return `\\includegraphics[width=\\linewidth]{${name}}`;
     }
-    const table = t => { const rows = [...t.rows], n = Math.max(1, ...rows.map(r => r.cells.length)); return `\\begin{tabular}{${'l'.repeat(n)}}\n\\hline\n${rows.map((r, i) => [...r.cells].map(d => inline(d).trim()).join(' & ') + ' \\\\' + (i ? '' : '\n\\hline')).join('\n')}\n\\hline\n\\end{tabular}`; };
+    const table = t => { const rows = [...t.rows], n = Math.max(1, ...rows.map(r => r.cells.length)); const own = [...t.querySelectorAll(':scope>colgroup>col')].map(c => parseFloat(c.style.width) || 0), wide = (parseFloat(t.style.width) || 100) / 100, sort = t.dataset.sized && own.length === n && own.every(Boolean) ? own.map(x => `p{${(x / 100 * wide * .92).toFixed(3)}\\linewidth}`) : Array(n).fill('l'), all = t.dataset.lines === 'all'; if (all) return `\\begin{tabular}{|${sort.join('|')}|}\n\\hline\n${rows.map(r => [...r.cells].map(d => inline(d).trim()).join(' & ') + ' \\\\\n\\hline').join('\n')}\n\\end{tabular}`; return `\\begin{tabular}{${sort.join('')}}\n\\hline\n${rows.map((r, i) => [...r.cells].map(d => inline(d).trim()).join(' & ') + ' \\\\' + (i ? '' : '\n\\hline')).join('\n')}\n\\hline\n\\end{tabular}`; };
     function block(e) {
       if (e.matches('.refs')) return '';
       const s = () => inline(e).trim();

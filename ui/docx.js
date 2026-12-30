@@ -20,6 +20,36 @@ const DOCX = (() => {
   }
   // WebKit writes the XML declaration for a whole document, and a second one would make the file unreadable.
   const raw = e => new XMLSerializer().serializeToString(e).replace(/^\s*<\?xml[^>]*\?>\s*/, '');
+  // ---- A table with widths, heights or lines that were set here. What else its file says about it stays.
+  const LINE = (n, on, z = 4) => `<w:${n} w:val="${on ? 'single' : 'nil'}" w:sz="${z}" w:space="0" w:color="auto"/>`;
+  const borders = k => `<w:tblBorders>${k === 'all' ? ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(n => LINE(n, true)).join('') : k === 'none' ? ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(n => LINE(n, false)).join('') : LINE('top', true, 8) + LINE('left', false) + LINE('bottom', true, 8) + LINE('right', false) + LINE('insideH', false) + LINE('insideV', false)}</w:tblBorders>`;
+  const kind_of = s => { const b = s.match(/<w:tblBorders>[^]*?<\/w:tblBorders>/)?.[0]; return b ? (/<w:insideV\b[^>]*w:val="(?!nil|none)/.test(b) ? 'all' : '') : /<w:tblStyle\b[^>]*grid/i.test(s) ? 'all' : ''; };
+  const lined = (s, k) => !k || kind_of(s) === k ? s : put_in(s.replace(/<w:tblBorders>[^]*?<\/w:tblBorders>/, ''), borders(k), 'shd|tblLayout|tblCellMar|tblLook|tblCaption|tblDescription|tblPrChange');
+  // Word wants the parts in its own order: before the first of the ones that come later.
+  const put_in = (s, x, later) => { const end = s.indexOf('</w:tblPr>'), head = end < 0 ? '<w:tblPr>' : s.slice(0, end), i = head.search(new RegExp(`<w:(${later})\\b`)); return end < 0 ? `<w:tblPr>${x}</w:tblPr>` + s : i < 0 ? head + x + s.slice(end) : head.slice(0, i) + x + s.slice(i); };
+  function table_sized(c, rows, grid, blocks) {
+    const k = c.dataset.lines || (c.dataset.tpr ? '' : 'three');
+    let pr = c.dataset.tpr || '<w:tblPr><w:tblW w:w="0" w:type="auto"/><w:jc w:val="center"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>';
+    const relined = !c.dataset.tpr || c.dataset.had !== c.dataset.lines && lined(pr, c.dataset.lines) !== pr;
+    if (relined) pr = lined(pr, k);
+    if (grid) {
+      const sum = grid.reduce((a, b) => a + b, 0), w = `<w:tblW w:w="${sum}" w:type="dxa"/>`;
+      pr = /<w:tblW\b[^>]*\/>/.test(pr) ? pr.replace(/<w:tblW\b[^>]*\/>/, w) : put_in(pr, w, 'jc|tblCellSpacing|tblInd|tblBorders|shd|tblLayout|tblCellMar|tblLook|tblCaption|tblDescription|tblPrChange');
+      pr = put_in(pr.replace(/<w:tblLayout\b[^>]*\/>/, ''), '<w:tblLayout w:type="fixed"/>', 'tblCellMar|tblLook|tblCaption|tblDescription|tblPrChange');
+      pr = pr.replace(/<w:tblGrid\b[^]*?<\/w:tblGrid>|<w:tblGrid\b[^>]*\/>/, '') + `<w:tblGrid>${grid.map(x => `<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>`;
+    }
+    return `<w:tbl>${pr}${rows.map((r, y) => {
+      const h = parseFloat(r.style.height), tall = h ? `<w:trHeight w:val="${Math.round(h * 15)}" w:hRule="atLeast"/>` : '', own = (r.dataset.rpr || '').replace(h ? /<w:trHeight\b[^>]*\/>/ : /$^/, '');
+      let x = 0;
+      return `<w:tr>${tall ? (/<\/w:trPr>/.test(own) ? own.replace(/<\/w:trPr>/, tall + '</w:trPr>') : `<w:trPr>${tall}</w:trPr>`) : own}${[...r.cells].map(d => {
+        let p = d.dataset.cpr || `<w:tcPr>${d.colSpan > 1 ? `<w:gridSpan w:val="${d.colSpan}"/>` : ''}</w:tcPr>`;
+        if (grid) { const w = `<w:tcW w:w="${grid.slice(x, x + d.colSpan).reduce((a, b) => a + b, 0)}" w:type="dxa"/>`; p = /<w:tcW\b[^>]*\/>/.test(p) ? p.replace(/<w:tcW\b[^>]*\/>/, w) : p.replace(/<w:tcPr[^>]*>(<w:cnfStyle\b[^>]*\/>)?/, a => a + w); }
+        x += d.colSpan;
+        if (relined) { p = p.replace(/<w:tcBorders>[^]*?<\/w:tcBorders>/, ''); if (k === 'three' && !y) p = p.replace(/^(<w:tcPr[^>]*>(?:<w:(?:cnfStyle|tcW|gridSpan|hMerge|vMerge)\b[^>]*\/>)*)/, `$1<w:tcBorders>${LINE('bottom', true)}</w:tcBorders>`); }
+        return `<w:tc>${p}${blocks(d) || '<w:p/>'}</w:tc>`;
+      }).join('')}</w:tr>`;
+    }).join('')}</w:tbl>`;
+  }
   const kid = (e, n) => e && [...e.children].find(c => c.localName === n);
   const val = (e, n = 'val') => e?.getAttributeNS(W, n) || e?.getAttribute('w:' + n) || '';
   const on = e => !!e && !['0', 'false', 'none', 'off'].includes(val(e));
@@ -309,6 +339,11 @@ const DOCX = (() => {
             }
             b.append(tr);
           }
+          // Widths and lines as Word shows them.
+          const grid = [...(kid(c, 'tblGrid')?.children || [])].map(g => +val(g, 'w') || 0), sum = grid.reduce((x, y) => x + y, 0), lines = kid(kid(c, 'tblPr'), 'tblBorders'), on = n => { const v = val(kid(lines, n)); return v && !/^(nil|none)$/.test(v); };
+          const side = [...b.querySelectorAll('td')].filter(d => /<w:tcBorders>[^]*?<w:(left|start)\b[^>]*w:val="(?!nil|none)/.test(d.dataset.cpr || '')).length;
+          if (on('insideV') || (!lines && /grid/i.test(val(kid(kid(c, 'tblPr'), 'tblStyle')) || '')) || side * 2 > b.querySelectorAll('td').length) t.dataset.lines = t.dataset.had = 'all';
+          if (sum && grid.every(Boolean) && [...b.rows].every(r => [...r.cells].reduce((n, d) => n + d.colSpan, 0) === grid.length)) { const g = document.createElement('colgroup'); for (const w of grid) { const k = document.createElement('col'); k.setAttribute('style', `width:${(w / sum * 100).toFixed(2)}%`); g.append(k); } t.append(g); t.setAttribute('style', `width:${Math.min(100, sum / 9360 * 100).toFixed(1)}%`); }
           t.append(b);
           out.append(t);
           continue;
@@ -458,7 +493,11 @@ const DOCX = (() => {
             if (under.length) out += blocks({ childNodes: under });
           }
         } else if (c.tagName === 'TABLE') {
-          const rows = [...c.rows], cols = Math.max(1, ...rows.map(r => [...r.cells].reduce((n, d) => n + d.colSpan, 0))), w = Math.floor(9000 / cols);
+          const rows = [...c.rows], cols = Math.max(1, ...rows.map(r => [...r.cells].reduce((n, d) => n + d.colSpan, 0))), w = Math.floor(9000 / cols), own = [...c.querySelectorAll(':scope>colgroup>col')].map(k => parseFloat(k.style.width) || 0), sized = c.dataset.sized || !c.dataset.tpr, all = c.dataset.lines;
+          const total = 9000 * (parseFloat(c.style.width) || 100) / 100, grid = own.length === cols && own.every(Boolean) ? own.map(x => Math.round(total * x / 100)) : null;
+          if (grid && sized || rows.some(r => r.style.height) || c.dataset.sized) { out += table_sized(c, rows, grid || Array(cols).fill(w), blocks); if (!c.nextElementSibling || c.nextElementSibling.tagName === 'TABLE') out += '<w:p/>'; continue; }
+          if (all && !c.dataset.tpr) { out += table_sized(c, rows, Array(cols).fill(w), blocks); if (!c.nextElementSibling || c.nextElementSibling.tagName === 'TABLE') out += '<w:p/>'; continue; }
+          if (all && c.dataset.had !== all && c.dataset.tpr !== lined(c.dataset.tpr, all)) { out += table_sized(c, rows, null, blocks); if (!c.nextElementSibling || c.nextElementSibling.tagName === 'TABLE') out += '<w:p/>'; continue; }
           out += `<w:tbl>${c.dataset.tpr || `<w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders><w:top w:val="single" w:sz="8" w:space="0" w:color="auto"/><w:bottom w:val="single" w:sz="8" w:space="0" w:color="auto"/></w:tblBorders><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${w}"/>`.repeat(cols)}</w:tblGrid>`}${rows.map((r, i) => `<w:tr>${r.dataset.rpr || ''}${[...r.cells].map(d => `<w:tc>${d.dataset.cpr || `<w:tcPr><w:tcW w:w="${w * d.colSpan}" w:type="dxa"/>${d.colSpan > 1 ? `<w:gridSpan w:val="${d.colSpan}"/>` : ''}${!i && !c.dataset.tpr ? '<w:tcBorders><w:bottom w:val="single" w:sz="4" w:space="0" w:color="auto"/></w:tcBorders>' : ''}</w:tcPr>`}${blocks(d) || '<w:p/>'}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>`;
           // Word needs a paragraph between two tables and after the last one.
           if (!c.nextElementSibling || c.nextElementSibling.tagName === 'TABLE') out += '<w:p/>';
