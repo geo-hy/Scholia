@@ -136,7 +136,7 @@ function row(m) {
 function tools(m) {
   const box = el('div', 'tools');
   if (m.place === 'reply' || m.settled) {
-    const b = el('button', 'soft', m.settled ? 'Needs a reply' : 'No reply needed');
+    const b = el('button', 'soft', m.settled ? 'Needs a reply' : 'Mark as read');
     b.onclick = () => settle(m, !m.settled);
     if (!m.settled || open) box.append(b);
   }
@@ -190,7 +190,7 @@ function menu(from, title, items, now, pick) {
 }
 async function settle(m, yes, quiet) {
   try {
-    view = await invoke('set_settled', { acct: m.acct, uid: m.uid, settled: yes });
+    view = await invoke('set_settled', { acct: m.acct, uid: m.uid, settled: yes, read: yes && !quiet });
     if (!quiet) { close(); say(yes ? 'Moved out of Needs your reply.' : 'Back in Needs your reply.'); }
   } catch (e) { say(String(e), true); }
 }
@@ -454,7 +454,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.9';
+const VERSION = '0.9.1';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});

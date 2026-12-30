@@ -521,8 +521,13 @@ fn set_rule(h: AppHandle, acct: String, addr: String, rule: Option<Rule>, kind: 
 }
 
 #[tauri::command(async)]
-fn set_settled(h: AppHandle, acct: String, uid: u32, settled: bool) -> Res<Value> {
-    h.state::<App>().account(&acct)?.change(|s| if settled { s.settled.insert(uid) } else { s.settled.remove(&uid) })?;
+fn set_settled(h: AppHandle, acct: String, uid: u32, settled: bool, read: bool) -> Res<Value> {
+    h.state::<App>().account(&acct)?.change(|s| {
+        if read {
+            s.opened.insert(uid);
+        }
+        if settled { s.settled.insert(uid) } else { s.settled.remove(&uid) }
+    })?;
     Ok(view(&h))
 }
 

@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.9.1: "Mark as read"
+
+- The button "No reply needed" is now "Mark as read". It marks the message as read in Scholia and takes it out of "Needs your reply". The mailbox itself is not changed.
+- The Temporary area in Write shows about four papers and scrolls for the rest.
+
 ## 2026-12-30, version 0.9.0: share one paper, codes for sharing, attach from Write
 
 - Share a single paper or a whole folder, chosen from a list.

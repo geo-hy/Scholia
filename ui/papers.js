@@ -217,6 +217,7 @@ const Papers = (() => {
   $('v-no').onclick = () => $('vers').close();
   const link_menu = f => [['link', 'Copy the link'], ...(WEB ? [] : [['mail', 'Invite by email…', 'You send the message yourself']]), ['stop', f.owner ? 'Stop sharing…' : 'Leave…']];
   const LINKS = { link: f => copy_link(f), mail: f => invite(f), stop: f => stop_share(f) };
+  let few_ = 0;
   function shelf_(box) {
     const row = p => {
       const item = el('div', 'item doc-row'), b = el('button', 'paper-row'), x = el('button', 'soft dots');
@@ -281,7 +282,15 @@ const Papers = (() => {
       s.ondragover = e => { if (ours(e)) { e.preventDefault(); s.classList.add('over'); } };
       s.ondragleave = e => { if (!s.contains(e.relatedTarget)) s.classList.remove('over'); };
       s.ondrop = e => { if (!ours(e)) return; e.preventDefault(); s.classList.remove('over'); const p = list.find(p => p.id === e.dataTransfer.getData('text/scholia-paper')); if (p) put_in(p, real ? name : ''); };
-      if (!closed) s.append(...(real ? [] : waiting_.map(unsaved)), ...papers.map(row));
+      if (!closed && real) s.append(...papers.map(row));
+      // The temporary area shows a few rows and scrolls, so that the folders below stay in sight.
+      if (!closed && !real && waiting_.length + papers.length) {
+        const few = el('div', 'few');
+        few.append(...waiting_.map(unsaved), ...papers.map(row));
+        few.onscroll = () => { if (few.isConnected) few_ = few.scrollTop; };
+        s.append(few);
+        requestAnimationFrame(() => { few.scrollTop = few_; });
+      }
       if (!papers.length && !closed && (real || !waiting_.length)) s.append(el('p', 'small none', real ? 'Empty. Drag a paper here.' : 'Empty. Documents you open and save come here first.'));
       box.append(s);
     };
