@@ -204,3 +204,4 @@ nav button{white-space:nowrap}
 .change .links .away{margin-left:auto;background:none;color:var(--clay)}.change .links .away:hover{background:var(--clay-tint);color:var(--clay)}
 #p-panel .change .links{gap:11px}#p-panel .change .links .plain{padding:0;background:none;font-size:12px}#p-panel .change .links .plain:hover{background:none;text-decoration:underline;text-underline-offset:3px}
 .item .tools{top:9px;height:48px;padding-block:0}
+.group-card{align-items:stretch;overflow:hidden}.group-card.suggested{align-items:center}.group-card>*{max-width:100%}
