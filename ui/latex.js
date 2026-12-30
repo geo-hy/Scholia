@@ -94,13 +94,17 @@ const LATEX = (() => {
       const tail = get(/^code availability/, 'codeavailability') + get(/^data availability/, 'dataavailability') + get(/^author contributions?/, 'authorcontribution') + get(/^competing interests/, 'competinginterests'), ack = take(/^acknowledg/);
       out = `\\documentclass[hess, manuscript]{copernicus}\n\\begin{document}\n\\title{${T}}\n% One \\Author[number]{given name}{surname} for each author:\n\\Author[1]{${A}}{}\n${F.map((f, i) => `\\affil[${i + 1}]{${f.replace(/^\\textsuperscript\{\d+\}\s*/, '')}}`).join('\n')}\n\\runningtitle{}\n\\runningauthor{}\n\\correspondence{}\n\\firstpage{1}\n\\maketitle\n\\begin{abstract}\n${abs ? body(abs) : ''}\n\\end{abstract}\n\n\\introduction\n${intro ? body(intro) : ''}\n\n${rest()}\n\n\\conclusions\n${concl ? body(concl) : ''}\n\n${tail}\\begin{acknowledgements}\n${ack ? body(ack) : ''}\n\\end{acknowledgements}\n\n\\bibliographystyle{copernicus}\n\\bibliography{refs}\n\\end{document}\n`;
     } else {
-      const own = kind === 'own' && o.template, abs = own && /\\(begin\{abstract\}|abstract\{)/.test(own.pre) ? null : take(/^(abstract|summary)$/), refs = parts.findIndex(p => p.head && /^references/.test(p.name)), bib = '\\bibliography{refs}';
+      const own = kind === 'own' && o.template, springer = kind === 'springer', abs = own && /\\(begin\{abstract\}|abstract\{)/.test(own.pre) ? null : take(/^(abstract|summary)$/), refs = parts.findIndex(p => p.head && /^references/.test(p.name)), bib = '\\bibliography{refs}';
       if (refs >= 0) parts.splice(refs, 1);
       const main = `${abs ? `\\begin{abstract}\n${body(abs)}\n\\end{abstract}\n\n` : ''}${rest()}`;
       if (own) {
         note = 'The files of your own template are included.';
         files.push(...own.files);
         out = `${own.pre.replace(/\\title(\[[^\]]*\])?\{[^{}]*\}/, () => `\\title{${T}}`)}\n${main}\n\n${/\\bibliography\{/.test(own.post) ? own.post.replace(/\\bibliography\{[^}]*\}/, () => bib) : bib + '\n' + own.post}`;
+      } else if (springer) {
+        note = 'Put sn-jnl.cls and the .bst files of the Springer Nature LaTeX template beside main.tex: https://www.overleaf.com/latex/templates/springer-nature-latex-template/gsvvftmrppwq';
+        const text_ = main.replace(/\\begin\{abstract\}\n([\s\S]*?)\n\\end\{abstract\}\n*/, (m, a) => `\\abstract{${a}}\n\n\\maketitle\n\n`);
+        out = `\\documentclass[pdflatex,sn-nature${o.look.lines ? ',lineno' : ''}]{sn-jnl}\n\\usepackage{graphicx,amsmath,amssymb,textcomp}\n${o.look.lines ? '\\linenumbers\n' : ''}\\begin{document}\n\\title{${T}}\n% One \\author line for each author:\n\\author[1]{${A}}\n${F.map((f, i) => `\\affil[${i + 1}]{${f.replace(/^\\textsuperscript\{\d+\}\s*/, '')}}`).join('\n')}\n${text_.includes('\\maketitle') ? text_ : '\\maketitle\n\n' + text_}\n\n${bib}\n\\end{document}\n`;
       } else {
         const sup = o.look.cite !== 'author';
         out = `\\documentclass[${Math.min(12, Math.max(10, Math.round(o.look.size)))}pt,${o.look.page === 'letter' ? 'letterpaper' : 'a4paper'}]{article}\n\\usepackage[T1]{fontenc}\n\\usepackage[utf8]{inputenc}\n\\usepackage{newtxtext,newtxmath}\n\\usepackage[margin=2.54cm]{geometry}\n\\usepackage{amsmath,graphicx,setspace,lineno,textcomp,hyperref}\n\\usepackage[${sup ? (o.look.cite === 'sup' ? 'super,' : '') + 'numbers,sort&compress' : 'round,authoryear'}]{natbib}\n\\setstretch{${o.look.spacing}}\n${o.look.lines ? '\\linenumbers\n' : ''}\\title{${T}}\n\\author{${A}${F.length ? `\\\\\n\\small ${F.join('\\\\\n\\small ')}` : ''}}\n\\date{}\n\\begin{document}\n\\maketitle\n\n${main}\n\n\\bibliographystyle{${sup ? 'unsrtnat' : 'plainnat'}}\n${bib}\n\\end{document}\n`;

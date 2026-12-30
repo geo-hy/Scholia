@@ -36,6 +36,14 @@ const ICONS = {
   more: 'M5 10h.01M10 10h.01M15 10h.01',
   papers: 'M5.500 3h6l3.500 3.500V17h-9.500zM11.500 3v3.500H15M7.800 10h4.600M7.800 13h4.600',
   junk: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M5.100 5.100l9.800 9.800',
+  list: 'M7.500 5.500h9M7.500 10h9M7.500 14.500h9M4 5.500h.01M4 10h.01M4 14.500h.01',
+  figure: 'M3.500 4.500h13v11h-13zM3.500 13l3.700-3.700 3 3 2.300-2.300 4 4M12.800 7.700h.01',
+  table: 'M3.500 4.500h13v11h-13zM3.500 8.200h13M3.500 11.900h13M8 4.500v11M12.300 4.500v11',
+  equation: 'M15 4.500H6l5 5.500-5 5.500h9',
+  name: 'M8.700 11.300a2.900 2.900 0 0 0 4.100 0l2.300-2.300A2.900 2.900 0 0 0 11 4.900l-.9.900M11.300 8.700a2.900 2.900 0 0 0-4.100 0L4.900 11A2.900 2.900 0 0 0 9 15.100l.9-.9',
+  cite: 'M4 13.500V10c0-2.500 1.200-4 3.500-4.500M4 10h3.500v3.500H4zM11.500 13.500V10c0-2.500 1.200-4 3.500-4.500M11.500 10H15v3.500h-3.500z',
+  comment: 'M3.500 4.500h13v9H9l-3.500 3v-3h-2z',
+  page: 'M5.500 3h9v14h-9zM3 10h14',
   removed: 'M4 5.500h12M8 5.500v-2h4v2M5.500 5.500l.7 11h7.600l.7-11M8.500 8.500v5M11.500 8.500v5',
 };
 function icon(name) {
@@ -48,6 +56,7 @@ function icon(name) {
   return g;
 }
 document.querySelectorAll('nav > button[data-go], #folders > button, #top > [data-go]').forEach(b => b.prepend(icon(b.dataset.go)));
+document.querySelectorAll('#p-bar [data-icon]').forEach(b => { b.setAttribute('aria-label', b.textContent); b.replaceChildren(icon(b.dataset.icon), el('span', 'w', b.textContent)); });
 const NAMES = { inbox: 'Inbox', search: 'Search', aside: 'Set aside', papers: 'Papers', bin: 'Trash', groups: 'Network', contacts: 'Contacts', calendar: 'Calendar', drafts: 'Drafts', sent: 'Sent', junk: 'Junk', removed: 'Recently removed', accounts: 'Settings' };
 const unfolded = new Set();
 const letter = $('r-body').attachShadow({ mode: 'open' });
@@ -440,7 +449,7 @@ function accounts(box) {
   m.append(b);
   box.append(m, writing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
 }
-const VERSION = '0.6';
+const VERSION = '0.7';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -731,7 +740,7 @@ function draw() {
   $('in-title').textContent = signedIn ? 'Add another mailbox' : 'Connect a mailbox';
   if (!signedIn) return;
   $('users').replaceChildren(...view.accounts.map(a => {
-    const many = view.accounts.length > 1, line = el('div', 'user'), b = el('button', 'who-am'), n = el('span', 'short', short(a.user));
+    const many = view.accounts.length > 1, line = el('div', 'user'), b = el('button', 'who-am'), n = el('span', 'short', a.nick || (a.name !== a.user && a.name) || short(a.user));
     n.title = a.user;
     b.append(mailbox(a.user), n);
     b.disabled = !many;
@@ -1253,11 +1262,11 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.6', items: [
-  ['papers', 'Numbers that follow', 'Figures, tables and equations are numbered by their place, and the text that names them changes too. “Reference” names one.'],
-  ['folder', 'Supplements beside the paper', 'Press Supplement to add documents. Press “Fig. S2” in the paper and the supplement moves there.'],
-  ['papers', 'Several documents at once', 'Open documents are tabs above the page.'],
-  ['papers', 'Tables and pages', 'Point at the size of a new table, or change it in the bar above it. “Page” adds a page break or a blank page.'],
+const NEWS = { id: '0.7', items: [
+  ['papers', 'The journals’ own templates', 'EGU, AGU and Science papers are written in the Word files these journals offer. Nature follows its formatting guide.'],
+  ['papers', 'Line numbers', 'On in every paper template. “Page” shows or hides them, for every line or every fifth.'],
+  ['papers', 'A calmer toolbar', 'One row with what a paper needs. In a narrow window some names become icons.'],
+  ['folder', 'Close one thing at a time', 'Close (⌘W, or Ctrl+W on Windows) closes the document in front. On a Mac, press the icon in the Dock to bring the window back.'],
 ] };
 function guide(all) {
   $('u-title').textContent = all ? 'What Scholia does' : 'New in this version';
@@ -1518,6 +1527,9 @@ $('sign-in').onsubmit = async e => {
     $('b-close').onclick = () => parent.Papers.close();
     return parent.beside_ready?.();
   }
+  // Command W closes the document in front. With nothing to close, the window is put away and the app goes on.
+  listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) return d.close(); if (await Papers.shut()) return; invoke('put_away'); });
+  if (!/Mac/.test(navigator.platform)) addEventListener('keydown', async e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'w') { e.preventDefault(); const d = document.querySelector('dialog[open]'); if (d) return d.close(); await Papers.shut(); } });
   help('gmail');
   await listen('live', e => { const a = view.accounts.find(a => a.user === e.payload.user); if (a) a.live = e.payload.live; draw(); });
   await listen('changed', () => view.accounts.length && refresh());

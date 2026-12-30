@@ -981,10 +981,39 @@ mod tests {
     }
 }
 
+/// Puts the window away without ending the app.
+#[tauri::command]
+fn put_away(w: tauri::Window) {
+    #[cfg(target_os = "macos")]
+    w.hide().ok();
+    #[cfg(not(target_os = "macos"))]
+    let _ = w;
+}
+
+/// The menu of the Mac. Close is ours, so that Command W closes one document and not the whole window.
+#[cfg(target_os = "macos")]
+fn menus(h: &AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem as P, Submenu};
+    let line = || P::separator(h);
+    let app = Submenu::with_items(h, "Scholia", true, &[&P::about(h, None, None)?, &line()?, &P::services(h, None)?, &line()?, &P::hide(h, None)?, &P::hide_others(h, None)?, &P::show_all(h, None)?, &line()?, &P::quit(h, None)?])?;
+    let file = Submenu::with_items(h, "File", true, &[&MenuItem::with_id(h, "close", "Close", true, Some("CmdOrCtrl+W"))?])?;
+    let edit = Submenu::with_items(h, "Edit", true, &[&P::undo(h, None)?, &P::redo(h, None)?, &line()?, &P::cut(h, None)?, &P::copy(h, None)?, &P::paste(h, None)?, &P::select_all(h, None)?])?;
+    let window = Submenu::with_items(h, "Window", true, &[&P::minimize(h, None)?, &P::maximize(h, None)?, &P::fullscreen(h, None)?])?;
+    h.set_menu(Menu::with_items(h, &[&app, &file, &edit, &window])?)?;
+    h.on_menu_event(|h, e| {
+        if e.id() == "close" {
+            h.emit("close-one", ()).ok();
+        }
+    });
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|a| {
+            #[cfg(target_os = "macos")]
+            menus(a.handle())?;
             let dir = a.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             take_over(&dir);
@@ -1001,7 +1030,27 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_folder, show_folder, save_copy, export, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, open_link])
-        .run(tauri::generate_context!())
-        .expect("could not start the app");
+        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_folder, show_folder, save_copy, export, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, open_link])
+        .on_window_event(|w, e| {
+            // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
+            #[cfg(target_os = "macos")]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                api.prevent_close();
+                w.hide().ok();
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (w, e);
+        })
+        .build(tauri::generate_context!())
+        .expect("could not start the app")
+        .run(|_a, _e| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen { .. } = _e {
+                if let Some(w) = _a.get_webview_window("main") {
+                    w.show().ok();
+                    w.unminimize().ok();
+                    w.set_focus().ok();
+                }
+            }
+        });
 }

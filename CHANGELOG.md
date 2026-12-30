@@ -2,6 +2,16 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.7: the journals' own templates, line numbers, one-row toolbar
+
+- Papers for EGU, AGU and Science are written in the Word templates that these journals offer, with their styles, margins, headings and line numbers. New supplements of AGU and Science papers use the journal's supplement template.
+- Nature papers follow the formatting guide of Nature: bold first paragraph, 12 point, double spacing, and the order of the parts. Their LaTeX export uses the Springer Nature class.
+- Line numbers beside the page, in print and in the Word file. They are on in every paper template: every fifth line for EGU and Science, every line for AGU and Nature.
+- The toolbar stays in one row. In a narrow window some names become icons. Font, size and marks moved into "Page"; the two kinds of list became one button.
+- Close (Command W, or Ctrl W on Windows) closes the document in front. On a Mac, with no document open it puts the window away, and the icon in the Dock brings it back.
+- Works in the Zotero list have even spacing: two lines for the title, one for authors and journal.
+- The name and the state of a mailbox stand on one line.
+
 ## 2026-12-30, version 0.6: numbers that follow, supplements beside the paper, several documents at once
 
 - Figures, tables and equations are numbered in the order in which they stand. When one is added, moved or removed, the places in the text that name it change too. This also works in Word documents that are opened here.

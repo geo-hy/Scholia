@@ -65,6 +65,10 @@ To publish a version, add it at the top of `CHANGELOG.md`, set the number in `Ca
 | `ui/holidays.js` | Holidays in the calendar |
 | `ui/docx.js`, `ui/latex.js` | Reading and writing Word files, writing LaTeX |
 
+## Templates of journals
+
+The files in `ui/official` are the Word templates that Copernicus (EGU), AGU and Science offer to authors on their sites. They belong to their publishers and are included so that papers can be written in them. The rules of a journal can change: check its pages before you submit.
+
 ## Credits
 
 - **Yuan He**: idea, direction and testing in daily research.

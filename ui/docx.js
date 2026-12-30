@@ -434,6 +434,7 @@ const DOCX = (() => {
       if (/<w:sectPr/.test(p)) { if (seen.has(p)) p = p.replace(/<w:sectPr[\s\S]*<\/w:sectPr>/, ''); seen.add(p); }
       return p;
     }
+    const tally = [0, 0, 0];
     const block = e => /^(P|DIV|H\d|UL|OL|TABLE|FIGURE|BLOCKQUOTE|SECTION|PRE)$/.test(e.tagName);
     function blocks(node) {
       let out = '', loose = null;
@@ -444,7 +445,7 @@ const DOCX = (() => {
         flush();
         if (c.matches('.refs')) { out += bibliography(c); continue; }
         const h = c.tagName.match(/^H(\d)$/);
-        if (h) out += `<w:p>${ppr(c, h[1] === '1' ? style('title', 'heading 1') : style(`heading ${h[1] - 1}`) + (o.numbered && !o.base && c.matches('.plain') ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>' : ''))}${inline(c)}</w:p>`;
+        if (h) { if (o.typed && h[1] > 1 && !c.matches('.plain')) { const k = h[1] - 2; tally[k]++; tally.fill(0, k + 1); } out += `<w:p>${ppr(c, h[1] === '1' ? style('title', 'heading 1') : style(`heading ${h[1] - 1}`) + (o.numbered && !o.base && c.matches('.plain') ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>' : ''))}${o.typed && h[1] > 1 && !c.matches('.plain') ? `<w:r><w:t xml:space="preserve">${tally.slice(0, h[1] - 1).join('.')} </w:t></w:r>` : ''}${inline(c)}</w:p>`; }
         else if (c.tagName === 'UL' || c.tagName === 'OL') {
           let num = 0;
           for (const li of c.children) {
@@ -466,7 +467,7 @@ const DOCX = (() => {
         } else if ([...c.children].some(block)) out += blocks(c);
         else {
           const wide = c.children.length === 1 && c.firstElementChild.matches('.eq.wide') && !c.textContent.replace(c.firstElementChild.textContent, '').trim() && !c.firstElementChild.dataset.xml;
-          out += wide ? `<w:p>${ppr(c)}<m:oMathPara>${equated(c.firstElementChild)}</m:oMathPara></w:p>` : `<w:p>${ppr(c, c.matches('.caption') ? style('caption') : c.matches('.authors') ? style('authors', 'author') : c.matches('.affil') ? style('affiliations', 'affiliation') : '')}${inline(c)}</w:p>`;
+          out += wide ? `<w:p>${ppr(c)}<m:oMathPara>${equated(c.firstElementChild)}</m:oMathPara></w:p>` : `<w:p>${ppr(c, c.matches('.caption') ? style('caption') : c.matches('.lead') ? style('summary') : c.matches('.authors') ? style('authors', 'author') : c.matches('.affil') ? style('affiliations', 'affiliation') : '')}${inline(c)}</w:p>`;
         }
       }
       flush();
@@ -513,12 +514,22 @@ const DOCX = (() => {
       return s;
     }
     function bibliography(d) {
-      const list = [...d.querySelectorAll('.ref')], pr = `<w:pPr>${style('bibliography')}${styles.has('bibliography') ? '' : '<w:ind w:left="480" w:hanging="480"/>'}</w:pPr>`;
+      const list = [...d.querySelectorAll('.ref')], pr = o.map ? `<w:pPr>${o.map.ref ? `<w:pStyle w:val="${o.map.ref}"/>` : '<w:ind w:left="480" w:hanging="480"/>'}</w:pPr>` : `<w:pPr>${style('bibliography')}${styles.has('bibliography') ? '' : '<w:ind w:left="480" w:hanging="480"/>'}</w:pPr>`;
       if (!list.length) return '';
       const open = `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ADDIN ZOTERO_BIBL {"uncited":[],"omitted":[],"custom":[]} CSL_BIBLIOGRAPHY </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>`;
       return list.map((x, i) => `<w:p>${pr}${i ? '' : open}${inline(x)}${i === list.length - 1 ? '<w:r><w:fldChar w:fldCharType="end"/></w:r>' : ''}</w:p>`).join('');
     }
     const body = remarks(blocks(page)), sect = kid(old.documentElement, 'body') && [...kid(old.documentElement, 'body').children].filter(c => c.localName === 'sectPr').at(-1);
+    // Line numbers that were turned on or off here.
+    if (sect && o.by !== undefined) {
+      const old_ = kid(sect, 'lnNumType');
+      if (!o.by) old_?.remove();
+      else {
+        const n = old_ || sect.ownerDocument.createElementNS(W, 'w:lnNumType');
+        n.setAttributeNS(W, 'w:countBy', o.by);
+        if (!old_) { n.setAttributeNS(W, 'w:restart', 'continuous'); const after = ['pgBorders', 'paperSrc', 'pgMar', 'pgSz'].map(k => kid(sect, k)).find(Boolean); after ? after.after(n) : sect.append(n); }
+      }
+    }
     const top = was.slice(was.search(/<w:document[\s>]/)).match(/^<w:document[^>]*>/)?.[0] || `<w:document ${NS}>`;
     // The names used in new parts are declared even when the original did not need them.
     const head = NS.split(/ (?=xmlns)/).filter(n => !top.includes(n.split('=')[0] + '=')).reduce((s, n) => s.replace(/>$/, ` ${n}>`), top);
@@ -551,8 +562,8 @@ const DOCX = (() => {
     const st = (id, name, next, p, r) => `<w:style w:type="paragraph" w:styleId="${id}"><w:name w:val="${name}"/><w:basedOn w:val="Normal"/>${next ? '<w:next w:val="Normal"/>' : ''}<w:qFormat/><w:pPr>${p}</w:pPr><w:rPr>${r}</w:rPr></w:style>`;
     const hd = (n, extra) => st('Heading' + n, 'heading ' + n, true, `<w:keepNext/>${o.numbered ? `<w:numPr><w:ilvl w:val="${n - 1}"/><w:numId w:val="1"/></w:numPr>` : ''}<w:spacing w:before="${n === 1 ? 320 : 240}" w:after="80"/><w:outlineLvl w:val="${n - 1}"/>`, extra);
     const styles = `${HEAD}<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}" w:cs="${font}" w:eastAsia="${font}"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/><w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="${line}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>`
-      + st('Title', 'Title', true, '<w:spacing w:after="200"/>', `<w:b/><w:sz w:val="${sz + 8}"/>`) + hd(1, `<w:b/><w:sz w:val="${sz + 2}"/>`) + hd(2, '<w:b/>') + hd(3, '<w:b/><w:i/>')
-      + st('Authors', 'Authors', false, '<w:spacing w:after="80"/>', '') + st('Affiliations', 'Affiliations', false, '<w:spacing w:after="80"/>', `<w:sz w:val="${sz - 2}"/>`) + st('Caption', 'caption', false, '<w:spacing w:before="80" w:after="200"/>', `<w:sz w:val="${sz - 2}"/>`)
+      + st('Summary', 'Summary', false, '', '<w:b/>') + st('Title', 'Title', true, `<w:spacing w:after="200"/>${o.centered ? '<w:jc w:val="center"/>' : ''}`, `<w:b/><w:sz w:val="${sz + 8}"/>`) + hd(1, `<w:b/><w:sz w:val="${sz + 2}"/>`) + hd(2, '<w:b/>') + hd(3, '<w:b/><w:i/>')
+      + st('Authors', 'Authors', false, `<w:spacing w:after="80"/>${o.centered ? '<w:jc w:val="center"/>' : ''}`, '') + st('Affiliations', 'Affiliations', false, `<w:spacing w:after="80"/>${o.centered ? '<w:jc w:val="center"/>' : ''}`, `<w:sz w:val="${sz - 2}"/>`) + st('Caption', 'caption', false, '<w:spacing w:before="80" w:after="200"/>', `<w:sz w:val="${sz - 2}"/>`)
       + st('Bibliography', 'Bibliography', false, '<w:ind w:left="480" w:hanging="480"/>', '') + st('ListParagraph', 'List Paragraph', false, '<w:ind w:left="720"/><w:contextualSpacing/>', '') + '</w:styles>';
     const size = o.page === 'letter' ? 'w:w="12240" w:h="15840"' : 'w:w="11906" w:h="16838"';
     const files = {
@@ -562,7 +573,7 @@ const DOCX = (() => {
       'word/styles.xml': styles,
       'word/numbering.xml': `${HEAD}<w:numbering ${NS}><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>${[1, 2, 3].map(n => `<w:lvl w:ilvl="${n - 1}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="Heading${n}"/><w:lvlText w:val="${[1, 2, 3].slice(0, n).map(i => '%' + i).join('.')}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="0" w:firstLine="0"/></w:pPr></w:lvl>`).join('')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
       'word/footer1.xml': `${HEAD}<w:ftr ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`,
-      'word/document.xml': `${HEAD}<w:document ${NS}><w:body><w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz ${size}/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>${o.lines ? '<w:lnNumType w:countBy="1" w:restart="continuous"/>' : ''}</w:sectPr></w:body></w:document>`,
+      'word/document.xml': `${HEAD}<w:document ${NS}><w:body><w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz ${size}/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>${o.lines ? '<w:lnNumType w:countBy=\"' + (o.by || 1) + '\" w:restart="continuous"/>' : ''}</w:sectPr></w:body></w:document>`,
     };
     return Object.entries(files).map(([name, s]) => ({ name, data: pack64(s) }));
   }
@@ -592,7 +603,8 @@ const WORDLOOK = (() => {
     const of = (id, n = 0) => raw[id] && n < 12 ? { ...of(raw[id].base, n + 1), ...raw[id].own } : { ...first };
     for (const id in raw) out[id] = of(id);
     const w = body.match(/<w:pgSz\s[^>]*?w:w="(\d+)"/)?.[1] / 15, l = body.match(/<w:pgMar\s[^>]*?w:left="(\d+)"/)?.[1] / 15, r = body.match(/<w:pgMar\s[^>]*?w:right="(\d+)"/)?.[1] / 15;
-    return { styles: out, normal: out[normal] || first, page: w > 300 && w < 1600 && l + r < w - 150 ? [w, l, r].map(Math.round) : null };
+    const ln = body.match(/<w:lnNumType\b[^>]*>/g)?.at(-1), by = +ln?.match(/countBy="(\d+)"/)?.[1] || 0, gap = +ln?.match(/distance="(\d+)"/)?.[1] / 15 || 24;
+    return { lines: by ? { by, gap } : null, styles: out, normal: out[normal] || first, page: w > 300 && w < 1600 && l + r < w - 150 ? [w, l, r].map(Math.round) : null };
   }
   function dress(page, sheet) {
     const n = sheet.normal, face = f => `"${f.replace(/["\\]/g, '')}", "Times New Roman", "Songti SC", serif`;

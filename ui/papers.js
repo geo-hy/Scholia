@@ -49,9 +49,55 @@ const Papers = (() => {
       e.dataset.far = h;
     }
     clearTimeout(coloring_);
-    coloring_ = setTimeout(marks_of, 120);
+    coloring_ = setTimeout(() => { marks_of(); lines_(); }, 120);
   }, { root: $('p-scroll'), rootMargin: '150px 0px' });
   const pad_ = e => { const c = getComputedStyle(e); return parseFloat(c.paddingTop) + parseFloat(c.paddingBottom) + parseFloat(c.borderTopWidth) + parseFloat(c.borderBottomWidth); };
+  // ---- Line numbers, as reviewers want them. They stand beside the page and are never part of the text.
+  let lined_ = 0, lines_at = 0;
+  const every_ = () => !doc ? 0 : doc.look.by ?? (doc.sheet ? doc.sheet.lines?.by || 0 : doc.look.lines ? 1 : 0);
+  // The lines of a paragraph, from the places of its words: [top, height] in the units of the page.
+  function lines_in(b, unit) {
+    const out = [], q = 'p,li,h1,h2,h3,h4,figcaption,.ref', top = b.getBoundingClientRect().top;
+    if (b.matches('table')) return out;
+    for (const e of b.matches(q) ? [b] : b.querySelectorAll(q)) {
+      if (e.closest('td') || e.querySelector(':scope > p, :scope > .ref') || e.querySelector('.brk')) continue;
+      const r = document.createRange();
+      r.selectNodeContents(e);
+      let low = -1e9, line = null;
+      for (const c of r.getClientRects()) {
+        if (c.height < 2) continue;
+        if ((c.top + c.bottom) / 2 > low) { line = [c.top, c.bottom]; low = c.bottom; out.push(line); }
+        else if (c.bottom > low) { low = line[1] = c.bottom; }
+      }
+      if (!line) { const c = e.getBoundingClientRect(); if (c.height) out.push([c.top, c.bottom]); }
+    }
+    return out.map(([a, z]) => [(a - top) * unit, (z - a) * unit]);
+  }
+  function count_(all) { clearTimeout(lines_at); lines_at = setTimeout(lines_, 160, all); }
+  function lines_(all) {
+    const box = $('p-lines'), by = every_();
+    page_.classList.toggle('lined', !!by);
+    if (!by || !doc) { box.replaceChildren(); return; }
+    fresh_();
+    const p = page_.getBoundingClientRect(), unit = page_.offsetHeight / (p.height || 1), way_ = `${page_.style.width}${page_.style.fontFamily}${page_.style.fontSize}${page_.style.lineHeight}${page_.style.zoom}${final_}${marks_}`, blocks = [...page_.children], was = looking_;
+    // What is far away has no lines until it was laid out once.
+    if (was && blocks.some(b => b.dataset.far && facts(b).way !== way_)) { lazy_(false); setTimeout(() => { if (doc) lazy_(true); }); }
+    let n = 0, html = '';
+    Object.assign(box.style, { width: page_.style.width, zoom: page_.style.zoom });
+    const side_ = parseFloat(page_.style.paddingLeft) || 76, gap = Math.min(side_ - 26, doc.sheet?.lines?.gap || 20);
+    for (const b of blocks) {
+      const f = facts(b);
+      if (f.way !== way_) { f.lines = lines_in(b, unit); f.way = way_; }
+      if (!b.dataset.far || all === true) {
+        const y = (b.getBoundingClientRect().top - p.top) * unit;
+        f.lines.forEach(([t, h], i) => { if ((n + i + 1) % by === 0) html += `<i style="top:${(y + t).toFixed(1)}px;height:${h.toFixed(1)}px;line-height:${h.toFixed(1)}px">${n + i + 1}</i>`; });
+      }
+      n += f.lines.length;
+    }
+    lined_ = n;
+    box.style.setProperty('--at', `${side_ - gap}px`);
+    box.innerHTML = html;
+  }
   function lazy_(on) {
     near_.disconnect();
     looking_ = on;
@@ -292,7 +338,7 @@ const Papers = (() => {
     const families = [...new Set(TEMPLATES.map(t => t.family))].map(f => () => group_(f, TEMPLATES.filter(t => t.family === f).map(t => {
       const a = t.source ? el('button', 'plain', 'Journal rules') : null;
       if (a) { a.type = 'button'; a.onclick = () => invoke('open_link', { url: t.source }); }
-      return card_(t.name, t.about || t.limits.filter(l => l[0] !== 'refs').slice(0, 3).map(l => `${{ title: 'Title', main: 'Text', all: 'Text', points: 'Key point', figures: 'Up to', units: 'Up to' }[l[0]] || l[0]} ${l[1].toLocaleString('en')} ${l[2]}`).join(', ') || (t.id === 'plain' ? 'Free form' : 'Numbered sections, author and year'), () => fromJournal(t), a);
+      return card_(t.name, t.note || t.about || t.limits.filter(l => l[0] !== 'refs').slice(0, 3).map(l => `${{ title: 'Title', main: 'Text', all: 'Text', points: 'Key point', figures: 'Up to', units: 'Up to' }[l[0]] || l[0]} ${l[1].toLocaleString('en')} ${l[2]}`).join(', ') || (t.id === 'plain' ? 'Free form' : 'Numbered sections, author and year'), () => fromJournal(t), a);
     })));
     // The plain page comes first, so that Return starts it.
     families[0]();
@@ -301,11 +347,26 @@ const Papers = (() => {
     if (!$('tpl').open) $('tpl').showModal();
     box.querySelector('.tcard button').focus();
   }
-  const look = t => ({ font: installed.includes(t.font) ? t.font : installed[0] || 'Times New Roman', size: t.size, spacing: t.spacing, page: t.page, lines: t.lines, numbered: t.numbered, cite: t.cite, csl: t.csl, tex: t.tex, family: t.family });
+  const look = t => ({ font: installed.includes(t.font) ? t.font : installed[0] || 'Times New Roman', size: t.size, spacing: t.spacing, page: t.page, lines: t.lines, numbered: t.numbered, cite: t.cite, csl: t.csl, tex: t.tex, family: t.family, centered: t.centered });
   const start = html => `<h1 data-hint="Title"><br></h1><p class="authors" data-hint="Authors, such as Ann Example¹, Bo Li²"><br></p><p class="affil" data-hint="1 Department, University, City, Country"><br></p>${html}`;
   const safe = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-  const BACK = /^(abstract|summary|key points|plain language summary|keywords|references|references and notes|acknowledge?ments|open research section|supplementary materials|.*availability|author contributions?|competing interests|funding)$/i;
-  function fromJournal(t) {
+  const BACK = /^(open research|conflict of interest disclosure|inclusion in global research statement|financial support|figure legends|tables|additional information|extended data|methods references|supplementary text|appendix.*|abstract|summary|key points:?|plain language summary|keywords|references|references and notes|acknowledge?ments|open research section|supplementary materials|.*availability|author contributions?|competing interests|funding)$/i;
+  // A row of a template as part of the page. What is asked for shows until something is written there.
+  function row_of([tag, style, hint, text], own) {
+    if (tag === 'refs') return '<div class="refs" contenteditable="false"></div>';
+    if (tag === 'break') return `<p><span class="raw seen brk" contenteditable="false" data-xml="${safe(BREAK)}">Page break</span></p>`;
+    const [, name, cls, part] = tag.match(/^(\w+)(?:\.(\w+))?(?:\/(.+))?$/), run = name === 'p' && hint !== undefined && text;
+    const ppr = !style ? (own === true ? ' data-ppr="&lt;w:pPr>&lt;/w:pPr>"' : '') : ` data-ppr="${safe(style.startsWith('<') ? style : `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>`)}"`;
+    return `<${name}${cls ? ` class="${cls}"` : ''}${ppr}${part ? ` data-part="${part}"` : ''}${hint ? ` data-hint="${safe(hint)}"` : ''}${run && /[:.]$/.test(text) ? ` data-lead="${safe(text)}"` : ''}>${run ? `<b>${safe(text)}</b> ` : text ? safe(text) : '<br>'}</${name}>`;
+  }
+  // A paper in the journal's own Word file.
+  async function official(t) {
+    const data = await read64(await (await fetch(`official/${t.file}.docx`)).blob()), d = await imported({ name: `${t.name}.docx`, data });
+    return { ...d, name: undefined, info: undefined, template: t.id, map: t.map, title: '', refs: {}, look: { ...look(t), numbered: t.numbered, by: d.sheet.lines?.by || 1 }, html: t.rows.map(r => row_of(r, true)).join('') };
+  }
+  async function fromJournal(t) {
+    try { if (t.file) return await begin(await official(t)); } catch (e) { return say(String(e), true); }
+    if (t.rows) return begin({ template: t.id, look: look(t), title: '', html: t.rows.map(row_of).join('') });
     if (t.parts) return begin({ template: t.id, look: look(t), title: '', html: t.parts.map(([tag, hint, text]) => `<${tag}${hint ? ` data-hint="${safe(hint)}"` : ''}>${text ? safe(text) : '<br>'}</${tag}>`).join('') });
     const html = t.body.map(([l, h, hint, role]) => `<h${l + 1}${BACK.test(h) ? ' class="plain"' : ''}>${safe(h)}</h${l + 1}>${role === 'refs' ? '<div class="refs" contenteditable="false"></div>' : role === 'points' ? `<ul><li data-hint="${safe(hint)}"><br></li></ul>` : `<p data-hint="${safe(hint || 'Text')}"><br></p>`}`).join('');
     begin({ template: t.id, look: look(t), html: start(html), title: '' });
@@ -435,15 +496,15 @@ const Papers = (() => {
   function dress() {
     const l = doc.look;
     Object.assign(page_.style, { fontFamily: `"${l.font}", "Times New Roman", "Songti SC", serif`, fontSize: `${(l.size * 4 / 3).toFixed(1)}px`, lineHeight: 1.2 * l.spacing });
-    page_.classList.toggle('numbered', !!l.numbered && doc.kind !== 'word');
+    page_.classList.toggle('numbered', !!l.numbered && (doc.kind !== 'word' || !!doc.map));
+    page_.classList.toggle('centered', !!l.centered);
     page_.dataset.cite = l.cite;
     page_.classList.toggle('word', !!doc.sheet);
     const [w, a, b] = doc.sheet?.page || (l.page === 'letter' ? [816, 96, 96] : [794, 76, 76]);
     Object.assign(page_.style, { width: `${w}px`, paddingLeft: `${a}px`, paddingRight: `${b}px` });
     mode();
     zoom();
-    $('p-font').textContent = l.font;
-    $('p-size').textContent = `${l.size} pt`;
+    count_();
   }
   // ---- One choice says what happens to what is typed: written plainly, marked with a name, or nothing, as the page is only read.
   const MODES = [['edit', 'Editing', 'Changes are made directly'], ['track', 'Suggesting', 'Additions and deletions are marked'], ['final', 'Final view', 'Marks are hidden, for reading']];
@@ -674,7 +735,8 @@ const Papers = (() => {
   const text_ = e => { const c = e.cloneNode(true); c.querySelectorAll('del,.raw,.num,annotation').forEach(x => x.remove()); return c.textContent.replace(/\u200b/g, ''); };
   function tidy() {
     if (!page_.children.length) page_.innerHTML = '<p><br></p>';
-    for (const e of page_.querySelectorAll('[data-hint]')) e.classList.toggle('blank', !e.textContent.trim() && !e.querySelector('img,.eq,.cite'));
+    for (const e of page_.querySelectorAll('[data-hint]')) e.classList.toggle('blank', (!e.textContent.trim() || e.textContent.trim() === e.dataset.lead) && !e.querySelector('img,.eq,.cite'));
+    styles_();
     for (const c of page_.querySelectorAll('figcaption .num')) {
       const x = known_.find(x => x.own === c);
       if (!x && c.textContent) continue;
@@ -684,6 +746,18 @@ const Papers = (() => {
     const t = page_.querySelector('h1');
     doc.title = t ? text_(t).trim() : doc.title;
     $('p-title').textContent = named_(doc);
+  }
+  // New headings, paragraphs and captions take the styles of the journal's file.
+  const style_of = e => e.dataset.ppr?.match(/<w:pStyle w:val="([^"]*)"/)?.[1] || '';
+  function styles_() {
+    if (!doc.map) return;
+    const m = doc.map, heads = new Set([m.h1, m.h2, m.h3, m.h4].filter(Boolean)), give = (e, name) => { e.dataset.ppr = name ? `<w:pPr><w:pStyle w:val="${name}"/></w:pPr>` : '<w:pPr></w:pPr>'; e.removeAttribute('style'); WORDLOOK.dress({ querySelectorAll: q => q.startsWith('[data-ppr]') ? [e] : [] }, doc.sheet); };
+    for (const e of page_.children) {
+      const k = e.tagName.toLowerCase(), has = e.dataset.ppr, now_ = style_of(e);
+      if (/^h[1-4]$/.test(k)) { if (m[k] !== now_ && (!has && m[k] || has && now_ === m.text || heads.has(now_))) give(e, m[k]); }
+      else if (k === 'p' && (!has || heads.has(now_))) give(e, m.text);
+    }
+    for (const e of page_.querySelectorAll('figcaption:not([data-ppr])')) give(e, m.caption);
   }
   // The app keeps its own history, because tracked changes edit the page behind the browser's back.
   const path = (n, o) => { const p = []; for (; n && n !== page_; n = n.parentNode) p.unshift([...n.parentNode.childNodes].indexOf(n)); return n ? [p, o] : null; };
@@ -904,6 +978,8 @@ const Papers = (() => {
     }
     if (last) beside(last);
   }
+  // The journal's own file for supplements, where there is one.
+  async function own_supp() { const t = TEMPLATES.find(t => t.supp && t.family === doc.look.family); return t ? { ...await official(t), title: 'Supplementary materials' } : {}; }
   function supp_menu() {
     if (loose_) return say('Save this document first. Then it can have a supplement.');
     const l = (doc.supp || []).map(id => list.find(p => p.id === id)).filter(Boolean);
@@ -912,7 +988,7 @@ const Papers = (() => {
         if (k.startsWith('o:')) return beside(k.slice(2));
         if (k === 'word') return choose_word('supp');
         if (k === 'close') return beside(null);
-        if (k === 'new') { const id = crypto.randomUUID(); await invoke('paper_save', { kind: 'papers', doc: { id, kind: 'paper', refs: {}, changed: now(), track: false, template: doc.template, look: { ...doc.look, numbered: false }, folder: doc.folder, title: 'Supplementary materials', html: '<h1>Supplementary materials</h1><p><br></p>' } }); await lists(); await bind_(id); return beside(id); }
+        if (k === 'new') { const id = crypto.randomUUID(); await invoke('paper_save', { kind: 'papers', doc: { id, kind: 'paper', refs: {}, changed: now(), track: false, template: doc.template, look: { ...doc.look, numbered: false }, folder: doc.folder, title: 'Supplementary materials', html: '<h1>Supplementary materials</h1><p><br></p>', ...(await own_supp()) } }); await lists(); await bind_(id); return beside(id); }
         if (k === 'pick') { const free = list.filter(p => p.id !== doc.id && !(doc.supp || []).includes(p.id)); if (!free.length) return say('There is no other document in Papers yet.'); return setTimeout(() => menu($('p-supp'), 'Add as a supplement', free.slice(0, 20).map(p => [p.id, named_(p) + apart(p)]), '', async id => { try { await bind_(id); beside(id); } catch (e) { say(String(e), true); } })); }
         setTimeout(() => menu($('p-supp'), 'Take off this paper', l.map(p => [p.id, named_(p), 'The document stays in Papers']), '', async id => { try { if (beside_id === id) await beside(null); const { d } = await peek(id); delete d.main; await invoke('paper_save', { kind: 'papers', doc: d }); doc.supp = doc.supp.filter(x => x !== id); dirty = true; await save(); await lists(); } catch (e) { say(String(e), true); } }));
       } catch (e) { say(String(e), true); }
@@ -939,6 +1015,7 @@ const Papers = (() => {
     renumber();
     format();
     feet_();
+    count_();
     // A comment that is being written stays as it is.
     if (!$('n-text')) panel();
   }
@@ -1283,7 +1360,16 @@ const Papers = (() => {
     p.nextElementSibling.scrollIntoView({ block: 'nearest' });
     touched();
   }
-  $('p-page-new').onclick = () => menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page', 'Leaves one page empty']], '', k => new_page(k === 'empty'));
+  const PAGE = {
+    break: () => new_page(), empty: () => new_page(true),
+    lines: () => { const by = every_() ? 0 : doc.sheet?.lines?.by || 1; Object.assign(doc.look, { by, lines: !!by }); lines_(); dirty = true; save(); },
+    five: () => { doc.look.by = every_() === 5 ? 1 : 5; doc.look.lines = true; lines_(); dirty = true; save(); },
+    marks: () => { marks_ = !marks_; localStorage.marks = marks_ ? '' : 'no'; marks(); },
+    font: () => menu($('p-page-new'), 'Font of the paper', installed.map(f => [f, f]), doc.look.font, f => { doc.look.font = f; dress(); touched(); }),
+    size: () => menu($('p-page-new'), 'Size and spacing', [...[10, 11, 12, 14].map(n => ['s' + n, `${n} pt`]), null, ...[[1, 'Single'], [1.5, 'One and a half'], [2, 'Double']].map(([n, t]) => ['l' + n, `${t} line spacing`])], 's' + doc.look.size, k => { doc.look[k[0] === 's' ? 'size' : 'spacing'] = +k.slice(1); dress(); touched(); }),
+  };
+  $('p-page-new').onclick = () => { const by = every_(); menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page'], null, ['lines', by ? 'Hide line numbers' : 'Show line numbers'], ...(by ? [['five', by === 5 ? 'Number every line' : 'Number every fifth line']] : []), ['marks', marks_ ? 'Hide spaces and paragraph marks' : 'Show spaces and paragraph marks'], ...(doc.map ? [] : [null, ['font', 'Font…', doc.look.font], ['size', 'Size and spacing…', `${doc.look.size} pt`]])], '', k => /^(font|size)$/.test(k) ? setTimeout(PAGE[k]) : PAGE[k]()); };
+  $('p-list').onclick = () => menu($('p-list'), '', [['insertUnorderedList', 'Bullets'], ['insertOrderedList', 'Numbers']], '', act);
   // ---- The table under the cursor can grow and shrink. A small bar above it holds the numbers of rows and columns.
   const cell_ = () => { const s = getSelection(), n = s.rangeCount && s.anchorNode, c = (n?.nodeType === 3 ? n.parentElement : n)?.closest?.('td'); return c && page_.contains(c) ? c : null; };
   const wide_ = t => Math.max(1, ...[...t.rows].map(r => [...r.cells].reduce((n, c) => n + c.colSpan, 0)));
@@ -1501,6 +1587,7 @@ const Papers = (() => {
     box.replaceChildren(...hits.map(x => {
       const b = el('button', 'hit'), d = x.data, who = (d.creators || []).map(c => c.lastName || c.name).filter(Boolean);
       b.append(el('b', '', d.title || d.shortTitle || 'Untitled'), el('span', 'small', `${who.length > 2 ? `${who[0]} et al.` : who.join(' and ')}${d.date ? `, ${(d.date.match(/\d{4}/) || [d.date])[0]}` : ''}${d.publicationTitle ? `, ${d.publicationTitle}` : ''}`));
+      b.title = [...b.children].map(c => c.textContent).join('\n');
       b.onmousedown = e => e.preventDefault();
       b.onclick = () => (final_ ? Promise.reject('Leave the final view to add a citation.') : cite_(x)).catch(e => say(String(e), true));
       return b;
@@ -1513,11 +1600,20 @@ const Papers = (() => {
   function sections() {
     fresh_();
     const out = [{ name: '', list: [] }];
-    for (const e of page_.children) { if (e.tagName === 'H1' || e.matches('.authors,.affil')) continue; e.tagName === 'H2' ? out.push({ name: text_(e).trim(), head: e, list: [] }) : out.at(-1).list.push(e); }
-    for (const s of out) s.words = s.list.filter(e => !e.matches('.refs,figure,table,h3,h4')).reduce((n, e) => n + wordsIn(e), 0);
+    for (const e of page_.children) {
+      if (e.tagName === 'H1' || e.matches('.authors,.affil')) continue;
+      // A part can begin with a word in the line, such as "Abstract:", or with nothing, as the first paragraph in Nature.
+      const run = part_(e);
+      if (e.tagName === 'H2') out.push({ name: text_(e).trim(), head: e, list: [] });
+      else if (run && run !== out.at(-1).name) out.push({ name: run, head: e, list: [e], less: e.dataset.part ? 0 : count(run) });
+      else out.at(-1).list.push(e);
+    }
+    for (const s of out) s.words = s.list.filter(e => !e.matches('.refs,figure,table,h3,h4')).reduce((n, e) => n + wordsIn(e), 0) - (s.less || 0);
     return out;
   }
-  const NOTMAIN = /^(abstract|summary|key points|plain language summary|keywords|methods|materials and methods|references|references and notes|acknowledge?ments|open research section|supplementary materials|.*availability|author contributions?|competing interests|funding)$/i;
+  const RUN = /^(abstract|main text|acknowledge?ments|funding|author contributions|competing interests|data, code, and materials availability|data and materials availability)\s*[:.]?$/i;
+  const part_ = e => { if (e.tagName !== 'P') return ''; if (e.dataset.part) return e.dataset.part; const b = e.firstElementChild; return b && !b.previousSibling && b.matches('b,strong') && RUN.test(b.textContent.trim()) && /[:.]$/.test(b.textContent.trim()) ? b.textContent.trim().replace(/\s*[:.]$/, '') : ''; };
+  const NOTMAIN = /^(open research|conflict of interest disclosure|inclusion in global research statement|financial support|figure legends|tables|additional information|extended data|methods references|abstract|summary|key points:?|plain language summary|keywords|methods|materials and methods|references|references and notes|acknowledge?ments|open research section|supplementary materials|.*availability|author contributions?|competing interests|funding)$/i;
   function checks() {
     const t = template(doc), all = sections(), sum = f => all.filter(f).reduce((n, s) => n + s.words, 0), shown_ = known_.filter(x => x.kind !== 'eq').length || page_.querySelectorAll('figure').length, title = page_.querySelector('h1'), T = title ? text_(title).trim() : '';
     const refs = new Set([...page_.querySelectorAll('.cite')].filter(c => !c.closest('del')).flatMap(c => c.dataset.keys.split(' '))).size, out = [];
@@ -1531,7 +1627,7 @@ const Papers = (() => {
       const n = value[k] ? value[k](unit) : all.find(s => s.name.toLowerCase() === k.toLowerCase())?.words;
       if (n != null) out.push([label_[k] || k, n, max, unit]);
     }
-    return { out, words: sum(s => !/^references/i.test(s.name)), refs, shown_, empty: [...page_.querySelectorAll('.blank[data-hint]')].map(e => { let h = e; while (h && !/^H\d$/.test(h.tagName)) h = h.previousElementSibling || (h.parentElement === page_ ? null : h.parentElement); return e.tagName === 'H1' ? 'Title' : e.matches('.authors') ? 'Authors' : e.matches('.affil') ? 'Affiliations' : text_(h || e).trim(); }), t };
+    return { out, words: sum(s => !/^references/i.test(s.name)), refs, shown_, empty: [...page_.querySelectorAll('.blank[data-hint]')].map(e => { let h = e; while (h && !/^H\d$/.test(h.tagName)) h = h.previousElementSibling || (h.parentElement === page_ ? null : h.parentElement); if (e.dataset.lead) return e.dataset.lead.replace(/[:.]$/, ''); if (e.dataset.part) return e.dataset.part; return e.tagName === 'H1' ? 'Title' : e.matches('.authors') ? 'Authors' : e.matches('.affil') ? 'Affiliations' : text_(h || e).trim(); }), t };
   }
   function panel() {
     if (!doc) return;
@@ -1621,9 +1717,27 @@ const Papers = (() => {
     let files = null;
     if (doc.base) files = await invoke('unpack', { data: (await invoke('paper_load', { kind: 'files', id: doc.base })).data });
     await Promise.all([...page_.querySelectorAll('img')].map(i => i.complete ? 0 : i.decode().catch(() => 0)));
-    return invoke(how, { files: DOCX.write(how === 'save_new' ? settled() : page_, { ...doc.look, base: files, refs: doc.refs, field }), name: how === 'save_new' ? fileName('docx').replace(/\.docx$/, ' final.docx') : fileName('docx'), id: doc.id });
+    return invoke(how, { files: DOCX.write(how === 'save_new' ? settled() : page_, { ...doc.look, base: files, refs: doc.refs, field, map: doc.map, typed: !!doc.map && doc.look.numbered }), name: how === 'save_new' ? fileName('docx').replace(/\.docx$/, ' final.docx') : fileName('docx'), id: doc.id });
   }
   // A copy of the page as it reads in Final view: additions stay, deletions and comments go. The paper itself is not touched.
+  // For LaTeX, parts that begin in the line get a heading.
+  function headed_() {
+    const c = page_.cloneNode(true), pics_ = page_.querySelectorAll('img');
+    c.querySelectorAll('img').forEach((i, n) => { for (const k of ['naturalWidth', 'naturalHeight']) Object.defineProperty(i, k, { value: pics_[n][k] }); });
+    for (const e of c.querySelectorAll('.authors,.affil')) {
+      const b = e.firstElementChild;
+      if (e.dataset.lead && e.textContent.trim() === e.dataset.lead) { e.remove(); continue; }
+      if (b?.matches('b') && !b.previousSibling && /^(authors|affiliations):$/i.test(b.textContent.trim())) b.remove();
+    }
+    for (const e of [...c.children]) {
+      const name = part_(e);
+      if (!name || (e.previousElementSibling?.dataset.made === name)) continue;
+      if (!e.dataset.part) e.firstElementChild.remove();
+      if (/^main text$/i.test(name)) continue;
+      e.before(Object.assign(el('h2', 'plain', name)));
+    }
+    return c;
+  }
   function settled() {
     const c = page_.cloneNode(true), pics_ = page_.querySelectorAll('img');
     // The sizes of pictures are only known on the page.
@@ -1644,7 +1758,7 @@ const Papers = (() => {
   async function latex(how = 'export') {
     await save();
     const t = own_.some(t => t.id === doc.template) ? await invoke('paper_load', { kind: 'templates', id: doc.template }) : null;
-    return invoke(how, { files: LATEX.write(page_, { look: doc.look, template: t, refs: doc.refs }), name: fileName('zip') });
+    return invoke(how, { files: LATEX.write(headed_(), { look: doc.look, template: t, refs: doc.refs }), name: fileName('zip') });
   }
   const wait_paint = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const told_ = f => { if (f) say(`Saved as ${f}`); };
@@ -1686,7 +1800,7 @@ const Papers = (() => {
   function marks(print) {
     const on = marks_ && !final_ && !print && !!doc;
     page_.classList.toggle('marks', on);
-    $('p-marks').setAttribute('aria-pressed', String(on));
+    count_();
     for (const f of dotted.values()) on ? document.fonts.add(f) : document.fonts.delete(f);
     if (!on) return;
     // Every font that is used on the page gets the spaces of its own width in front.
@@ -1697,14 +1811,12 @@ const Papers = (() => {
       e.style.fontFamily = `"Spaces of ${name}", ${s}`;
     }
   }
-  $('p-marks').onmousedown = e => e.preventDefault();
-  $('p-marks').onclick = () => { marks_ = !marks_; localStorage.marks = marks_ ? '' : 'no'; marks(); };
-  addEventListener('beforeprint', () => { lazy_(false); marks(true); });
+  addEventListener('beforeprint', () => { lazy_(false); marks(true); lines_(true); });
   addEventListener('afterprint', () => { marks(); if (doc) lazy_(true); });
   const DO = {
     mail: async () => { const data = await word(), g = groups.find(g => g.id === doc.link?.group), name = fileName('docx'), subject = doc.title; if (await leave() === false) return; write({ to: g ? g.members.map(p => p.addr).join(', ') : '', subject, files: [{ name, kind: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data }] }); },
     latex: async () => told_(await latex('export')),
-    print: async () => { await save(); lazy_(false); marks(true); await wait_paint(); await invoke('print'); },
+    print: async () => { await save(); lazy_(false); marks(true); lines_(true); await wait_paint(); await invoke('print'); },
     group: async () => {
       if (doc.link) return version();
       if (!groups.length) return say('Make a group first, under Network.');
@@ -1741,10 +1853,8 @@ const Papers = (() => {
   };
   // Buttons above the page must not take the cursor out of the text.
   $('p-bar').onmousedown = e => e.preventDefault();
-  for (const [id, cmd] of [['p-b', 'bold'], ['p-i', 'italic'], ['p-sup', 'superscript'], ['p-sub', 'subscript'], ['p-ul', 'insertUnorderedList'], ['p-ol', 'insertOrderedList']]) $(id).onclick = () => act(cmd);
+  for (const [id, cmd] of [['p-b', 'bold'], ['p-i', 'italic'], ['p-sup', 'superscript'], ['p-sub', 'subscript']]) $(id).onclick = () => act(cmd);
   $('p-style').onclick = () => menu($('p-style'), '', [['p', 'Text'], ['h2', 'Heading 1'], ['h3', 'Heading 2'], ['h4', 'Heading 3'], ['h1', 'Title']], '', restyle);
-  $('p-font').onclick = () => menu($('p-font'), 'Font of the paper', installed.map(f => [f, f]), doc.look.font, f => { doc.look.font = f; dress(); touched(); });
-  $('p-size').onclick = () => menu($('p-size'), 'Size and spacing', [...[10, 11, 12, 14].map(n => ['s' + n, `${n} pt`]), null, ...[[1, 'Single'], [1.5, 'One and a half'], [2, 'Double']].map(([n, t]) => ['l' + n, `${t} line spacing`])], 's' + doc.look.size, k => { doc.look[k[0] === 's' ? 'size' : 'spacing'] = +k.slice(1); dress(); touched(); });
   $('p-fig').onclick = () => { place = 'figure'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
   $('p-table').onclick = size_menu;
   $('p-name').onclick = name_menu;
@@ -1764,7 +1874,14 @@ const Papers = (() => {
   page_.onclick = e => { const q = e.target.closest('.eq'); if (q) equation(q); else lead(e); const a = e.target.closest('a[href]'); if (a && (e.metaKey || e.ctrlKey)) invoke('open_link', { url: a.href }); if (a) e.preventDefault(); };
   addEventListener('blur', () => save());
   if (BESIDE) document.documentElement.classList.add('beside');
-  return { items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n) => { const x = known_.find(x => x.kind === kind && x.n === n); if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  // Command W closes one thing at a time: the supplement if it is in use, else the document in front.
+  async function shut_() {
+    if (!doc || $('paper').hidden) return false;
+    if (beside_id && document.activeElement === $('p-beside')) { await beside(null); return true; }
+    await close_({ id: doc.id, name: named_(doc), loose: loose_ });
+    return true;
+  }
+  return { shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n) => { const x = known_.find(x => x.kind === kind && x.n === n); if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;
