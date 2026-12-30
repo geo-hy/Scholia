@@ -56,6 +56,54 @@ const DOCX = (() => {
     }
     return `<math>${all(o)}</math>`;
   }
+  // Word writes the number of an equation as "#(1)" at its end. The page shows it at the right margin.
+  // Returns the equation without its number, and the number.
+  function split(xmlText) {
+    if (!xmlText.includes('#')) return null;
+    const o = xml(`<x ${NS}>${xmlText}</x>`).documentElement.firstElementChild, t = [...o.getElementsByTagNameNS(M, 't')].findLast(t => t.textContent.includes('#'));
+    let r = t?.parentElement;
+    if (!r) return null;
+    // The sign can stand in a group of its own. The number is all that follows it in the line.
+    const line = r.closest ? [...ups(r)].find(e => e.localName === 'e' && e.parentElement.localName === 'eqArr') || [...ups(r)].find(e => e.localName === 'oMath') : null;
+    if (!line) return null;
+    while (r.parentElement !== line) r = r.parentElement;
+    let no = t.textContent.split('#').pop();
+    for (let n = r.nextSibling; n;) { const next = n.nextSibling; if (!/^(bookmark|comment)/.test(n.localName || '')) { no += said(n); n.remove(); } n = next; }
+    const own = r === t.parentElement ? '' : said(r).split('#').pop();
+    no = (own || no).replace(/[\s()[\]]/g, '');
+    if (!/^[\p{L}\d.\-′']{1,8}$/u.test(no)) return null;
+    t.textContent = t.textContent.slice(0, t.textContent.lastIndexOf('#'));
+    return { o, line, no };
+  }
+  function* ups(e) { for (let p = e; p; p = p.parentElement) yield p; }
+  const said = n => n.nodeType !== 1 ? '' : n.localName === 't' ? n.textContent : [...n.childNodes].map(said).join('');
+  const MRUN = s => `<m:r><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t>${esc(s)}</m:t></m:r>`;
+  // Fills an equation of the page from the notation of Word.
+  function equation(e, from) {
+    const cut = split(e.dataset.xml);
+    if (cut) { e.dataset.no = cut.no; e.classList.add('wide'); }
+    e.innerHTML = toMath(cut ? cut.o : from || xml(`<x ${NS}>${e.dataset.xml}</x>`).documentElement.firstElementChild);
+    number(e);
+  }
+  function number(e) {
+    e.querySelector('.eq-no')?.remove();
+    if (!e.dataset.no) return;
+    const s = document.createElement('span');
+    s.className = 'eq-no';
+    s.textContent = `(${e.dataset.no})`;
+    e.append(s);
+  }
+  // The equation for Word, with its number.
+  function equated(e) {
+    const no = e.dataset.no || '';
+    if (e.dataset.xml) {
+      const cut = split(e.dataset.xml);
+      if ((cut?.no || '') === no) return e.dataset.xml;
+      if (cut) { if (no) { for (const c of [...xml(`<x ${NS}>${MRUN(`#(${no})`)}</x>`).documentElement.children]) cut.line.append(cut.line.ownerDocument.importNode(c, true)); } return raw(cut.o); }
+    }
+    const m = toWord(e.querySelector('math'));
+    return no ? m.replace(/^<m:oMath>([\s\S]*)<\/m:oMath>$/, (a, x) => `<m:oMath><m:eqArr><m:eqArrPr><m:maxDist m:val="1"/></m:eqArrPr><m:e>${x}${MRUN(`#(${no})`)}</m:e></m:eqArr></m:oMath>`) : m;
+  }
   const BIG = '∑∏∐∫∬∭∮⋃⋂⋁⋀';
   function toWord(math) {
     const run = (s, plain) => s ? `<m:r>${plain ? '<m:rPr><m:sty m:val="p"/></m:rPr>' : ''}<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t xml:space="preserve">${esc(s)}</m:t></m:r>` : '';
@@ -232,7 +280,7 @@ const DOCX = (() => {
             if (quiet) break;
             const e = make('span', { xml: raw(c) }, c.localName === 'oMath' ? 'eq' : 'eq wide');
             e.contentEditable = 'false';
-            e.innerHTML = toMath(c);
+            equation(e, c);
             out.append(e);
             break;
           }
@@ -359,7 +407,7 @@ const DOCX = (() => {
           out += gone ? text : fld(o.field(c), text, pr);
           continue;
         }
-        if (c.matches('.eq')) { out += c.dataset.xml || toWord(c.querySelector('math')); continue; }
+        if (c.matches('.eq')) { out += equated(c); continue; }
         if (c.tagName === 'IMG') { out += c.dataset.xml || picture(c); continue; }
         if (c.tagName === 'BR') { if (c.nextSibling || (c.previousSibling && node.tagName === 'SPAN')) out += '<w:r><w:br/></w:r>'; continue; }
         if (c.tagName === 'INS' || c.tagName === 'DEL') {
@@ -418,7 +466,7 @@ const DOCX = (() => {
         } else if ([...c.children].some(block)) out += blocks(c);
         else {
           const wide = c.children.length === 1 && c.firstElementChild.matches('.eq.wide') && !c.textContent.replace(c.firstElementChild.textContent, '').trim() && !c.firstElementChild.dataset.xml;
-          out += wide ? `<w:p>${ppr(c)}<m:oMathPara>${toWord(c.querySelector('math'))}</m:oMathPara></w:p>` : `<w:p>${ppr(c, c.matches('.caption') ? style('caption') : c.matches('.authors') ? style('authors', 'author') : c.matches('.affil') ? style('affiliations', 'affiliation') : '')}${inline(c)}</w:p>`;
+          out += wide ? `<w:p>${ppr(c)}<m:oMathPara>${equated(c.firstElementChild)}</m:oMathPara></w:p>` : `<w:p>${ppr(c, c.matches('.caption') ? style('caption') : c.matches('.authors') ? style('authors', 'author') : c.matches('.affil') ? style('affiliations', 'affiliation') : '')}${inline(c)}</w:p>`;
         }
       }
       flush();
@@ -518,7 +566,7 @@ const DOCX = (() => {
     };
     return Object.entries(files).map(([name, s]) => ({ name, data: pack64(s) }));
   }
-  return { feet, read, write, toMath, toWord, text, pack64 };
+  return { feet, read, write, toMath, toWord, text, pack64, equation, number };
 })();
 
 // ---- The look of a Word document on the page: sizes, spacing and page width, from the properties kept on each piece of text.

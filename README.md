@@ -65,6 +65,12 @@ To publish a version, add it at the top of `CHANGELOG.md`, set the number in `Ca
 | `ui/holidays.js` | Holidays in the calendar |
 | `ui/docx.js`, `ui/latex.js` | Reading and writing Word files, writing LaTeX |
 
+## Credits
+
+- **Yuan He**: idea, direction and testing in daily research.
+- **Claude** (Anthropic): design and code, written together with the author.
+- **Antigravity** (Google DeepMind): review of the interface, accessibility and the Morandi palette, redesign of the network map, and creative direction of the launch film.
+
 ## License
 
 © 2026 Yuan He. No license has been chosen yet, so all rights are reserved. Other people's code in this folder keeps its own license: KaTeX (MIT) in `ui/katex.min.js`.

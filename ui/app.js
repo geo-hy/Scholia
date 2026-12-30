@@ -1,4 +1,7 @@
-const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
+// The supplement beside a paper is this same page in a frame. It talks to the app through the window around it.
+const BESIDE_ID = new URLSearchParams(location.search).get('beside');
+const TAURI = BESIDE_ID ? parent.__TAURI__ : window.__TAURI__;
+const { invoke } = TAURI.core, { listen } = TAURI.event;
 const $ = id => document.getElementById(id);
 let view = { accounts: [], rows: [], removed: [], events: [], drafts: [], known: [], unread: 0 }, page = 'inbox', open = null, busy = false, again = false, timer, only = null, adding = false, note = null;
 // A message is known by its account and its number there.
@@ -165,7 +168,7 @@ function menu(from, title, items, now, pick) {
   box.style.left = `${Math.max(8, Math.min(at.left, innerWidth - box.offsetWidth - 12))}px`;
   box.style.top = `${at.bottom + 4 + box.offsetHeight > innerHeight - 8 ? Math.max(8, at.top - 4 - box.offsetHeight) : at.bottom + 4}px`;
   const all = [...box.querySelectorAll('button')];
-  (all.find(b => b.getAttribute('aria-checked') === 'true') || all[0]).focus();
+  (all.find(b => b.getAttribute('aria-checked') === 'true') || all[0])?.focus();
   box.onkeydown = e => {
     e.stopPropagation();
     const n = { ArrowDown: 1, ArrowUp: -1 }[e.key];
@@ -435,9 +438,9 @@ function accounts(box) {
   m.id = 'more';
   b.onclick = () => { adding = true; draw(); $('user-in').focus(); };
   m.append(b);
-  box.append(m, writing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He.`));
+  box.append(m, writing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
 }
-const VERSION = '0.5.1';
+const VERSION = '0.6';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -1239,6 +1242,7 @@ function grip(id, panel, side, key, usual, least, most) {
 }
 grip('g-nav', 'nav', 'left', 'nav', 212, 190, 340);
 grip('g-side', 'p-side', 'right', 'side', 276, 230, 520);
+if (!BESIDE_ID) grip('g-beside', 'p-beside', 'right', 'beside', 480, 300, 1400);
 grip('g-day', 'c-side', 'right', 'day', 280, 220, 440);
 // ---- The guide. It opens by itself the first time, and after an update with what is new.
 const GUIDE = [
@@ -1249,11 +1253,11 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.5', items: [
-  ['inbox', 'Files from mail stay as they are', 'A document you open from a message is kept only when you press Save.'],
-  ['folder', 'A place for new documents', 'Saved documents wait above your folders until you drag them into one. You can rename the place.'],
-  ['papers', 'Names with dates', 'Papers with the same name show the day of their last change.'],
-  ['groups', 'Drag the map', 'Press anywhere on a map and move it.'],
+const NEWS = { id: '0.6', items: [
+  ['papers', 'Numbers that follow', 'Figures, tables and equations are numbered by their place, and the text that names them changes too. “Reference” names one.'],
+  ['folder', 'Supplements beside the paper', 'Press Supplement to add documents. Press “Fig. S2” in the paper and the supplement moves there.'],
+  ['papers', 'Several documents at once', 'Open documents are tabs above the page.'],
+  ['papers', 'Tables and pages', 'Point at the size of a new table, or change it in the bar above it. “Page” adds a page break or a blank page.'],
 ] };
 function guide(all) {
   $('u-title').textContent = all ? 'What Scholia does' : 'New in this version';
@@ -1508,6 +1512,12 @@ $('sign-in').onsubmit = async e => {
   draw();
 };
 (async () => {
+  if (BESIDE_ID) {
+    [view, prefs] = await Promise.all([invoke('list'), invoke('settings')]);
+    await Papers.openId(BESIDE_ID);
+    $('b-close').onclick = () => parent.Papers.close();
+    return parent.beside_ready?.();
+  }
   help('gmail');
   await listen('live', e => { const a = view.accounts.find(a => a.user === e.payload.user); if (a) a.live = e.payload.live; draw(); });
   await listen('changed', () => view.accounts.length && refresh());

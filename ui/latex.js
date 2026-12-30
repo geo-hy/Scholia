@@ -37,9 +37,10 @@ const LATEX = (() => {
       for (const c of n.childNodes) {
         if (c.nodeType === 3) out += esc(c.data.replace(/\s+/g, ' '));
         else if (c.nodeType !== 1 || c.tagName === 'DEL' || (c.matches('.raw') && !c.matches('.seen')) || c.matches('.num')) continue;
+        else if (c.matches('.brk')) out += c.matches('.empty') ? '\n\\newpage\\mbox{}\\newpage\n' : '\n\\newpage\n';
         else if (c.matches('.raw')) out += /(?:foot|end)noteReference/.test(c.dataset.xml) ? `\\footnote{${esc(c.title)}}` : '';
         else if (c.matches('.cite')) { const k = c.dataset.keys.split(' '); k.forEach(x => used.add(x)); out = out.replace(/\s+$/, kind === 'agu' || o.look.cite === 'author' ? ' ' : ''); out += kind === 'agu' ? `\\cite{${k.map(x => keyOf[x] || x)}}` : `\\citep{${k.map(x => keyOf[x] || x)}}`; }
-        else if (c.matches('.eq')) out += c.matches('.wide') ? `\n\\begin{equation}\n${math(c)}\n\\end{equation}\n` : `$${math(c)}$`;
+        else if (c.matches('.eq')) out += c.matches('.wide') ? (c.dataset.no ? `\n\\begin{equation}\n${math(c)}\n\\end{equation}\n` : `\n\\[\n${math(c)}\n\\]\n`) : `$${math(c)}$`;
         else if (c.tagName === 'IMG') out += image(c);
         else if (c.tagName === 'BR') out += c.nextSibling ? '\\\\\n' : '';
         else {
