@@ -593,6 +593,12 @@ const DOCX = (() => {
     files.set('[Content_Types].xml', pack64(HEAD + raw(types)));
     files.set(relName, pack64(HEAD + raw(relDoc)));
     // Word wants the list of types first.
+    // One font for everything. Text that has its own font by choice keeps it, and so do symbols and equations.
+    if (o.face) {
+      const f = esc(o.face), put = s => s.replace(/<w:rFonts\b[^>]*\/>/g, x => /w:hint="default"|Math|Symbol|dings/i.test(x) ? x : `<w:rFonts${x.match(/\sw:hint="[^"]*"/)?.[0] || ''} w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"${x.match(/\sw:eastAsia(?:Theme)?="[^"]*"/)?.[0] || ''}/>`), sheet_ = near('styles.xml');
+      for (const n of [main, sheet_, near('footnotes.xml'), near('endnotes.xml')]) if (files.has(n)) files.set(n, pack64(put(text(files.get(n)))));
+      if (files.has(sheet_)) files.set(sheet_, pack64(text(files.get(sheet_)).replace(/<w:rPrDefault>\s*<w:rPr>(?!\s*<w:rFonts)|<w:rPrDefault\s*\/>/, x => /\/>$/.test(x) ? `<w:rPrDefault><w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/></w:rPr></w:rPrDefault>` : `<w:rPrDefault><w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/>`)));
+    }
     return [...files].sort((a, b) => (b[0] === '[Content_Types].xml') - (a[0] === '[Content_Types].xml')).map(([name, data]) => ({ name, data }));
   }
 

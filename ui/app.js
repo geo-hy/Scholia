@@ -42,6 +42,7 @@ const ICONS = {
   table: 'M3.500 4.500h13v11h-13zM3.500 8.200h13M3.500 11.900h13M8 4.500v11M12.300 4.500v11',
   equation: 'M15 4.500H6l5 5.500-5 5.500h9',
   name: 'M8.700 11.300a2.900 2.900 0 0 0 4.100 0l2.300-2.300A2.900 2.900 0 0 0 11 4.900l-.9.900M11.300 8.700a2.900 2.900 0 0 0-4.100 0L4.900 11A2.900 2.900 0 0 0 9 15.100l.9-.9',
+  font: 'M2.500 15.500 7 4.500l4.500 11M4 12h6M17.500 9v6.500M17.500 12.200a2.500 3.200 0 1 1-5 0 2.500 3.200 0 1 1 5 0',
   cite: 'M4 13.500V10c0-2.500 1.200-4 3.500-4.500M4 10h3.500v3.500H4zM11.500 13.500V10c0-2.500 1.200-4 3.500-4.500M11.500 10H15v3.500h-3.500z',
   comment: 'M3.500 4.500h13v9H9l-3.500 3v-3h-2z',
   page: 'M5.500 3h9v14h-9zM3 10h14',
@@ -1838,6 +1839,7 @@ async function web_start() {
   $('rights').before(Object.assign(el('button', 'plain hello-again', 'Guide'), { onclick: () => hello() }));
   app_ = await fetch('app/version.json').then(r => r.ok ? r.json() : null).catch(() => null);
   if (app_) $('rights').before(Object.assign(el('button', 'plain hello-again', 'Get the app'), { onclick: get_app }));
-  if (localStorage.hello !== 'seen') hello();
+  // Its steps are about a paper, so it waits until there is one.
+  if (localStorage.hello !== 'seen' && (location.hash.length > 30 || Papers.all().length)) hello();
   if (location.hash.length > 30) await Papers.join(location.origin + '/' + location.hash);
 }

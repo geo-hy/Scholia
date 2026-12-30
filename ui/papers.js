@@ -555,14 +555,17 @@ const Papers = (() => {
     for (const e of [...d.querySelectorAll('.rev .rev')].reverse()) if (e.parentElement.closest('.rev').dataset.ink === e.dataset.ink) e.replaceWith(...e.childNodes);
     return d.body.innerHTML;
   }
+  const small_ = () => WEB && innerWidth <= 760;
   function dress() {
     const l = doc.look;
     Object.assign(page_.style, { fontFamily: `"${l.font}", "Times New Roman", "Songti SC", serif`, fontSize: `${(l.size * 4 / 3).toFixed(1)}px`, lineHeight: 1.2 * l.spacing });
     page_.classList.toggle('numbered', !!l.numbered && (doc.kind !== 'word' || !!doc.map));
     page_.classList.toggle('centered', !!l.centered);
+    page_.classList.toggle('faced', !!l.face);
     page_.dataset.cite = l.cite;
     page_.classList.toggle('word', !!doc.sheet);
-    const [w, a, b] = doc.sheet?.page || (l.page === 'letter' ? [816, 96, 96] : [794, 76, 76]);
+    // On a phone the text runs over the whole width of the screen in a size that can be read. The page keeps its own size in the file.
+    const [w, a, b] = small_() ? [Math.max(280, $('p-scroll').clientWidth || innerWidth), 20, 20] : doc.sheet?.page || (l.page === 'letter' ? [816, 96, 96] : [794, 76, 76]);
     Object.assign(page_.style, { width: `${w}px`, paddingLeft: `${a}px`, paddingRight: `${b}px` });
     mode();
     zoom();
@@ -791,7 +794,7 @@ const Papers = (() => {
   let scale = +localStorage.zoom || 0, final_ = false;
   const STEPS = [.5, .67, .75, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
   const fit = () => Math.max(.4, Math.min(1.5, ($('p-scroll').clientWidth - 48) / (parseFloat(page_.style.width) || 794)));
-  const scaled = () => scale || Math.min(1, fit());
+  const scaled = () => small_() ? 1 : scale || Math.min(1, fit());
   function zoom(to) {
     const box = $('p-scroll'), at = box.scrollTop / (box.scrollHeight || 1);
     if (to !== undefined) { scale = to; localStorage.zoom = to || ''; }
@@ -800,7 +803,8 @@ const Papers = (() => {
     $('p-zoom').textContent = `${Math.round(z * 100)}%`;
   }
   const bigger = d => { const z = scaled(); zoom(d > 0 ? STEPS.find(s => s > z + .01) || 3 : STEPS.findLast(s => s < z - .01) || .5); };
-  new ResizeObserver(() => { if (doc && !scale) zoom(); }).observe($('p-scroll'));
+  let slim_ = false;
+  new ResizeObserver(() => { if (!doc || !$('p-scroll').clientWidth) return; if (small_() || slim_) { slim_ = small_(); dress(); } else if (!scale) zoom(); }).observe($('p-scroll'));
   $('p-scroll').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); zoom(Math.round(Math.max(.4, Math.min(3, scaled() * Math.exp(-e.deltaY / 200))) * 100) / 100); }, { passive: false });
   const text_ = e => { const c = e.cloneNode(true); c.querySelectorAll('del,.raw,.num,annotation').forEach(x => x.remove()); return c.textContent.replace(/\u200b/g, ''); };
   function tidy() {
@@ -856,7 +860,7 @@ const Papers = (() => {
   // The app keeps its own history, because tracked changes edit the page behind the browser's back.
   const path = (n, o) => { const p = []; for (; n && n !== page_; n = n.parentNode) p.unshift([...n.parentNode.childNodes].indexOf(n)); return n ? [p, o] : null; };
   const find = p => { let n = page_; for (const i of p[0]) n = n.childNodes[i] || n; return [n, Math.min(p[1], n.nodeType === 3 ? n.length : n.childNodes.length)]; };
-  const shot = () => { const s = getSelection(); return { list: pieces() || [whole()], at: s.rangeCount && page_.contains(s.anchorNode) ? path(s.anchorNode, s.anchorOffset) : null }; };
+  const shot = () => { const s = getSelection(); return { list: pieces() || [whole()], at: s.rangeCount && page_.contains(s.anchorNode) ? path(s.anchorNode, s.anchorOffset) : null, font: doc.look.font, face: !!doc.look.face }; };
   // Only the paragraphs that differ are put back.
   function restore(list) {
     const now_ = pieces();
@@ -881,6 +885,7 @@ const Papers = (() => {
     to.push(shot());
     const s = from.pop();
     restore(s.list);
+    if (s.font !== doc.look.font || s.face !== !!doc.look.face) { Object.assign(doc.look, { font: s.font, face: s.face }); dress(); marks(); }
     if (s.at) { const [n, o] = find(s.at); getSelection().collapse(n, o); }
     stamp = 0;
     // The numbers come back with the text.
@@ -1704,6 +1709,39 @@ const Papers = (() => {
     if (made.length) { const s = getSelection(), q = document.createRange(); q.setStartBefore(made[0]); q.setEndAfter(made.at(-1)); s.removeAllRanges(); s.addRange(q); }
     touched();
   }
+  // ---- The few fonts that papers and slides are written in. Words that are chosen get the font, or else the whole paper.
+  const FACES = [['Times New Roman', 'Papers'], ['Georgia', 'Papers and books'], [['Cambria', 'Palatino'].find(f => installed.includes(f)), 'Papers and reports'], ['Arial', 'Figures, posters and slides'], [['Calibri', 'Helvetica Neue'].find(f => installed.includes(f)), 'Slides and reports']].filter(([f]) => installed.includes(f));
+  const first_ = s => (s || '').split(',')[0].replace(/["']/g, '').replace(/^Spaces of /, '').trim();
+  function face_(f) {
+    back_();
+    const some = chosen_ink();
+    mark(true);
+    if (!some) {
+      for (const e of page_.querySelectorAll('.face_')) e.replaceWith(...e.childNodes);
+      page_.normalize();
+      for (const e of page_.querySelectorAll('[data-rpr*=\'hint="default"\']')) e.dataset.rpr = e.dataset.rpr.replace(' w:hint="default"', '');
+      // A Word file or a journal's file has fonts in its styles. They stay in it, and this font goes over them.
+      Object.assign(doc.look, { font: f, face: !!doc.sheet });
+      dress(); marks(); touched();
+      return;
+    }
+    const r = getSelection().getRangeAt(0).cloneRange(), [a, i, b, j] = [r.startContainer, r.startOffset, r.endContainer, r.endOffset], all = [], made = [], w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n) && !n.parentElement.closest('.raw,.num,.eq,.refs')) all.push(n);
+    const dressed = e => { e.dataset.rpr = `<w:rPr><w:rFonts w:hint="default" w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/></w:rPr>`; e.style.fontFamily = `"${f}", "Times New Roman", "Songti SC", serif`; return e; };
+    for (let n of all) {
+      const to = n === b ? j : n.length, from = n === a ? i : 0;
+      if (from >= to) continue;
+      let x = n.parentElement.closest('.cite');
+      if (!x) { if (to < n.length) n.splitText(to); if (from) n = n.splitText(from); x = n; }
+      const over = x.parentElement;
+      if (over.matches('.face_') && over.childNodes.length === 1) { made.push(dressed(over)); continue; }
+      if (made.includes(over)) continue;
+      const e = dressed(el('span', 'face_'));
+      x.replaceWith(e); e.append(x); made.push(e);
+    }
+    if (made.length) { const s = getSelection(), q = document.createRange(); q.setStartBefore(made[0]); q.setEndAfter(made.at(-1)); s.removeAllRanges(); s.addRange(q); }
+    marks(); touched();
+  }
   // Typed text goes into the insertion directly, so that one sentence is one change whatever the browser does with spaces.
   function typed_(text) {
     doc.track ? intoOwn() : intoInk(doc.pen);
@@ -1929,10 +1967,10 @@ const Papers = (() => {
     lines: () => { const by = every_() ? 0 : doc.sheet?.lines?.by || 1; Object.assign(doc.look, { by, lines: !!by }); lines_(); dirty = true; save(); },
     five: () => { doc.look.by = every_() === 5 ? 1 : 5; doc.look.lines = true; lines_(); dirty = true; save(); },
     marks: () => { marks_ = !marks_; localStorage.marks = marks_ ? '' : 'no'; marks(); },
-    font: () => menu($('p-page-new'), 'Font of the paper', installed.map(f => [f, f]), doc.look.font, f => { doc.look.font = f; dress(); touched(); }),
     size: () => menu($('p-page-new'), 'Size and spacing', [...[10, 11, 12, 14].map(n => ['s' + n, `${n} pt`]), null, ...[[1, 'Single'], [1.5, 'One and a half'], [2, 'Double']].map(([n, t]) => ['l' + n, `${t} line spacing`])], 's' + doc.look.size, k => { doc.look[k[0] === 's' ? 'size' : 'spacing'] = +k.slice(1); dress(); touched(); }),
   };
-  $('p-page-new').onclick = () => { const by = every_(); menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page'], null, ['lines', by ? 'Hide line numbers' : 'Show line numbers'], ...(by ? [['five', by === 5 ? 'Number every line' : 'Number every fifth line']] : []), ['marks', marks_ ? 'Hide spaces and paragraph marks' : 'Show spaces and paragraph marks'], ...(doc.map ? [] : [null, ['font', 'Font…', doc.look.font], ['size', 'Size and spacing…', `${doc.look.size} pt`]])], '', k => /^(font|size)$/.test(k) ? setTimeout(PAGE[k]) : PAGE[k]()); };
+  $('p-page-new').onclick = () => { const by = every_(); menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page'], null, ['lines', by ? 'Hide line numbers' : 'Show line numbers'], ...(by ? [['five', by === 5 ? 'Number every line' : 'Number every fifth line']] : []), ['marks', marks_ ? 'Hide spaces and paragraph marks' : 'Show spaces and paragraph marks'], ...(doc.map ? [] : [null, ['size', 'Size and spacing…', `${doc.look.size} pt`]])], '', k => k === 'size' ? setTimeout(PAGE[k]) : PAGE[k]()); };
+  $('p-font').onclick = () => { const some = chosen_ink(), n = caret?.startContainer, at = some && n ? first_(getComputedStyle(n.nodeType === 3 ? n.parentElement : n).fontFamily) : doc.look.font; menu($('p-font'), some ? 'Font of the selected text' : 'Font of the whole paper', [...FACES.map(([f, t]) => [f, f, t]), ...(FACES.some(([f]) => f === at) ? [] : [[at, at, 'Used now']])], some || !doc.sheet || doc.look.face ? at : '', face_); for (const b of $('menu').querySelectorAll('button')) b.style.fontFamily = `"${b.querySelector('.two').firstChild.data}", sans-serif`; };
   $('p-list').onclick = () => menu($('p-list'), '', [['ul', 'Bullets'], ['ol', 'Numbers']], '', list_);
   // ---- The table under the cursor can grow and shrink. A small bar above it holds the numbers of rows and columns.
   const cell_ = () => { const s = getSelection(), n = s.rangeCount && s.anchorNode, c = (n?.nodeType === 3 ? n.parentElement : n)?.closest?.('td'); return c && page_.contains(c) ? c : null; };
@@ -2351,7 +2389,7 @@ const Papers = (() => {
     let files = null;
     if (doc.base) files = await invoke('unpack', { data: (await invoke('paper_load', { kind: 'files', id: doc.base })).data });
     await Promise.all([...page_.querySelectorAll('img')].map(i => i.complete ? 0 : i.decode().catch(() => 0)));
-    return invoke(how, { files: DOCX.write(how === 'save_new' ? blue_(settled()) : doc.look.blue ? blue_(copy_()) : page_, { ...doc.look, base: files, refs: doc.refs, field, map: doc.map, typed: !!doc.map && doc.look.numbered }), name: how === 'save_new' ? fileName('docx').replace(/\.docx$/, ' final.docx') : fileName('docx'), id: doc.id });
+    return invoke(how, { files: DOCX.write(how === 'save_new' ? blue_(settled()) : doc.look.blue ? blue_(copy_()) : page_, { ...doc.look, face: doc.look.face ? doc.look.font : '', base: files, refs: doc.refs, field, map: doc.map, typed: !!doc.map && doc.look.numbered }), name: how === 'save_new' ? fileName('docx').replace(/\.docx$/, ' final.docx') : fileName('docx'), id: doc.id });
   }
   // A copy of the page as it reads in Final view: additions stay, deletions and comments go. The paper itself is not touched.
   const copy_ = () => { const c = page_.cloneNode(true), pics_ = page_.querySelectorAll('img'); c.querySelectorAll('img').forEach((i, n) => { for (const k of ['naturalWidth', 'naturalHeight']) Object.defineProperty(i, k, { value: pics_[n][k] }); }); return c; };

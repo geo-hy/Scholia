@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.14.3: the web page on tablets and phones, and a Font choice in Write
+
+- The web page fits what is seen on a tablet, so the bottom is no longer cut off. The guide lies over the page where there is little room, and it opens by itself only when there is a paper.
+- On a phone the text runs over the width of the screen in a size that can be read. Your name, the guide, the trash and the app are in a bar at the top.
+- Write has a Font choice with five fonts for papers and slides. It changes the selected words, or the whole paper when nothing is selected, also in the Word file.
+- The names of papers have more room in the list.
+
 ## 2026-12-30, version 0.14.2: folders first in Papers
 
 - Papers shows the folders first. The temporary area is below them.
