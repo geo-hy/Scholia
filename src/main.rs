@@ -631,6 +631,7 @@ fn sort(kind: &str) -> Res<&'static str> {
         "contacts" => Ok("contacts"),
         "removed" => Ok("removed"),
         "unsaved" => Ok("unsaved"),
+        "shared" => Ok("shared"),
         _ => Err("Unknown document.".into()),
     }
 }

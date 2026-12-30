@@ -1,3 +1,7 @@
 /target
 /gen
 .DS_Store
+node_modules
+share/.wrangler
+share/.dev.vars
+share/site/

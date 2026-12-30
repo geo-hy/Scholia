@@ -38,7 +38,7 @@ pub fn list(dir: &Path, sort: &str) -> Vec<Value> {
         })
         // The folder "removed" also has groups and templates.
         .filter(|v| sort != "removed" || v["html"].is_string())
-        .map(|v| if sort == "groups" { v } else { json!({ "id": v["id"], "title": v["title"], "changed": v["changed"], "template": v["template"], "kind": v["kind"], "group": v["group"], "label": v["label"], "folder": v["folder"], "main": v["main"], "gone": v["gone"] }) })
+        .map(|v| if sort == "groups" { v } else { json!({ "id": v["id"], "title": v["title"], "changed": v["changed"], "template": v["template"], "kind": v["kind"], "group": v["group"], "label": v["label"], "folder": v["folder"], "main": v["main"], "shared": v["shared"], "gone": v["gone"] }) })
         .collect();
     all.sort_by_key(|v| std::cmp::Reverse(v["changed"].as_i64()));
     all
@@ -99,7 +99,7 @@ pub fn back(dir: &Path, id: &str, at: u64) -> Res<()> {
     keep(dir, id, true)?;
     let now = load(dir, "papers", id)?;
     // Its place and name in the list stay as they are.
-    for k in ["label", "folder", "mail", "link", "main", "supp"] {
+    for k in ["label", "folder", "mail", "link", "main", "supp", "shared"] {
         old[k] = now[k].clone();
     }
     old["changed"] = json!(secs(Ok(std::time::SystemTime::now())));

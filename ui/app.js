@@ -93,6 +93,8 @@ function box(user) {
   return all.length > 1 ? `${s} ${all.findIndex(a => a.user === user) + 1}` : s;
 }
 const short = user => user.split('@')[0];
+// The name of a mailbox: the one that was set, else the name of its owner. A login is only the last resort.
+const called = a => { const real = x => x.nick || (x.name && !x.name.includes('@') && x.name !== short(x.user) && !/\d/.test(x.name) ? x.name : ''); return real(a) || prefs.author || view.accounts.map(real).find(Boolean) || short(a.user); };
 function mailbox(user) {
   const t = el('span', 'acct', box(user));
   t.title = user;
@@ -449,7 +451,9 @@ function accounts(box) {
   m.append(b);
   box.append(m, writing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
 }
-const VERSION = '0.7';
+// The same pages run in a browser for people who open a shared folder without the app.
+const WEB = !!window.SCHOLIA_WEB;
+const VERSION = '0.8';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -740,13 +744,14 @@ function draw() {
   $('in-title').textContent = signedIn ? 'Add another mailbox' : 'Connect a mailbox';
   if (!signedIn) return;
   $('users').replaceChildren(...view.accounts.map(a => {
-    const many = view.accounts.length > 1, line = el('div', 'user'), b = el('button', 'who-am'), n = el('span', 'short', a.nick || (a.name !== a.user && a.name) || short(a.user));
+    const many = view.accounts.length > 1, line = el('div', 'user'), b = el('button', 'who-am'), n = el('span', 'short', called(a));
     n.title = a.user;
     b.append(mailbox(a.user), n);
     b.disabled = !many;
     if (many) { b.setAttribute('aria-pressed', only === a.user); b.title = `${a.user}. ${only === a.user ? 'Show all accounts' : 'Show only this account'}`; }
     if (only === a.user) line.classList.add('on');
     b.onclick = () => { only = only === a.user ? null : a.user; close(); };
+    if (WEB) { b.disabled = false; b.title = 'Change your name'; b.replaceChildren(n); b.onclick = () => web_name(); }
     line.append(b, state(a));
     return line;
   }));
@@ -1257,16 +1262,15 @@ grip('g-day', 'c-side', 'right', 'day', 280, 220, 440);
 const GUIDE = [
   ['inbox', 'Inbox', 'Mail worth reading, sorted by kind. The rest waits in Set aside.'],
   ['groups', 'Network', 'Groups for your projects, with their mail and files. Private to you.'],
-  ['papers', 'Write', 'Journal templates, Word files, Zotero, suggestions and comments.'],
+  ['papers', 'Write', 'Journal templates, Word files, Zotero, suggestions, comments and shared folders.'],
   ['calendar', 'Calendar', 'Flights, bills and invitations are added from your mail.'],
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.7', items: [
-  ['papers', 'The journals’ own templates', 'EGU, AGU and Science papers are written in the Word files these journals offer. Nature follows its formatting guide.'],
-  ['papers', 'Line numbers', 'On in every paper template. “Page” shows or hides them, for every line or every fifth.'],
-  ['papers', 'A calmer toolbar', 'One row with what a paper needs. In a narrow window some names become icons.'],
-  ['folder', 'Close one thing at a time', 'Close (⌘W, or Ctrl+W on Windows) closes the document in front. On a Mac, press the icon in the Dock to bring the window back.'],
+const NEWS = { id: '0.8', items: [
+  ['papers', 'Revising', 'Editing writes straight into the text, with no marks shown. Revising does the same in dark red or royal blue.'],
+  ['papers', 'Citations in blue', 'Citations and names of figures and tables are royal blue on the page. The color menu “A” changes that.'],
+  ['folder', 'Shared folders', 'Share a folder of papers with a link, and write in the same text at the same time. This needs a sharing server of your own.'],
 ] };
 function guide(all) {
   $('u-title').textContent = all ? 'What Scholia does' : 'New in this version';
@@ -1285,7 +1289,7 @@ function guide(all) {
 }
 $('guide').onclick = () => guide(true);
 $('u-all').onclick = () => guide(true);
-function greet() { if (view?.accounts?.length && localStorage.guide !== NEWS.id && !document.querySelector('dialog[open]')) guide(!localStorage.guide); }
+function greet() { if (view?.accounts?.length && !WEB && localStorage.guide !== NEWS.id && !document.querySelector('dialog[open]')) guide(!localStorage.guide); }
 setTimeout(greet, 1500);
 $('w-from').onclick = () => menu($('w-from'), '', senders().map(([k, u, f]) => [k, sender(u, f)]), `${note.acct} ${note.from}`, k => {
   const [, a, from] = senders().find(x => x[0] === k);
@@ -1534,6 +1538,17 @@ $('sign-in').onsubmit = async e => {
   await listen('live', e => { const a = view.accounts.find(a => a.user === e.payload.user); if (a) a.live = e.payload.live; draw(); });
   await listen('changed', () => view.accounts.length && refresh());
   view = await invoke('list');
+  if (WEB) return web_start();
   draw();
   if (view.accounts.length) refresh();
 })();
+// In a browser there is only the part for papers. The link says which folder.
+async function web_name() { const name = await ask_name('Your name', 'It is shown to the others and on your comments', prefs.author, 'Save'); if (name) { await set_prefs('set_author', { name }); view = await invoke('list'); draw(); } }
+async function web_start() {
+  if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));
+  prefs = await invoke('settings');
+  page = 'papers';
+  draw();
+  if (!prefs.author) await web_name();
+  if (location.hash.length > 30) await Papers.join(location.origin + '/' + location.hash);
+}

@@ -31,6 +31,7 @@ const LATEX = (() => {
     // o: look, template, refs, title
     const kind = o.template?.kind === 'tex' ? 'own' : o.look.tex || 'article', files = [], used = new Set(), keyOf = {};
     for (const k in o.refs) keyOf[k] = o.refs[k].bib?.match(/@\w+\{([^,\s]+),/)?.[1] || k;
+    let inked = false;
     const math = q => q.dataset.tex || tex(q.querySelector('math'));
     function inline(n) {
       let out = '';
@@ -45,6 +46,7 @@ const LATEX = (() => {
         else if (c.tagName === 'BR') out += c.nextSibling ? '\\\\\n' : '';
         else {
           const s = inline(c), w = { B: 'textbf', STRONG: 'textbf', I: 'textit', EM: 'textit', U: 'underline', SUP: 'textsuperscript', SUB: 'textsubscript' }[c.tagName];
+          if (s && c.matches('.rev') && c.dataset.ink !== 'black') { inked = true; out += `\\textcolor{${c.dataset.ink === 'red' ? 'revision' : 'revisionblue'}}{${s}}`; continue; }
           out += !s ? '' : c.tagName === 'A' && c.getAttribute('href') ? `\\href{${c.getAttribute('href').replace(/[%#]/g, '\\$&')}}{${s}}` : w ? `\\${w}{${s}}` : s;
         }
       }
@@ -110,6 +112,8 @@ const LATEX = (() => {
         out = `\\documentclass[${Math.min(12, Math.max(10, Math.round(o.look.size)))}pt,${o.look.page === 'letter' ? 'letterpaper' : 'a4paper'}]{article}\n\\usepackage[T1]{fontenc}\n\\usepackage[utf8]{inputenc}\n\\usepackage{newtxtext,newtxmath}\n\\usepackage[margin=2.54cm]{geometry}\n\\usepackage{amsmath,graphicx,setspace,lineno,textcomp,hyperref}\n\\usepackage[${sup ? (o.look.cite === 'sup' ? 'super,' : '') + 'numbers,sort&compress' : 'round,authoryear'}]{natbib}\n\\setstretch{${o.look.spacing}}\n${o.look.lines ? '\\linenumbers\n' : ''}\\title{${T}}\n\\author{${A}${F.length ? `\\\\\n\\small ${F.join('\\\\\n\\small ')}` : ''}}\n\\date{}\n\\begin{document}\n\\maketitle\n\n${main}\n\n\\bibliographystyle{${sup ? 'unsrtnat' : 'plainnat'}}\n${bib}\n\\end{document}\n`;
       }
     }
+    // The colors of the revision.
+    if (inked) out = out.replace(/\\begin\{document\}/, m => `\\usepackage{xcolor}\n\\definecolor{revision}{HTML}{A3211F}\n\\definecolor{revisionblue}{HTML}{1F3FA6}\n${m}`);
     const refs = [...used].map(k => o.refs[k]?.bib || (o.refs[k]?.csl ? bibtex(k, o.refs[k].csl) : '')).filter(Boolean).join('\n\n');
     files.unshift({ name: 'main.tex', data: pack64(out.replace(/\n{3,}/g, '\n\n')) }, { name: 'refs.bib', data: pack64(refs + '\n') }, { name: 'README.txt', data: pack64(note + '\n') });
     return files;

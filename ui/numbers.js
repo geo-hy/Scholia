@@ -63,10 +63,10 @@ const NUMBERS = (() => {
       for (;;) {
         const x = t.text.slice(i).match(ONE);
         if (!x || (KIND(m[2]) === 'eq' && x[4])) break;
-        const from = i + x[1].length + x[2].length;
+        const from = i + x[1].length + x[2].length, long = x[0].length - (x[5] && !x[1] ? 1 : 0); // The bracket around "(Table 1)" is not part of the name.
         // The name of the first one belongs to it, so that all of it can be pressed.
-        out.push({ kind: KIND(m[2]), series: SERIES(m[1], x[2]), n: x[3] === '?' ? 0 : +x[3], part: x[4] || '', from, to: from + x[3].length, a: first ? m.index : i, z: i + x[0].length, word: m[0].trim() });
-        i += x[0].length;
+        out.push({ kind: KIND(m[2]), series: SERIES(m[1], x[2]), n: x[3] === '?' ? 0 : +x[3], part: x[4] || '', from, to: from + x[3].length, a: first ? m.index : i, z: i + long, word: m[0].trim() });
+        i += long;
         first = false;
         const s = t.text.slice(i).match(SEP);
         if (!s) break;

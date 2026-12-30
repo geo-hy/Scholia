@@ -2,6 +2,16 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.8: writing without marks, two colors for revision, shared folders
+
+- Editing writes straight into the text. Tracked changes that are there stay hidden, and the menu shows them when wanted.
+- Revising is new: no marks, and what you write is dark red. Royal blue is the other color. A selected part can be colored too, and one step makes all revisions black again. The colors are kept in Word files and in LaTeX.
+- Citations and names of figures and tables are royal blue on the page. They can be blue in the Word file as well.
+- Shared folders: share a folder of papers with a link. Everyone with the link writes in the same papers at the same time, in Scholia or in a browser, with comments, tracked changes and pictures. Work goes on without a connection and is brought together later. Contents are encrypted before they leave the computer; the key is only in the link.
+- An invitation to a shared folder opens as a draft. Nothing is sent until you press Send.
+- A shared folder needs a server of your own, which runs on the free plan of Cloudflare. The steps are in `share/README.md`.
+- The names of mailboxes stand in one column, and a mailbox without a name shows yours.
+
 ## 2026-12-30, version 0.7: the journals' own templates, line numbers, one-row toolbar
 
 - Papers for EGU, AGU and Science are written in the Word templates that these journals offer, with their styles, margins, headings and line numbers. New supplements of AGU and Science papers use the journal's supplement template.

@@ -73,7 +73,7 @@ const Papers = (() => {
     }
     return out.map(([a, z]) => [(a - top) * unit, (z - a) * unit]);
   }
-  function count_(all) { clearTimeout(lines_at); lines_at = setTimeout(lines_, 160, all); }
+  function count_(all) { clearTimeout(lines_at); lines_at = setTimeout(() => { lines_(all); if (others_.size) who_(); }, 160); }
   function lines_(all) {
     const box = $('p-lines'), by = every_();
     page_.classList.toggle('lined', !!by);
@@ -144,7 +144,8 @@ const Papers = (() => {
   async function lists() {
     try { [list, own_, waiting_] = await Promise.all([invoke('papers_list', { kind: 'papers' }), invoke('papers_list', { kind: 'templates' }), invoke('papers_list', { kind: 'unsaved' })]); } catch (e) { say(String(e), true); }
   }
-  lists().then(() => draw());
+  lists().then(() => { draw(); if (!BESIDE) wake_shares().then(woken_, woken_); });
+  let woken_; const waking_ = new Promise(r => woken_ = r);
 
   // ---- The list
   // Papers with the same name carry the day of their last change, and the time as well when the day is the same.
@@ -160,6 +161,7 @@ const Papers = (() => {
   const folders_ = () => [...new Set([...(prefs.folders || []), ...list.map(p => p.folder).filter(Boolean)])];
   async function put_in(p, folder) {
     if ((p.folder || '') === folder) return;
+    if (!await moved_share(p, folder)) return;
     try { await invoke('paper_set', { id: p.id, key: 'folder', value: folder }); } catch (e) { return say(String(e), true); }
     await lists();
     draw();
@@ -171,16 +173,17 @@ const Papers = (() => {
     if (!folders_().includes(name)) await set_prefs('set_folders', { folders: [...folders_(), name] });
     if (then) then(name);
   }
-  $('p-folder').onclick = () => add_folder();
+  $('p-folder').onclick = () => menu($('p-folder'), '', [['folder', 'New folder…'], ['join', 'Open a shared folder…', 'With the link you received']], '', k => k === 'join' ? join_folder() : add_folder());
   async function rename_(p) {
     const name = await ask_name('Rename', 'Name in the list and of saved files', named_(p), 'Rename');
     if (!name || name === named_(p)) return;
-    try { await invoke('paper_set', { id: p.id, key: 'label', value: name }); } catch (e) { return say(String(e), true); }
+    try { if (p.shared && shares.has(p.shared)) { const d = newest_(await invoke('paper_load', { kind: 'papers', id: p.id })); d.label = name; await put_paper(d); } else await invoke('paper_set', { id: p.id, key: 'label', value: name }); } catch (e) { return say(String(e), true); }
     await lists();
     draw();
   }
   async function drop_paper(p) {
-    if (!await ask(`Remove ${named_(p)}?`, 'It goes to Trash, under Write, and stays there for a month. You can put it back until then.', 'Remove')) return;
+    if (!await ask(`Remove ${named_(p)}?`, `${p.shared ? 'It leaves the shared folder too, and the others keep the copy they have now. ' : ''}It goes to Trash, under Write, and stays there for a month. You can put it back until then.`, 'Remove')) return;
+    if (p.shared && shares.has(p.shared)) await take_out(p, shares.get(p.shared));
     try { await invoke('paper_drop', { kind: 'papers', id: p.id }); } catch (e) { say(String(e), true); }
     await lists();
     draw();
@@ -201,7 +204,7 @@ const Papers = (() => {
       a.type = b.type = 'button';
       a.onclick = async () => {
         $('vers').close();
-        try { await invoke('version_back', { id: p.id, at }); } catch (e) { return say(String(e), true); }
+        try { await invoke('version_back', { id: p.id, at }); if (p.shared) await put_paper(await invoke('paper_load', { kind: 'papers', id: p.id })); } catch (e) { return say(String(e), true); }
         await lists();
         await openId(p.id);
         say('This is the earlier version. The one before it is kept too.');
@@ -249,9 +252,16 @@ const Papers = (() => {
         if (real) {
           x.append(icon('more'));
           x.setAttribute('aria-label', `More for the folder ${name}`);
-          x.onclick = () => menu(x, '', [['name', 'Rename…'], ['drop', 'Remove the folder', 'The papers in it stay']], '', async k => {
+          const f = share_of(name);
+          if (f) t.append(el('span', 'shared_', wires.get(f.id)?.up ? 'Shared' : 'Shared, offline'));
+          x.onclick = () => menu(x, '', [...(f ? [['link', 'Copy the link'], ...(WEB ? [] : [['mail', 'Invite by email…', 'You send the message yourself']]), ['stop', f.owner ? 'Stop sharing…' : 'Leave…']] : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the folder', 'The papers in it stay']])], '', async k => {
+            if (k === 'share') return share_folder(name);
+            if (k === 'link') return copy_link(f);
+            if (k === 'mail') return invite(f);
+            if (k === 'stop') return stop_share(f);
             const to = k === 'name' ? await ask_name('Rename the folder', 'Name', name, 'Rename') : '';
             if (k === 'name' && (!to || to === name)) return;
+            if (f) { f.name = f.called = to; await invoke('paper_save', { kind: 'shared', doc: { ...f, title: to } }); wires.get(f.id)?.flush(); if (doc?.shared === f.id) doc.folder = to; }
             for (const p of papers) await invoke('paper_set', { id: p.id, key: 'folder', value: to }).catch(e => say(String(e), true));
             await lists();
             await set_prefs('set_folders', { folders: [...new Set((prefs.folders || []).map(f => f === name ? to : f).filter(Boolean))] });
@@ -451,8 +461,12 @@ const Papers = (() => {
     // A Word document opened with an earlier version gets its sizes and spacing now.
     if (d.kind === 'word' && d.base && !d.sheet) try { d.sheet = WORDLOOK.sheet(await invoke('unpack', { data: (await invoke('paper_load', { kind: 'files', id: d.base })).data })); } catch {}
     if (d.base && !d.feet && /(foot|end)noteReference/.test(d.html)) try { d.feet = DOCX.feet(await invoke('unpack', { data: (await invoke('paper_load', { kind: 'files', id: d.base })).data })); } catch {}
-    const html = clean(await pictures(d.html));
+    let html, joined;
+    const now_shared = () => by_place(held.get(d.id)).filter(([, x]) => x.h !== null);
+    // A shared paper is read from what was agreed last, as others may have changed it in between.
+    do { if (d.shared && held.get(d.id)?.size) { joined = now_shared().map(([, x]) => x.h).join(''); Object.assign(d, JSON.parse(held.get(d.id).get('').h)); } html = clean(await pictures(joined ?? d.html)); } while (joined !== undefined && held.get(d.id)?.size && joined !== now_shared().map(([, x]) => x.h).join(''));
     doc = d;
+    page_.dataset.of = d.id;
     loose_ = loose;
     from_ = null;
     way_();
@@ -460,6 +474,7 @@ const Papers = (() => {
     asking = null;
     page = 'papers';
     page_.innerHTML = html;
+    if (joined !== undefined) { const l = now_shared(); [...page_.children].forEach((e, i) => l[i] && bids.set(e, l[i][0])); spot_.set(d.id, new Map(l.map(([b, x]) => [b, x.p]))); for (const i of page_.querySelectorAll('img[src^="pic:"]')) need_(i.getAttribute('src').slice(4)); }
     if (d.sheet) WORDLOOK.dress(page_, d.sheet);
     for (const e of page_.querySelectorAll('.raw.seen[data-xml*="w:type=\\"page\\""]:not(.brk)')) e.classList.add('brk');
     join_(page_);
@@ -478,6 +493,7 @@ const Papers = (() => {
     // Equations from before 0.6 get their numbers.
     for (const e of page_.querySelectorAll('.eq[data-xml*="#"]:not([data-no])')) DOCX.equation(e);
     renumber(true);
+    shown_state(); who_(); here_(true);
     lazy_(true);
     $('p-scroll').scrollTop = spots_.get(d.id) || 0;
     if (!spots_.has(d.id)) page_.querySelector('h1')?.textContent.trim() || page_.focus();
@@ -490,7 +506,7 @@ const Papers = (() => {
   function clean(html) {
     const d = new DOMParser().parseFromString(html, 'text/html');
     d.querySelectorAll('script,style,iframe,object,embed,link,meta,base,form,input,button').forEach(e => e.remove());
-    for (const e of d.querySelectorAll('*')) for (const a of [...e.attributes]) if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && !/^(https?:|mailto:|data:image\/|blob:)/i.test(a.value))) e.removeAttribute(a.name);
+    for (const e of d.querySelectorAll('*')) for (const a of [...e.attributes]) if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && !/^(https?:|mailto:|data:image\/|blob:|pic:[\w-]+$)/i.test(a.value))) e.removeAttribute(a.name);
     return d.body.innerHTML;
   }
   function dress() {
@@ -507,16 +523,24 @@ const Papers = (() => {
     count_();
   }
   // ---- One choice says what happens to what is typed: written plainly, marked with a name, or nothing, as the page is only read.
-  const MODES = [['edit', 'Editing', 'Changes are made directly'], ['track', 'Suggesting', 'Additions and deletions are marked'], ['final', 'Final view', 'Marks are hidden, for reading']];
+  // The two colors for revising, besides black. Dark enough to read in print.
+  const INKS = { red: ['Dark red', '#A3211F'], blue: ['Royal blue', '#1F3FA6'], black: ['Black', '#000000'] };
+  const MODES = [['edit', 'Editing', 'Write directly in the text'], ['rev', 'Revising', 'What you write is in color, without marks'], ['track', 'Suggesting', 'Additions and deletions are marked'], ['final', 'Final view', 'Marks are hidden, for reading']];
   function mode(to) {
     if (to) {
       final_ = to === 'final';
-      if (!final_ && !!doc.track !== (to === 'track')) { doc.track = to === 'track'; dirty = true; save(); }
+      const pen = to === 'rev' ? doc.pen || 'red' : to === 'edit' ? null : doc.pen;
+      if (!final_ && (!!doc.track !== (to === 'track') || (doc.pen || null) !== (pen || null))) { doc.track = to === 'track'; doc.pen = pen; dirty = true; save(); }
       if (to === 'track') side = 'changes';
       panel();
     }
-    const now_ = final_ ? 'final' : doc.track ? 'track' : 'edit';
+    const now_ = final_ ? 'final' : doc.track ? 'track' : doc.pen ? 'rev' : 'edit';
     page_.classList.toggle('final', final_);
+    // Outside Suggesting the text reads as if all changes were accepted, unless the marks are asked for.
+    page_.classList.toggle('calm', /^(edit|rev)$/.test(now_) && !doc.see);
+    page_.classList.toggle('noblue', localStorage.blue === 'no');
+    $('p-ink').style.setProperty('--pen', now_ === 'rev' ? INKS[doc.pen][1] : 'currentColor');
+    $('p-mode').style.setProperty('--pen', now_ === 'rev' ? INKS[doc.pen][1] : '');
     marks();
     tint();
     $('p-say').hidden = $('p-go').hidden = true;
@@ -526,7 +550,7 @@ const Papers = (() => {
     $('p-bar').hidden = final_;
     $('p-mode').dataset.mode = now_;
     $('p-mode').textContent = MODES.find(m => m[0] === now_)[1];
-    $('p-note').hidden = now_ === 'edit';
+    $('p-note').hidden = now_ === 'edit' || now_ === 'rev';
     $('p-note').dataset.mode = now_;
     $('p-said').textContent = now_ === 'track' ? `Suggesting is on. What you add or delete is marked as ${me()}.` : 'Final view. The marks are hidden, not removed, and the page cannot be changed here.';
     $('p-stop').textContent = now_ === 'track' ? 'Turn off' : 'Back to writing';
@@ -593,7 +617,7 @@ const Papers = (() => {
     panel();
   }
   function note_(g, text, parent) {
-    const id = String(Math.max(700000, ...[...page_.querySelectorAll('.raw[data-xml*="w:comment"]')].map(e => +noteId(e) || 0)) + 1), a = el('span', 'raw'), z = el('span', 'raw seen remark');
+    const id = String(700000 + Math.floor(Math.random() * 1.4e9)), a = el('span', 'raw'), z = el('span', 'raw seen remark');
     a.contentEditable = z.contentEditable = 'false';
     a.dataset.xml = `<w:commentRangeStart w:id="${id}"/>`;
     Object.assign(z.dataset, { xml: `<w:commentRangeEnd w:id="${id}"/><w:r><w:commentReference w:id="${id}"/></w:r>`, note: id, by: me(), at: `${new Date().toISOString().slice(0, 19)}Z` });
@@ -796,10 +820,12 @@ const Papers = (() => {
     if (side === 'changes') panel();
   }
   let later_ = 0;
+  let sending_ = 0;
   function touched() {
     dirty = changedNow = true;
     $('p-saved').textContent = loose_ ? 'Not saved' : '';
     tidy();
+    if (doc.shared) { clearTimeout(sending_); sending_ = setTimeout(() => wires.get(doc?.shared)?.flush(), 250); }
     clearTimeout(saving_);
     saving_ = setTimeout(save, 1200);
     clearTimeout(later_);
@@ -897,8 +923,8 @@ const Papers = (() => {
     const mine_ = own_item(r);
     if (!mine_ && r.series === 'S' && doc.supp?.length) {
       const hit = await in_supp(r);
-      if (hit && beside_id) { if (beside_id !== hit) await beside(hit); return frame_()?.Papers.leap(r.kind, r.n); }
-      if (hit) return put_go(e, `Open ${say_name(r)} beside`, async () => { await beside(hit); frame_()?.Papers.leap(r.kind, r.n); });
+      if (hit && beside_id) { if (beside_id !== hit) await beside(hit); return (doc.id === hit ? window : frame_())?.Papers?.leap(r.kind, r.n); }
+      if (hit) return put_go(e, `Open ${say_name(r)} beside`, async () => { await beside(hit); (doc.id === hit ? window : frame_())?.Papers?.leap(r.kind, r.n); });
     }
     if (mine_) return put_go(e, `Go to ${say_name(r)}`, () => jump(mine_));
     put_go(e, r.series === 'S' && !doc.supp?.length ? 'Add the supplement…' : `${say_name(r)} is not in this paper`, r.series === 'S' && !doc.supp?.length ? () => $('p-supp').click() : null);
@@ -933,7 +959,7 @@ const Papers = (() => {
   let beside_id = null;
   const asides_ = new Map(), frame_ = () => $('p-beside').contentWindow;
   async function peek(id) {
-    const d = await invoke('paper_load', { kind: 'papers', id }), box = document.createElement('div');
+    const d = newest_(await invoke('paper_load', { kind: 'papers', id })), box = document.createElement('div');
     box.innerHTML = clean(d.html);
     return { d, box };
   }
@@ -954,14 +980,15 @@ const Papers = (() => {
     if (!moved_.length) return;
     const l = moved_, id = doc.main;
     moved_ = [];
-    try { const { d, box } = await peek(id); let n = 0; for (const to of l) n += NUMBERS.rename(box, to); if (n) { d.html = box.innerHTML; d.changed = now(); await invoke('paper_save', { kind: 'papers', doc: d }); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
+    try { const { d, box } = await peek(id); let n = 0; for (const to of l) n += NUMBERS.rename(box, to); if (n) { d.html = box.innerHTML; d.changed = now(); await put_paper(d); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
   }
   async function bind_(id) {
     if (id === doc.id) return;
     const { d } = await peek(id);
     if (d.main && d.main !== doc.id) return say('This document is already the supplement of another paper.', true);
     d.main = doc.id;
-    await invoke('paper_save', { kind: 'papers', doc: d });
+    await put_paper(d);
+    if (doc.shared && !d.shared && d.folder === doc.folder) await hold_(d, shares.get(doc.shared));
     doc.supp = [...new Set([...(doc.supp || []), id])];
     asides_.delete(id);
     dirty = true;
@@ -990,7 +1017,7 @@ const Papers = (() => {
         if (k === 'close') return beside(null);
         if (k === 'new') { const id = crypto.randomUUID(); await invoke('paper_save', { kind: 'papers', doc: { id, kind: 'paper', refs: {}, changed: now(), track: false, template: doc.template, look: { ...doc.look, numbered: false }, folder: doc.folder, title: 'Supplementary materials', html: '<h1>Supplementary materials</h1><p><br></p>', ...(await own_supp()) } }); await lists(); await bind_(id); return beside(id); }
         if (k === 'pick') { const free = list.filter(p => p.id !== doc.id && !(doc.supp || []).includes(p.id)); if (!free.length) return say('There is no other document in Papers yet.'); return setTimeout(() => menu($('p-supp'), 'Add as a supplement', free.slice(0, 20).map(p => [p.id, named_(p) + apart(p)]), '', async id => { try { await bind_(id); beside(id); } catch (e) { say(String(e), true); } })); }
-        setTimeout(() => menu($('p-supp'), 'Take off this paper', l.map(p => [p.id, named_(p), 'The document stays in Papers']), '', async id => { try { if (beside_id === id) await beside(null); const { d } = await peek(id); delete d.main; await invoke('paper_save', { kind: 'papers', doc: d }); doc.supp = doc.supp.filter(x => x !== id); dirty = true; await save(); await lists(); } catch (e) { say(String(e), true); } }));
+        setTimeout(() => menu($('p-supp'), 'Take off this paper', l.map(p => [p.id, named_(p), 'The document stays in Papers']), '', async id => { try { if (beside_id === id) await beside(null); const { d } = await peek(id); delete d.main; await put_paper(d); doc.supp = doc.supp.filter(x => x !== id); dirty = true; await save(); await lists(); } catch (e) { say(String(e), true); } }));
       } catch (e) { say(String(e), true); }
     });
   }
@@ -998,6 +1025,7 @@ const Papers = (() => {
   async function beside(id) {
     const f = $('p-beside');
     if (beside_id === id) return;
+    if (id && (doc?.shared || list.find(p => p.id === id)?.shared)) { say('Documents of a shared folder open in a tab of their own.'); await openId(id); return; }
     if (beside_id) { try { if (await frame_().Papers.leave() === false) return false; } catch {} f.src = 'about:blank'; await lists(); asides_.delete(beside_id); }
     beside_id = id;
     f.hidden = $('g-beside').hidden = !id;
@@ -1007,6 +1035,350 @@ const Papers = (() => {
     await new Promise(ok => { const t = setTimeout(ok, 8000); window.beside_ready = () => { clearTimeout(t); ok(); }; f.src = `index.html?beside=${encodeURIComponent(id)}`; });
   }
   let composing = false;
+  // ---- Shared folders. Each block of a page is a piece with a name and a place; shared.js brings the pieces of all people together.
+  const shares = new Map(), wires = new Map(), held = new Map(), home_ = new Map(), bids = new WeakMap(), others_ = new Map(), spot_ = new Map(), seeking_ = new Set();
+  const REFS = '<div class="refs" contenteditable="false"></div>', ALIKE = ['title', 'label', 'template', 'kind', 'look', 'refs', 'sheet', 'map', 'base', 'feet', 'main', 'supp'];
+  const canon = x => Array.isArray(x) ? x.map(canon) : x && typeof x === 'object' ? Object.fromEntries(Object.keys(x).sort().filter(k => x[k] !== undefined).map(k => [k, canon(x[k])])) : x;
+  const about_ = d => JSON.stringify(canon(Object.fromEntries(ALIKE.filter(k => d[k] !== undefined && d[k] !== null).map(k => [k, d[k]]))));
+  const share_of = name => [...shares.values()].find(f => f.name === name && !f.over);
+  const plain_ = h => /^<div[^>]*class="refs/.test(h) ? REFS : stored_(h).replace(/ data-far="\d+"/, '').replace(/^(<[^>]*class="[^"]*?)\s?\blit\b/, '$1');
+  const by_place = m => [...m].filter(([b]) => b).sort((x, y) => x[1].p < y[1].p ? -1 : x[1].p > y[1].p ? 1 : x[0] < y[0] ? -1 : 1);
+  const live_ = d => !!doc && doc.id === d && !!doc.shared && page_.dataset.of === d;
+  // Places that already stand in order are kept; the others get a new place between their neighbours.
+  function places_(ids, p) {
+    const tails = [], back = new Array(ids.length).fill(-1), at = [];
+    ids.forEach((b, i) => { const x = p.get(b); if (!x) return; const key = x + ' ' + b; let lo = 0, hi = tails.length; while (lo < hi) { const m = (lo + hi) >> 1; tails[m] < key ? lo = m + 1 : hi = m; } tails[lo] = key; at[lo] = i; back[i] = lo ? at[lo - 1] : -1; });
+    const keep = new Set(); for (let i = tails.length ? at[tails.length - 1] : -1; i >= 0; i = back[i]) keep.add(i);
+    let last = '', next = 0;
+    ids.forEach((b, i) => { if (keep.has(i)) { last = p.get(b); return; } next = i + 1; while (next < ids.length && !keep.has(next)) next++; const z = next < ids.length ? p.get(ids[next]) : null; last = SHARE.between(last, z !== null && z > last ? z : null); p.set(b, last); });
+  }
+  function pieces_here() {
+    fresh_();
+    if (loose()) for (const n of [...page_.childNodes]) if (n.nodeType !== 1) { if (!n.data?.trim()) { n.remove(); continue; } const s = getSelection(), o = s.anchorNode === n ? s.anchorOffset : -1, e = el('p'); n.replaceWith(e); e.append(n); if (o >= 0) s.collapse(n, o); }
+    const kids = [...page_.children], used = new Set(), was = spot_.get(doc.id) || spot_.set(doc.id, new Map()).get(doc.id), order = [...was.keys()], at = new Map(order.map((b, i) => [b, i]));
+    for (const e of kids) { const b = bids.get(e); if (b && used.has(b)) bids.delete(e); else if (b) used.add(b); }
+    // A block that was drawn again, as undo does, keeps its name.
+    kids.forEach((e, i) => {
+      if (bids.has(e)) return;
+      const a = kids[i - 1] && at.get(bids.get(kids[i - 1])), z = kids[i + 1] && at.get(bids.get(kids[i + 1]));
+      let b = i === 0 ? order[0] : a !== undefined ? order[a + 1] : undefined;
+      if (!b || used.has(b)) b = z !== undefined ? order[z - 1] : undefined;
+      if (!b || used.has(b)) b = crypto.randomUUID().slice(0, 13);
+      bids.set(e, b); used.add(b);
+    });
+    const ids = kids.map(e => bids.get(e)), p = new Map(ids.map(b => [b, was.get(b)]));
+    places_(ids, p);
+    spot_.set(doc.id, p);
+    pieces();
+    return new Map([['', { h: about_(doc), p: '' }], ...kids.map(e => [bids.get(e), { h: facts(e).sync ??= plain_(facts(e).html), p: p.get(bids.get(e)) }])]);
+  }
+  // A paper that is not on the page, as pieces.
+  function pieces_of(d) {
+    const t = document.createElement('template'); t.innerHTML = stored_(d.html);
+    const kids = [...t.content.children], order = d.order?.length === kids.length ? d.order : kids.map(() => [crypto.randomUUID().slice(0, 13), undefined]), p = new Map(order);
+    places_(order.map(o => o[0]), p);
+    return new Map([['', { h: about_(d), p: '' }], ...kids.map((e, i) => [order[i][0], { h: plain_(e.outerHTML), p: p.get(order[i][0]) }])]);
+  }
+  const text_at = (e, n, o) => { const r = document.createRange(); r.setStart(e, 0); r.setEnd(n, o); return r.toString().length; };
+  function point_at(e, i) { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n, last = null; while ((n = w.nextNode())) { if (i <= n.length) return [n, i]; i -= n.length; last = n; } return last ? [last, last.length] : [e, 0]; }
+  // Undo must not take back what others wrote.
+  function past_(was, is, beside_) {
+    for (const s of [...past, ...ahead]) {
+      const i = was === null ? -1 : s.list.indexOf(was);
+      if (i >= 0) { is === null ? s.list.splice(i, 1) : s.list[i] = is; continue; }
+      if (was === null && is !== null) { const j = beside_ ? s.list.indexOf(beside_) : -1; s.list.splice(j + 1, 0, is); }
+    }
+  }
+  function show_piece(b, is) {
+    if (!b) { const o = JSON.parse(is.h); for (const k of ALIKE) if (k in o) doc[k] = o[k]; else delete doc[k]; const s = $('p-scroll').scrollTop; dress(); format(); $('p-scroll').scrollTop = s; if (doc.base) need_(doc.base); return; }
+    const kids = [...page_.children], e = kids.find(e => bids.get(e) === b), was = e ? (pieces(), facts(e).html) : null, p = spot_.get(doc.id) || spot_.set(doc.id, new Map()).get(doc.id);
+    if (is.h === null) {
+      if (!e) return;
+      const s = getSelection(), in_ = e.contains(s.anchorNode), to = e.nextElementSibling || e.previousElementSibling;
+      e.remove(); p.delete(b); past_(was, null);
+      if (in_ && to) s.collapse(...point_at(to, 0));
+      return;
+    }
+    let x = e;
+    if (!e || plain_(was) !== is.h) {
+      const t = document.createElement('template');
+      t.innerHTML = clean(is.h);
+      x = t.content.firstElementChild || el('p');
+      for (const i of x.querySelectorAll('img[src^="pic:"]')) { const id = i.getAttribute('src').slice(4); if (pics.has(id)) i.src = pics.get(id); else need_(id); }
+      bids.set(x, b);
+      if (e) {
+        const s = getSelection(), in_ = s.rangeCount && e.contains(s.anchorNode) && e.contains(s.focusNode), a = in_ && text_at(e, s.anchorNode, s.anchorOffset), f = in_ && text_at(e, s.focusNode, s.focusOffset), old = in_ && document.createRange(), T = in_ ? (old.selectNodeContents(e), old.toString()) : '';
+        e.replaceWith(x);
+        if (in_) {
+          const N = x.textContent; let i = 0, j = 0;
+          while (i < T.length && T[i] === N[i]) i++;
+          while (j < T.length - i && j < N.length - i && T.at(-1 - j) === N.at(-1 - j)) j++;
+          const go_ = o => o <= i ? o : o >= T.length - j ? N.length - (T.length - o) : Math.min(o, N.length);
+          s.setBaseAndExtent(...point_at(x, go_(a)), ...point_at(x, go_(f)));
+        }
+      }
+    }
+    p.set(b, is.p);
+    const key = is.p + ' ' + b, after = [...page_.children].find(o => o !== x && bids.has(o) && p.get(bids.get(o)) + ' ' + bids.get(o) > key) || null;
+    if (!x.isConnected || (x.nextElementSibling !== after)) { const s = getSelection(), in_ = x.contains(s.anchorNode) && [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset]; page_.insertBefore(x, after); if (in_) s.setBaseAndExtent(...in_); }
+    spot_.set(doc.id, new Map([...page_.children].filter(o => bids.has(o)).map(o => [bids.get(o), p.get(bids.get(o))])));
+    if (x !== e) { if (looking_) near_.observe(x); const q = x.previousElementSibling; pieces(); past_(was, facts(x).html, q && facts(q).html); }
+  }
+  // Pictures and Word files that the text needs, and that others have.
+  async function need_(id) {
+    if (seeking_.has(id) || pics.has(id)) return;
+    seeking_.add(id);
+    try {
+      if ((await invoke('paper_load', { kind: 'files', id }).catch(() => null))?.data) return;
+      for (let i = 0; i < 40; i++) {
+        for (const [f, w] of wires) if (w.up) try {
+          const data = await w.want(id);
+          await invoke('paper_save', { kind: 'files', doc: { id, title: 'shared', changed: now(), data } });
+          shares.get(f).have = [...new Set([...(shares.get(f).have || []), id])];
+          return;
+        } catch {}
+        await new Promise(r => setTimeout(r, 2000 + i * 500));
+      }
+    } finally {
+      seeking_.delete(id);
+      const got = !pics.has(id) && (await invoke('paper_load', { kind: 'files', id }).catch(() => null))?.data;
+      if (got && /^data:/.test(got)) link_(got, id);
+      if (pics.has(id)) for (const i of page_.querySelectorAll(`img[src="pic:${CSS.escape(id)}"]`)) i.src = pics.get(id);
+    }
+  }
+  async function give_(f) {
+    const w = wires.get(f.id);
+    if (!w?.up || w.giving) return;
+    w.giving = true;
+    try {
+      f.have ||= [];
+      for (const [d, m] of held) if (home_.get(d) === f.id) {
+        const need = new Set([...m.values()].flatMap(x => [...(x.h || '').matchAll(/src="pic:([\w-]+)"/g)].map(m => m[1]))), base = m.get('') && JSON.parse(m.get('').h || '{}').base;
+        if (base) need.add(base);
+        for (const id of need) if (!f.have.includes(id)) { const x = await invoke('paper_load', { kind: 'files', id }).catch(() => null); if (x?.data && await w.give(id, x.data)) { f.have.push(id); keep_share(f); } }
+      }
+    } catch (e) { say(String(e), true); } finally { w.giving = false; }
+  }
+  // A shared paper is newest in memory, not in its file.
+  function newest_(d) {
+    const m = d.shared && held.get(d.id);
+    if (!m?.get('')?.h) return d;
+    const l = by_place(m).filter(([, x]) => x.h !== null), o = JSON.parse(m.get('').h);
+    for (const k of ALIKE) if (k in o) d[k] = o[k]; else delete d[k];
+    d.html = l.map(([, x]) => x.h).join(''); d.order = l.map(([b, x]) => [b, x.p]);
+    return d;
+  }
+  // Writes a paper that is not on the page, and tells the others when it is shared.
+  async function put_paper(d) {
+    if (d.shared && shares.has(d.shared)) { const m = pieces_of(d); held.set(d.id, m); home_.set(d.id, d.shared); d.html = stored_(d.html); d.order = by_place(m).map(([b, x]) => [b, x.p]); }
+    await invoke('paper_save', { kind: 'papers', doc: d });
+    if (d.shared) wires.get(d.shared)?.flush();
+  }
+  // What was agreed is written down after the papers themselves, so that nothing is taken for deleted after a crash.
+  const writing_ = new Map(), stale_ = new Set();
+  function keep_share(f) {
+    clearTimeout(writing_.get(f.id));
+    writing_.set(f.id, setTimeout(async () => {
+      try {
+        if (doc?.shared === f.id) await save();
+        const truth = wires.get(f.id)?.truth.save() || f.truth;
+        for (const d of [...stale_]) if (home_.get(d) === f.id) { stale_.delete(d); await store_held(d, f); }
+        f.truth = truth;
+        await invoke('paper_save', { kind: 'shared', doc: { ...f, title: f.name, changed: now() } });
+      } catch (e) { say(String(e), true); }
+    }, 1500));
+  }
+  async function store_held(d, f) {
+    if (live_(d)) return;
+    const m = held.get(d), o = JSON.parse(m?.get('')?.h || '{}');
+    if (!m?.get('')?.h) return;
+    const old = await invoke('paper_load', { kind: 'papers', id: d }).catch(() => null) || { id: d, track: false }, list_ = by_place(m).filter(([, x]) => x.h !== null);
+    for (const k of ALIKE) if (k in o) old[k] = o[k]; else delete old[k];
+    Object.assign(old, { shared: f.id, folder: f.name, html: list_.map(([, x]) => x.h).join(''), order: list_.map(([b, x]) => [b, x.p]), changed: now() });
+    old.refs ||= {}; old.look ||= {}; old.kind ||= 'paper';
+    await invoke('paper_save', { kind: 'papers', doc: old });
+    if (o.base) need_(o.base);
+    asides_.delete(d);
+    await lists();
+    if (!doc) draw(); else { nav(); strip_tabs(); }
+  }
+  function wire(f) {
+    if (wires.has(f.id) || f.over) return;
+    const w = new SHARE.Line(f, {
+      name: me,
+      papers: () => ['_', ...[...held.keys()].filter(d => home_.get(d) === f.id)],
+      mine: d => {
+        if (d === '_') return f.name ? new Map([['', { h: JSON.stringify({ name: f.called || f.name }), p: '' }]]) : null;
+        if (live_(d)) return pieces_here();
+        if (!held.has(d)) { held.set(d, new Map()); home_.set(d, f.id); }
+        return held.get(d);
+      },
+      quiet: (d, b, is) => { if (d === '_' && is.h) named_share(f, JSON.parse(is.h).name); },
+      show: (d, b, is) => {
+        if (d === '_') { if (is.h) named_share(f, JSON.parse(is.h).name); return; }
+        if (!b && is.h === null) return out_(d, f);
+        if (live_(d)) { show_piece(b, is); held.get(d)?.set(b, is); return; }
+        const m = held.get(d); is.h === null ? m.delete(b) : m.set(b, { h: is.h, p: is.p }); stale_.add(d);
+      },
+      shown: set => {
+        if (doc && set.has(doc.id)) { tidy(); dirty = true; clearTimeout(saving_); saving_ = setTimeout(save, 1200); clearTimeout(later_); later_ = setTimeout(settle_down, 700); clearTimeout(w.panel); w.panel = setTimeout(() => { if (doc) { format(); panel(); feet_(); } }, 900); count_(); }
+        keep_share(f);
+      },
+      kept: () => { keep_share(f); give_(f); shown_state(); },
+      state: shown_state,
+      calm: () => composing ? new Promise(r => { const t = setInterval(() => { if (!composing) { clearInterval(t); r(); } }, 60); }) : null,
+      here: (who, x) => { others_.set(who, { ...x, f: f.id, at: Date.now() }); who_(); },
+      left: who => { others_.delete(who); who_(); },
+      come: () => here_(true),
+      ended: () => { over_(f, 'The person who shared it has stopped sharing.'); },
+      no: why => { if (why === 'full') say(`${f.name} is full. Remove pictures you do not need.`, true); else if (why === 'large') say('A paragraph is too large to share.', true); else over_(f, why === 'none' ? (f.owner ? 'The sharing server did not accept its code.' : 'It is not there any more.') : 'The link is not right.'); },
+      trouble: e => say(`Sharing had a problem: ${e?.message || e}`, true),
+    });
+    wires.set(f.id, w);
+    w.start();
+  }
+  function named_share(f, name) {
+    if (f.called === name && f.name) return;
+    const was = f.name;
+    f.called = name;
+    let n = name; for (let i = 2; folders_().includes(n) && n !== was; i++) n = `${name} (${i})`;
+    f.name = n;
+    const names = [...new Set([...folders_().filter(x => x !== was), n])];
+    set_prefs('set_folders', { folders: names }).then(() => { for (const [d, h] of home_) if (h === f.id) stale_.add(d); if (doc?.shared === f.id) doc.folder = n; keep_share(f); });
+  }
+  // A paper leaves the shared folder. Everyone keeps a copy of their own.
+  async function out_(d, f) {
+    held.delete(d); home_.delete(d); spot_.delete(d); stale_.delete(d);
+    if (doc?.id === d) { delete doc.shared; doc.folder = ''; dirty = true; await save(); shown_state(); who_(); say(`${named_(doc)} was taken out of ${f.name}. Your copy stays here.`); }
+    else { const p = await invoke('paper_load', { kind: 'papers', id: d }).catch(() => null); if (p) { delete p.shared; delete p.order; p.folder = ''; await invoke('paper_save', { kind: 'papers', doc: p }).catch(() => {}); } }
+    await lists(); draw();
+  }
+  async function over_(f, why) {
+    wires.get(f.id)?.stop(); wires.delete(f.id);
+    shares.delete(f.id);
+    for (const [d, h] of [...home_]) if (h === f.id) { held.delete(d); home_.delete(d); if (doc?.id === d) { delete doc.shared; dirty = true; await save(); } else { const p = await invoke('paper_load', { kind: 'papers', id: d }).catch(() => null); if (p) { delete p.shared; delete p.order; await invoke('paper_save', { kind: 'papers', doc: p }).catch(() => {}); } } }
+    await invoke('paper_drop', { kind: 'shared', id: f.id }).catch(() => {});
+    for (const [k, o] of others_) if (o.f === f.id) others_.delete(k);
+    await lists(); shown_state(); who_(); if (!doc) draw();
+    if (why) say(`${f.name || 'The folder'} is not shared any more. ${why} Your copies stay here.`);
+  }
+  async function hold_(p, f) {
+    const d = doc?.id === p.id ? (await save(), doc) : await invoke('paper_load', { kind: 'papers', id: p.id });
+    // Pictures inside the text become files, which can be sent on their own.
+    if (doc !== d && /src="data:image/.test(d.html)) d.html = stored_(await pictures(d.html));
+    d.shared = f.id; d.folder = f.name;
+    f.out = (f.out || []).filter(x => x !== d.id);
+    home_.set(d.id, f.id);
+    held.set(d.id, doc === d ? (page_.dataset.of = d.id, pieces_here()) : pieces_of(d));
+    if (doc === d) { dirty = true; await save(); } else { d.order = by_place(held.get(d.id)).map(([b, x]) => [b, x.p]); await invoke('paper_save', { kind: 'papers', doc: d }); }
+    wires.get(f.id)?.flush(); give_(f); keep_share(f);
+  }
+  async function wake_shares() {
+    for (const s of await invoke('papers_list', { kind: 'shared' }).catch(() => [])) {
+      const f = await invoke('paper_load', { kind: 'shared', id: s.id }).catch(() => null);
+      if (!f) continue;
+      shares.set(f.id, f);
+      for (const p of list.filter(p => p.shared === f.id)) { const d = await invoke('paper_load', { kind: 'papers', id: p.id }).catch(() => null); if (d) { held.set(d.id, pieces_of(d)); home_.set(d.id, f.id); } }
+      // Papers that are agreed on but were not written here yet.
+      if (f.truth) { const t = SHARE.Truth.load(f.truth); for (const [d, m] of t.docs) if (d !== '_' && m.get('')?.h && !held.has(d) && !(f.out || []).includes(d)) { held.set(d, new Map([...m].filter(([, x]) => x.h !== null).map(([b, x]) => [b, { h: x.h, p: x.p }]))); home_.set(d, f.id); stale_.add(d); } }
+      for (const d of f.out || []) { held.set(d, new Map()); home_.set(d, f.id); }
+      wire(f);
+    }
+    draw();
+  }
+  let telling_ = 0, told_at = 0;
+  function here_(now_) {
+    const w = doc?.shared && wires.get(doc.shared);
+    if (!w?.up || (!now_ && telling_)) return;
+    const go_ = () => { telling_ = 0; told_at = Date.now(); if (!doc?.shared) return; const s = getSelection(); let e = s.rangeCount && page_.contains(s.anchorNode) ? s.anchorNode : null; while (e && e.parentNode !== page_) e = e.parentNode; w.here({ name: me(), d: doc.id, b: e && bids.get(e) }); };
+    telling_ = setTimeout(go_, now_ ? 50 : Math.max(0, 700 - (Date.now() - told_at)));
+  }
+  document.addEventListener('selectionchange', () => { if (doc?.shared) here_(); });
+  setInterval(() => { for (const [k, o] of others_) if (Date.now() - o.at > 70000) others_.delete(k); if (doc?.shared) here_(); who_(); }, 25000);
+  // Who else is here, and the paragraph each one is in.
+  function who_() {
+    const box = $('p-who'), top = $('p-people'), all = doc?.shared ? [...others_.values()].filter(o => o.f === doc.shared && o.d === doc.id) : [];
+    top.replaceChildren(...all.slice(0, 5).map(o => { const f = el('span', 'face', o.name.split(/\s+/).map(x => x[0]).join('').slice(0, 2).toUpperCase()); f.dataset.hue = hue(o.name); f.title = `${o.name} is here`; return f; }));
+    if (!doc || !all.length) return box.replaceChildren();
+    Object.assign(box.style, { width: page_.style.width, zoom: page_.style.zoom });
+    const p = page_.getBoundingClientRect(), unit = page_.offsetHeight / (p.height || 1);
+    box.replaceChildren(...all.map(o => { const e = o.b && [...page_.children].find(e => bids.get(e) === o.b); if (!e) return ''; const r = e.getBoundingClientRect(), x = el('i', '', o.name); x.dataset.hue = hue(o.name); x.style.top = `${(r.top - p.top) * unit}px`; x.style.height = `${r.height * unit}px`; return x; }).filter(Boolean));
+  }
+  function shown_state() {
+    const f = doc?.shared && shares.get(doc.shared), b = $('p-live'), w = f && wires.get(f.id);
+    b.hidden = !f;
+    if (f) { b.textContent = w?.up ? 'Shared' : 'Offline'; b.classList.toggle('off', !w?.up); b.title = w?.up ? `In the shared folder ${f.name}. Changes appear for everyone at once.` : 'Not connected. What you write is kept here and sent when the connection is back.'; }
+  }
+
+  // ---- Sharing a folder, and accepting one
+  async function server_() {
+    if (localStorage.shareServer && localStorage.shareCode) return true;
+    const a = await ask_name('Your sharing server', 'Address of the server', localStorage.shareServer || 'https://', 'Next');
+    if (!a) return false;
+    if (!/^https:\/\/[^/\s]+\/?$|^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?\/?$/.test(a)) { say('The address starts with https:// and is only the name of the server.', true); return false; }
+    const c = await ask_name('Your sharing server', 'Code for making folders', '', 'Save');
+    if (!c) return false;
+    localStorage.shareServer = a.replace(/\/$/, ''); localStorage.shareCode = c;
+    return true;
+  }
+  async function share_folder(name) {
+    if (share_of(name)) return copy_link(share_of(name));
+    if (!await server_()) return;
+    const mine_ = list.filter(p => p.folder === name);
+    if (!await ask(`Share ${name}?`, `Everyone who has the link can read, change and comment on the ${mine_.length === 1 ? 'paper' : `${mine_.length} papers`} in it. Nobody gets a message until you send the link yourself.`, 'Share')) return;
+    const f = { ...SHARE.make(localStorage.shareServer, localStorage.shareCode), name, called: name, changed: now() };
+    shares.set(f.id, f);
+    for (const p of mine_) await hold_(p, f);
+    await invoke('paper_save', { kind: 'shared', doc: { ...f, title: name } });
+    wire(f);
+    await lists(); draw();
+    copy_link(f);
+  }
+  async function copy_link(f) { try { await navigator.clipboard.writeText(SHARE.link(f)); say(`The link to ${f.name} is copied. Whoever has it can read and change the papers.`); } catch { ask_name('Link to the folder', 'Copy this link', SHARE.link(f), 'Done'); } }
+  // Opens a new message with the link. The person sends it.
+  function invite(f) { write({ subject: `${f.called || f.name}: shared folder`, body: `\n\nI would like to share the folder "${f.called || f.name}" with you. You can read, change and comment on the papers in it at this link, in the browser or in Scholia:\n\n${SHARE.link(f)}\n\nPlease keep the link to yourself: whoever has it can change the papers.` }); }
+  async function join_folder(text) {
+    const link = text || await ask_name('Open a shared folder', 'Link you received', '', 'Open');
+    if (!link) return;
+    const f = SHARE.read(link);
+    if (!f) return say('This is not a link to a shared folder.', true);
+    await waking_;
+    if (shares.has(f.id)) return text ? f.id : say(`You already have ${shares.get(f.id).name}.`);
+    shares.set(f.id, { ...f, name: '', changed: now() });
+    await invoke('paper_save', { kind: 'shared', doc: { ...f, title: '', changed: now() } });
+    say('Opening the shared folder.');
+    wire(shares.get(f.id));
+    return f.id;
+  }
+  async function stop_share(f) {
+    if (f.owner) {
+      if (!await ask(`Stop sharing ${f.name}?`, 'The link stops working and the papers are deleted from the server. Everyone keeps the copy they have now.', 'Stop sharing')) return;
+      if (!wires.get(f.id)?.up || !wires.get(f.id).end()) return say('There is no connection to the server now. Try again when it is back.', true);
+      return over_(f, '');
+    }
+    if (await ask(`Leave ${f.name}?`, 'You no longer get the changes of others. Your copies stay here.', 'Leave')) over_(f, '');
+  }
+  // Moving a paper into or out of a shared folder.
+  async function moved_share(p, folder) {
+    const from = p.shared && shares.get(p.shared), to = share_of(folder);
+    if (from === to) return true;
+    if (from) {
+      if (!await ask(`Take ${named_(p)} out of ${from.name}?`, 'It is no longer shared. The others keep the copy they have now.', 'Take it out')) return false;
+      await take_out(p, from);
+    }
+    if (to) { if (!await ask(`Put ${named_(p)} in ${to.name}?`, 'Everyone who has the link to this folder can read and change it.', 'Put it in')) return false; await hold_(p, to); }
+    return true;
+  }
+  async function take_out(p, f) {
+    f.out = [...new Set([...(f.out || []), p.id])];
+    const d = doc?.id === p.id ? doc : await invoke('paper_load', { kind: 'papers', id: p.id });
+    delete d.shared; delete d.order;
+    if (d === doc) { dirty = true; await save(); } else await invoke('paper_save', { kind: 'papers', doc: d });
+    delete p.shared;
+    held.set(p.id, new Map());
+    wires.get(f.id)?.flush(); keep_share(f); shown_state();
+  }
+
   function settle_down() {
     if (!doc) return;
     // Letters that are still being put together with an input method are left alone.
@@ -1023,12 +1395,13 @@ const Papers = (() => {
     clearTimeout(saving_);
     if (!doc || !dirty) return;
     const d = doc;
+    if (d.shared && shares.has(d.shared)) { const m = pieces_here(); held.set(d.id, m); d.order = [...m].slice(1).map(([b, x]) => [b, x.p]); wires.get(d.shared)?.flush(); }
     d.html = stored_(whole());
     d.changed = now();
     dirty = false;
     // Only a safety copy, in case the app closes. It is not in the list of papers.
     if (loose_) { $('p-saved').textContent = 'Not saved'; if (changedNow) try { await invoke('paper_save', { kind: 'unsaved', doc: d }); } catch (e) { dirty = true; say(String(e), true); } return; }
-    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d && !dirty) $('p-saved').textContent = 'Saved'; const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder, main: d.main }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) { nav(); strip_tabs(); } } catch (e) { dirty = true; say(String(e), true); }
+    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d && !dirty) $('p-saved').textContent = 'Saved'; const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder, main: d.main, shared: d.shared }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) { nav(); strip_tabs(); } } catch (e) { dirty = true; say(String(e), true); }
   }
   // ---- Several documents can be open. Only the one in front is on the page; the others wait as tabs and come back at the same place, with their history.
   let tabs_ = (() => { try { return JSON.parse(localStorage.tabs || '[]'); } catch { return []; } })();
@@ -1176,9 +1549,51 @@ const Papers = (() => {
     }
     s.collapse(ins.firstChild, 1);
   }
+  // ---- Text in color. It stays in the Word file as the color of the words.
+  function rev_(c) { const e = el('span', 'rev'); e.dataset.ink = c; e.dataset.rpr = `<w:rPr><w:color w:val="${c === 'black' ? 'auto' : INKS[c][1].slice(1)}"/></w:rPr>`; e.style.color = c === 'black' ? '#1D2022' : INKS[c][1]; return e; }
+  // The caret goes into text of this color: the piece it is in or beside, or a new one.
+  function intoInk(c) {
+    const s = getSelection(), n = s.anchorNode, o = s.anchorOffset, e = n?.nodeType === 3 ? n.parentElement : n;
+    if (!e || !page_.contains(e)) return;
+    const is = x => x?.nodeType === 1 && x.matches(`.rev[data-ink=${c}]`), end = (x, last) => { let t = x; while (last ? t.lastChild : t.firstChild) t = last ? t.lastChild : t.firstChild; if (t.nodeType !== 3) { t = document.createTextNode('\u200b'); last ? x.append(t) : x.prepend(t); } s.collapse(t, last ? t.length : 0); };
+    const over = e.closest('.rev');
+    if (over && is(over)) { if (n.nodeType !== 3) { const t = document.createTextNode('\u200b'); n.insertBefore(t, n.childNodes[o] || null); s.collapse(t, 1); } return; }
+    let before, after;
+    if (n.nodeType === 3) { if (!n.data.slice(0, o).replace(/\u200b/g, '')) before = next_(n, 'previousSibling'); if (!n.data.slice(o).replace(/\u200b/g, '')) after = next_(n, 'nextSibling'); } else { before = n.childNodes[o - 1]; after = n.childNodes[o]; }
+    if (is(before)) return end(before, true);
+    if (is(after)) return end(after, false);
+    const x = rev_(c);
+    x.append('\u200b');
+    s.getRangeAt(0).insertNode(x);
+    s.collapse(x.firstChild, 1);
+  }
+  const chosen_ink = () => { const s = getSelection(); return !!s.rangeCount && !s.isCollapsed && page_.contains(s.anchorNode) && page_.contains(s.focusNode); };
+  function ink_(c) {
+    back_();
+    if (!chosen_ink()) return;
+    const r = getSelection().getRangeAt(0).cloneRange(), all = [], w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT);
+    mark(true);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n) && !n.parentElement.closest('.raw,.num,.eq,.refs')) all.push(n);
+    const [a, i, b, j] = [r.startContainer, r.startOffset, r.endContainer, r.endOffset], made = [];
+    for (let n of all) {
+      const to = n === b ? j : n.length, from = n === a ? i : 0;
+      if (from >= to || !n.data.slice(from, to).trim() && !n.data.slice(from, to)) continue;
+      const cite = n.parentElement.closest('.cite');
+      if (cite) { if (cite.parentElement.closest('.rev')?.dataset.ink !== c) { const x = rev_(c); cite.replaceWith(x); x.append(cite); } continue; }
+      if (to < n.length) n.splitText(to);
+      if (from) n = n.splitText(from);
+      const x = rev_(c), over = n.parentElement.closest('.rev');
+      // A piece that is wholly chosen just changes its color.
+      if (over && over.childNodes.length === 1 && over.firstChild === n) { Object.assign(over.dataset, { ink: c, rpr: x.dataset.rpr }); over.style.color = x.style.color; made.push(over); continue; }
+      if (!over && c === 'black') { made.push(n); continue; }
+      n.replaceWith(x); x.append(n); made.push(x);
+    }
+    if (made.length) { const s = getSelection(), q = document.createRange(); q.setStartBefore(made[0]); q.setEndAfter(made.at(-1)); s.removeAllRanges(); s.addRange(q); }
+    touched();
+  }
   // Typed text goes into the insertion directly, so that one sentence is one change whatever the browser does with spaces.
   function typed_(text) {
-    intoOwn();
+    doc.track ? intoOwn() : intoInk(doc.pen);
     const s = getSelection(), n = s.anchorNode, o = s.anchorOffset;
     if (n?.nodeType !== 3) return false;
     n.insertData(o, text);
@@ -1221,16 +1636,16 @@ const Papers = (() => {
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
     if (e.inputType === 'historyRedo') { e.preventDefault(); return step(ahead, past); }
     mark(!/^insertText|^insertComp|^deleteContentBackward/.test(e.inputType));
-    if (!doc.track || e.isComposing || composing) return;
-    if (/^delete/.test(e.inputType) && !/Composition/.test(e.inputType)) { if (erase(e)) { e.preventDefault(); touched(); } return; }
+    if (!(doc.track || doc.pen) || e.isComposing || composing) return;
+    if (doc.track && /^delete/.test(e.inputType) && !/Composition/.test(e.inputType)) { if (erase(e)) { e.preventDefault(); touched(); } return; }
     if (/^insert(Text|ReplacementText)$/.test(e.inputType)) {
       const text = e.data ?? e.dataTransfer?.getData('text/plain'), s = getSelection(), t = e.inputType === 'insertReplacementText' && e.getTargetRanges?.()[0];
       if (t) s.setBaseAndExtent(t.startContainer, t.startOffset, t.endContainer, t.endOffset);
-      cut_();
+      doc.track ? cut_() : getSelection().isCollapsed || document.execCommand('delete');
       if (text && typed_(text)) { e.preventDefault(); touched(); }
     }
   });
-  page_.addEventListener('compositionstart', () => { composing = true; if (doc.track) { cut_(); intoOwn(); } });
+  page_.addEventListener('compositionstart', () => { composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) document.execCommand('delete'); intoInk(doc.pen); } });
   page_.addEventListener('compositionend', () => { composing = false; });
   // What is written in a place has the look of the template there: no leftovers of other text, and text after a heading is text.
   function neat(kind) {
@@ -1717,9 +2132,18 @@ const Papers = (() => {
     let files = null;
     if (doc.base) files = await invoke('unpack', { data: (await invoke('paper_load', { kind: 'files', id: doc.base })).data });
     await Promise.all([...page_.querySelectorAll('img')].map(i => i.complete ? 0 : i.decode().catch(() => 0)));
-    return invoke(how, { files: DOCX.write(how === 'save_new' ? settled() : page_, { ...doc.look, base: files, refs: doc.refs, field, map: doc.map, typed: !!doc.map && doc.look.numbered }), name: how === 'save_new' ? fileName('docx').replace(/\.docx$/, ' final.docx') : fileName('docx'), id: doc.id });
+    return invoke(how, { files: DOCX.write(how === 'save_new' ? blue_(settled()) : doc.look.blue ? blue_(copy_()) : page_, { ...doc.look, base: files, refs: doc.refs, field, map: doc.map, typed: !!doc.map && doc.look.numbered }), name: how === 'save_new' ? fileName('docx').replace(/\.docx$/, ' final.docx') : fileName('docx'), id: doc.id });
   }
   // A copy of the page as it reads in Final view: additions stay, deletions and comments go. The paper itself is not touched.
+  const copy_ = () => { const c = page_.cloneNode(true), pics_ = page_.querySelectorAll('img'); c.querySelectorAll('img').forEach((i, n) => { for (const k of ['naturalWidth', 'naturalHeight']) Object.defineProperty(i, k, { value: pics_[n][k] }); }); return c; };
+  // Citations and names of figures in blue, for the Word file.
+  function blue_(c) {
+    if (!doc.look.blue) return c;
+    const wrap = () => { const e = el('span'); e.dataset.rpr = `<w:rPr><w:color w:val="${INKS.blue[1].slice(1)}"/></w:rPr>`; return e; };
+    for (const e of c.querySelectorAll('.cite')) { const x = wrap(); e.replaceWith(x); x.append(e); }
+    for (const r of NUMBERS.names(c, e => ({})).reverse()) try { const x = wrap(); x.append(r.range.extractContents()); r.range.insertNode(x); } catch {}
+    return c;
+  }
   // For LaTeX, parts that begin in the line get a heading.
   function headed_() {
     const c = page_.cloneNode(true), pics_ = page_.querySelectorAll('img');
@@ -1814,6 +2238,19 @@ const Papers = (() => {
   addEventListener('beforeprint', () => { lazy_(false); marks(true); lines_(true); });
   addEventListener('afterprint', () => { marks(); if (doc) lazy_(true); });
   const DO = {
+    link: () => copy_link(shares.get(doc.shared)),
+    invite: async () => { const f = shares.get(doc.shared); if (await leave() === false) return; invite(f); },
+    together: async () => {
+      if (loose_) return say('Save this document first.');
+      const name = await ask_name('Write together', 'Name of the shared folder', doc.folder || named_(doc), 'Next');
+      if (!name) return;
+      if (!folders_().includes(name)) await set_prefs('set_folders', { folders: [...folders_(), name] });
+      await save();
+      if (share_of(name)) return doc.shared === share_of(name).id ? copy_link(share_of(name)) : put_in(doc, name);
+      doc.folder = name; dirty = true;
+      await save(); await lists();
+      await share_folder(name);
+    },
     mail: async () => { const data = await word(), g = groups.find(g => g.id === doc.link?.group), name = fileName('docx'), subject = doc.title; if (await leave() === false) return; write({ to: g ? g.members.map(p => p.addr).join(', ') : '', subject, files: [{ name, kind: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data }] }); },
     latex: async () => told_(await latex('export')),
     print: async () => { await save(); lazy_(false); marks(true); lines_(true); await wait_paint(); await invoke('print'); },
@@ -1823,10 +2260,23 @@ const Papers = (() => {
       menu($('p-share'), 'Put it in', groups.map(g => [g.id, g.title]), '', id => { doc.link = { group: id, file: stem(fileName('docx')) }; dirty = true; version(); });
     },
   };
-  $('p-share').onclick = () => menu($('p-share'), '', [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group'], null, ['latex', 'Export to LaTeX…'], ['print', 'Print or save as PDF']], '', k => DO[k]().catch(e => say(String(e), true)));
+  $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', 'Copy the link to the folder', shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), null] : [['together', 'Write together…', 'In a shared folder'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group'], null]), ['latex', 'Export to LaTeX…'], ['print', 'Print or save as PDF']], '', k => DO[k]().catch(e => say(String(e), true)));
   $('p-save').onclick = store_;
-  $('p-mode').onclick = () => menu($('p-mode'), '', MODES, mode(), mode);
-  $('p-stop').onclick = () => mode(final_ && doc.track ? 'track' : 'edit');
+  $('p-mode').onclick = () => { const now_ = mode(), n = page_.querySelectorAll('ins,del').length; menu($('p-mode'), '', [...MODES, ...(/^(edit|rev)$/.test(now_) ? [null, ['see', doc.see ? 'Hide tracked changes' : 'Show tracked changes', doc.see ? '' : n ? `${n} in this paper, not shown now` : 'None in this paper']] : [])], now_, k => { if (k !== 'see') return mode(k); doc.see = !doc.see; dirty = true; mode(); lines_(); save(); }); };
+  $('p-ink').onmousedown = e => e.preventDefault();
+  $('p-ink').onclick = () => {
+    const picked = chosen_ink(), blue = localStorage.blue !== 'no';
+    menu($('p-ink'), picked ? 'Color of the selected text' : 'Color of what you write', [['ink-red', 'Dark red', picked ? '' : 'For your revisions'], ['ink-blue', 'Royal blue'], ['ink-black', 'Black'], null, ['blue', blue ? 'Citations and figure names in black' : 'Citations and figure names in blue'], ['word', doc.look.blue ? 'Keep them black in the Word file' : 'Make them blue in the Word file too'], ...(page_.querySelector('.rev') ? [null, ['none', 'Make all revisions black', 'When a round of revision is done']] : [])], picked || doc.track ? '' : `ink-${doc.pen || 'black'}`, k => {
+      if (k === 'blue') { localStorage.blue = blue ? 'no' : ''; mode(); return; }
+      if (k === 'word') { doc.look.blue = !doc.look.blue; dirty = true; return save(); }
+      if (k === 'none') { mark(true); for (const e of page_.querySelectorAll('.rev')) e.replaceWith(...e.childNodes); page_.normalize(); return touched(); }
+      const c = k.slice(4);
+      if (picked) return ink_(c);
+      if (c === 'black') return mode('edit');
+      doc.pen = c; mode('rev'); dirty = true; save(); back_();
+    });
+  };
+  $('p-stop').onclick = () => mode(final_ && doc.track ? 'track' : doc.pen ? 'rev' : 'edit');
   $('p-less').onclick = () => bigger(-1);
   $('p-more').onclick = () => bigger(1);
   $('p-zoom').onclick = () => menu($('p-zoom'), '', [['0', 'Fit the window'], ...[.75, 1, 1.25, 1.5, 2].map(z => [String(z), `${z * 100}%`])], String(scale), z => zoom(+z));
@@ -1881,7 +2331,7 @@ const Papers = (() => {
     await close_({ id: doc.id, name: named_(doc), loose: loose_ });
     return true;
   }
-  return { shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n) => { const x = known_.find(x => x.kind === kind && x.n === n); if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { join: join_folder, shares, wires, share_folder, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n) => { const x = known_.find(x => x.kind === kind && x.n === n); if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

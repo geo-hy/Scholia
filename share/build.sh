@@ -1,0 +1,16 @@
+#!/bin/sh
+# Puts the web page together: the pages of the app, with web.js in the place of the app itself.
+set -e
+cd "$(dirname "$0")"
+rm -rf site
+cp -R ../ui site
+cp web.js site/web.js
+sed -i.old -e 's|<script src="holidays.js">|<script src="web.js"></script><script src="holidays.js">|' -e 's|<head><meta charset="utf-8">|<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="logo.svg"><meta name="robots" content="noindex">|' site/index.html
+rm site/index.html.old
+cat > site/_headers <<'H'
+/*
+  Content-Security-Policy: default-src 'none'; connect-src 'self' ws: wss:; frame-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+  Referrer-Policy: no-referrer
+  X-Content-Type-Options: nosniff
+  Cache-Control: no-cache
+H

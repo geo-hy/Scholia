@@ -24,6 +24,12 @@ The newest version for Mac and Windows is under [Releases](https://github.com/ge
 
 Microsoft 365 mailboxes are not supported yet.
 
+## Shared folders
+
+A folder of papers can be shared with a link. Everyone who has the link can read, change and comment on the papers in it, at the same time, in Scholia (Write, New folder, Open a shared folder) or in a browser without installing anything. The papers are encrypted on your computer, and the key is only in the link, so the server cannot read them. Whoever has the link can change the papers, so send it only to co-authors. The person who shared the folder can stop sharing at any time; everyone keeps the copy they have.
+
+This needs a small server of your own: see [share/README.md](share/README.md).
+
 ## Use
 
 1. Open Scholia and add a mailbox. Gmail needs an [app password](https://support.google.com/accounts/answer/185833), and many universities need a password made for mail programs.
