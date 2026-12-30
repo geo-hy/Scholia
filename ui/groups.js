@@ -31,7 +31,7 @@ function emblem(addr, name) {
 function person(at, addr, name) {
   addr = addr.toLowerCase();
   if (own(addr)) return;
-  const box = $('person'), where = at.getBoundingClientRect(), head = el('div', 'who-is'), t = el('div'), inside = groups.filter(g => g.members.some(p => p.addr === addr));
+  const box = $('person'), where = at.getBoundingClientRect(), head = el('div', 'who-is'), t = el('div'), inside = groups.filter(g => g.members.some(p => p.addr === addr)), from = open && $('reader').contains(at) ? { m: open, page, group } : null;
   t.append(el('b', '', name || nameOf(addr)), el('span', 'small', addr));
   head.append(emblem(addr), t);
   const list = el('div', 'their');
@@ -39,14 +39,14 @@ function person(at, addr, name) {
     const b = el('button', 'their-group'), fresh = news(g).length, n = el('div');
     n.append(el('b', '', g.title), el('span', 'small', `${g.members.length} people${fresh ? `, ${fresh} new ${fresh > 1 ? 'files' : 'file'}` : ''}`));
     b.append(faces(g), n);
-    b.onclick = () => { box.hidePopover(); enter(g); };
+    b.onclick = () => { box.hidePopover(); enter(g, from); };
     list.append(b);
   }
   if (!inside.length) list.append(el('p', 'small', 'Not in a group yet. A group shows the mail and the newest files of everyone in it.'));
   const acts = el('div', 'acts'), act = (label, go, cls = 'soft') => { const b = el('button', cls, label); b.onclick = () => { box.hidePopover(); go(); }; acts.append(b); };
   if (group?.id && page === 'groups' && !group.members.some(p => p.addr === addr)) act(`Move into ${group.title}`, () => take_in(group, [{ addr, name: name || nameOf(addr) }]));
   act('Write', () => write({ to: addr }), 'go');
-  const later = () => act('Mail and files', () => enter({ id: '', title: name || nameOf(addr), members: [{ addr, name: name || nameOf(addr) }], files: [], seen: {}, mail: null }));
+  const later = () => act('Mail and files', () => enter({ id: '', title: name || nameOf(addr), members: [{ addr, name: name || nameOf(addr) }], files: [], seen: {}, mail: null }, from));
   const later2 = () => !in_book(addr) && act('Add contact', () => { const n = calling(name && name !== addr ? name : nameOf(addr) === addr ? '' : nameOf(addr), addr); book.people[addr] = { name: n === addr ? '' : n }; keep_book().then(() => say(`${n} is in your contacts.`)); });
   const other = groups.filter(g => !inside.includes(g));
   act(other.length ? 'Add to a group' : 'New group', () => {
@@ -442,7 +442,10 @@ function card_of_group(g) {
   b.onclick = () => enter(g);
   return b;
 }
-function enter(g) {
+// `from` is the message whose sender or receiver was pressed. Back then returns to it.
+let came_ = null;
+function enter(g, from) {
+  came_ = from || null;
   group = g;
   joint = false;
   member = null;
@@ -678,4 +681,4 @@ $('g-drop').onclick = async () => {
 $('g-new').onclick = () => edit();
 $('g-edit').onclick = () => edit(group);
 $('g-write').onclick = () => write({ to: (member ? [member] : group.members.map(p => p.addr)).join(', ') });
-$('g-back').onclick = () => { group = null; draw(); };
+$('g-back').onclick = async () => { const back = came_; group = came_ = null; if (!back) return draw(); await go(back.page); group = back.group; read(back.m); };

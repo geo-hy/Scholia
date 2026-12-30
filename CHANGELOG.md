@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.11.2: every address in a message can be pressed
+
+- Each address a message went to has its own frame. A press shows the person, with Mail and files, Write, Add contact and their groups, as for the sender. Back returns to the message.
+
 ## 2026-12-30, version 0.11.1: even contacts, a tidy group page, files read inside a group
 
 - Contacts: every row has the same height. The first group is shown with the number of others, and the number of messages has its own column.

@@ -454,7 +454,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.11.1';
+const VERSION = '0.11.2';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -825,6 +825,7 @@ function draw() {
   const team_ = page === 'groups' ? group : null;
   $('title').textContent = team_ ? team_.title : NAMES[page] || KINDS[page];
   $('g-back').hidden = $('g-write').hidden = !team_;
+  $('g-back').textContent = came_ ? 'Message' : 'Network';
   $('p-folder').hidden = page !== 'papers';
   $('g-edit').hidden = !team_?.id;
   $('g-new').hidden = page !== 'groups' || !!team_;
@@ -905,6 +906,19 @@ function legible() {
 }
 // What is needed to find a message again from a paper.
 const letter_ = m => ({ acct: m.acct, uid: m.uid, folder: m.folder || '', name: m.name || m.addr, addr: m.addr, subject: m.subject, date: m.date, place: m.place });
+// The people a message went to. A press on one shows their card, with mail and files, Write and Add contact.
+function addresses_(label, text, known) {
+  const all = [...new Set((text || '').match(/[^\s,;<>"]+@[^\s,;<>"]+/g) || [])];
+  if (!all.length) return;
+  const row = el('div', 'to_'), chip = a => {
+    const b = el('button', 'addr', a), name = known.find(p => p[0].toLowerCase() === a.toLowerCase())?.[1] || nameOf(a.toLowerCase());
+    if (own(a.toLowerCase())) { b.disabled = true; b.title = 'You'; } else { b.title = name && name !== a ? name : 'Mail, files and contact'; b.onclick = () => person(b, a, name && name !== a ? name : ''); }
+    return b;
+  };
+  row.append(el('span', 'small', label === 'to' ? 'To' : 'Cc'), ...all.slice(0, all.length > 10 ? 8 : 10).map(chip));
+  if (all.length > 10) { const more = el('button', 'plain', `${all.length - 8} more`); more.onclick = () => more.replaceWith(...all.slice(8).map(chip)); row.append(more); }
+  $('r-to').append(row);
+}
 // Messages opened in this session stay at hand.
 const letters = new Map();
 async function read(m) {
@@ -919,6 +933,7 @@ async function read(m) {
   by.append(firm, m.folder === 'sent' ? m.acct : m.name === m.addr ? m.addr : `${m.name} <${m.addr}>`);
   by.onclick = () => person(by, m.folder === 'sent' ? m.acct : m.addr, m.name);
   by.disabled = m.folder === 'sent';
+  if (m.folder !== 'sent') by.title = 'Mail, files and contact';
   $('r-from').replaceChildren(by);
   $('r-to').textContent = new Date(m.date * 1000).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
   $('r-tools').replaceChildren(...(m.folder ? [] : [tools(m)]));
@@ -944,8 +959,7 @@ async function read(m) {
     $('r-wait').textContent = more ? 'Loading the rest of this message.' : '';
     $('r-files').replaceChildren();
     $('r-tools').replaceChildren(...(m.folder ? [] : [tools(m)]));
-    if (f.to) $('r-to').textContent += `, to ${f.to}`;
-    if (f.cc) $('r-to').textContent += `, cc ${f.cc}`;
+    for (const [label, l] of [['to', f.to], ['cc', f.cc]]) addresses_(label, l, f.people || []);
     $('r-book').lastFull = f;
     to_book(m, f);
     if (m.folder !== 'junk' && m.folder !== 'trash') $('r-tools').prepend(...answers(m, f), ...(m.folder ? [] : [el('i', 'rule')]));
