@@ -16,7 +16,7 @@ The newest version for Mac and Windows is under [Releases](https://github.com/ge
 - Sets newsletters, promotions and other bulk mail aside, with one menu to correct any sender
 - Reads trips, invitations and payment dates from your mail into a calendar, with holidays of Canada, the United States and China
 - Writes, replies and forwards, with drafts kept on your computer. A message can carry a calendar invitation that others accept in their own mail program
-- PDF files and PowerPoint slides open beside the message, in a pane with a width of your choice
+- PDF, PowerPoint, Word, Excel, text and picture files open beside the message, in a pane with a width of your choice
 - Network: groups of colleagues with their shared mail, the newest version of every file, and a map of who writes with whom. Groups are private and never send anything
 - Contacts that only you add, with suggestions
 - Searches words, titles and people in all mailboxes

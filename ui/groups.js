@@ -521,20 +521,21 @@ function team(box) {
 const whose = x => x.by ? nameOf(x.by) : 'you';
 const since = s => { const d = Date.now() / 1000 - s; return d < 3600 ? `${Math.max(1, Math.round(d / 60))} min ago` : d < 86400 ? `${Math.round(d / 3600)} h ago` : when(s); };
 function shelf(g, f) {
-  const top = f.list[0], fresh = g.id && top.at > (g.seen[f.key] || g.made), item = el('div', 'shelf'), row = el('div', 'file-row'), t = el('div'), id = 'file' + f.key;
+  const top = f.list[0], fresh = g.id && top.at > (g.seen[f.key] || g.made), item = el('div', 'shelf'), row = el('div', 'file-row'), t = el('div'), id = 'file' + f.key, acts = el('span', 'acts_');
   const sort = top.kind || 'File', head = el('div', 'who');
   head.append(el('b', '', top.name));
   if (fresh) head.append(el('span', 'badge', 'New'));
   t.append(head, el('div', 'small', `${f.list.length > 1 ? `Version ${f.list.length}, ` : ''}${top.edited ? 'edited' : top.mail ? 'sent' : 'added'} by ${whose(top)}, ${since(top.at)}`.replace(/^./, c => c.toUpperCase())));
-  row.append(el('span', `sheet ${sort.toLowerCase()}`, sort), t, el('span', 'grow'));
-  const act = (label, go) => { const b = el('button', 'soft', label); b.setAttribute('aria-label', `${label}: ${top.name}`); b.onclick = async () => { b.disabled = true; try { await go(); } catch (e) { say(String(e), true); } b.disabled = false; }; row.append(b); };
+  row.append(el('span', `sheet ${sort.toLowerCase()}`, sort), t, el('span', 'grow'), acts);
+  const act = (label, go) => { const b = el('button', 'soft', label); b.setAttribute('aria-label', `${label}: ${top.name}`); b.onclick = async () => { b.disabled = true; try { await go(); } catch (e) { say(String(e), true); } b.disabled = false; }; acts.append(b); };
   const look = () => { if (g.id && fresh) { g.seen[f.key] = top.at; store(g); } };
-  if (window.openPaper && /\.docx$/i.test(top.name)) act('Open in Write', async () => { const d = await contents(top); look(); await openPaper(d, { group: g.id, file: f.key }, top.mail && letter_(top.mail)); });
+  const into = window.openPaper && /\.docx$/i.test(top.name) && (async () => { const d = await contents(top); look(); await openPaper(d, { group: g.id, file: f.key }, top.mail && letter_(top.mail)); });
   // The file opens in the pane on the right, and the list stays. Its name does the same as Read.
   if (Viewer.reads(top.name)) {
-    act('Read', () => show_file(top, look));
-    t.classList.add('opens'); t.title = 'Read'; t.onclick = () => show_file(top, look);
+    act('Read', () => show_file(top, look, into));
+    t.classList.add('opens'); t.title = 'Read'; t.onclick = () => show_file(top, look, into);
   }
+  if (into) act('Open in Write', into);
   act('Save', async () => { await fetch_file(top); look(); });
   if (g.id) act('New version', () => choose(f));
   if (f.list.length > 1) {
@@ -554,10 +555,10 @@ function shelf(g, f) {
   });
   return item;
 }
-function show_file(x, look) {
+function show_file(x, look, into) {
   const got = contents(x), data = got.then(d => d.data);
   data.then(() => look?.(), () => {});
-  return Viewer.open({ name: x.name, data }, async () => invoke('put_file', await got));
+  return Viewer.open({ name: x.name, data }, async () => invoke('put_file', await got), into);
 }
 // The bytes of a version, from the message it came with or from this app.
 async function contents(x) {

@@ -1,8 +1,8 @@
 'use strict';
-// Reads a PDF or slides beside whatever is open: a message, the list or a paper. Mozilla's pdf.js draws the pages, pptx-renderer the slides; nothing inside a file is run.
+// Reads a PDF, slides, a Word file, a sheet, text or a picture beside whatever is open: a message, the list or a paper. Mozilla's pdf.js draws the pages, pptx-renderer the slides; nothing inside a file is run.
 const Viewer = (() => {
   const box = $('pdf'), pages = $('v-pages'), GAP = 14;
-  let lib, job = null, pdf = null, deck = null, now = null, zoom = 0, sheets = [], seen, wait, turn = 0;
+  let lib, job = null, pdf = null, deck = null, leaf = null, now = null, zoom = 0, sheets = [], seen, wait, turn = 0;
   const SLIDES = /\.(pptx|ppsx|pptm|ppsm|potx)$/i;
   let deck_;
   const load = async () => {
@@ -20,8 +20,16 @@ const Viewer = (() => {
     if (document.activeElement !== $('v-at')) $('v-at').value = s.n;
     $('v-size').textContent = `${Math.round(scale_(s) * 100)}%`;
   }
+  // Word files and the like have no pages here: the words flow in the width of the pane, and only their size changes.
+  function lay_leaf() {
+    const at = pages.scrollTop / (pages.scrollHeight || 1);
+    leaf.style.zoom = zoom || 1;
+    $('v-size').textContent = `${Math.round((zoom || 1) * 100)}%`;
+    pages.scrollTop = at * pages.scrollHeight;
+  }
   // The place in the text stays when the size changes.
   function lay() {
+    if (leaf) return lay_leaf();
     const s = top_(), at = s ? (pages.scrollTop - s.box.offsetTop) / s.box.offsetHeight : 0;
     for (const x of sheets) { const k = scale_(x); x.box.style.width = `${Math.floor(x.w * k)}px`; x.box.style.height = `${Math.floor(x.h * k)}px`; }
     if (s) pages.scrollTop = s.box.offsetTop + at * s.box.offsetHeight;
@@ -71,10 +79,13 @@ const Viewer = (() => {
     } catch {}
   }
   // `f` has the name and the data in base64, or a promise of it, so that the pane is there while the file is fetched. `keep` saves the file.
-  async function open(f, keep) {
+  // `write` opens a Word file in Write.
+  async function open(f, keep, write) {
     const me = ++turn;
     clear();
     now = { ...f, keep };
+    $('v-write').hidden = !write;
+    $('v-write').onclick = async () => { const b = $('v-write'); b.disabled = true; try { await write(); close(); } catch (e) { say(String(e), true); } b.disabled = false; };
     $('v-name').textContent = $('v-name').title = f.name;
     box.hidden = $('g-pdf').hidden = false;
     $('g-pdf').fold?.(false);
@@ -83,6 +94,17 @@ const Viewer = (() => {
     try { given = await f.data; } catch (e) { if (me === turn) pages.replaceChildren(el('p', 'empty', String(e))); return; }
     if (me !== turn) return;
     try {
+      if (Leaf.kind(f.name)) {
+        const got = await Leaf.make(f.name, given);
+        if (me !== turn) return;
+        leaf = el('div', 'leaf_ of-' + Leaf.kind(f.name));
+        leaf.append(got);
+        box.classList.add('leafy');
+        pages.replaceChildren(leaf);
+        zoom = 0; pages.scrollTop = 0;
+        lay();
+        return pages.focus({ preventScroll: true });
+      }
       const slides = SLIDES.test(f.name), l = slides ? await (deck_ ||= import('./slides/slides.js')) : await load();
       if (me !== turn) return;
       const raw = atob(given), data = new Uint8Array(raw.length);
@@ -115,7 +137,7 @@ const Viewer = (() => {
       }
     } catch (e) {
       if (me !== turn) return;
-      pages.replaceChildren(el('p', 'empty', SLIDES.test(f.name) ? 'These slides could not be read. You can still save the file.' : e?.name === 'InvalidPDFException' ? 'This file is damaged or is not a PDF. You can still save it.' : `This PDF could not be shown. You can still save it. ${e?.message || e}`));
+      pages.replaceChildren(el('p', 'empty', Leaf.kind(f.name) ? 'This file could not be shown. You can still save it.' : SLIDES.test(f.name) ? 'These slides could not be read. You can still save the file.' : e?.name === 'InvalidPDFException' ? 'This file is damaged or is not a PDF. You can still save it.' : `This PDF could not be shown. You can still save it. ${e?.message || e}`));
     }
   }
   function begin_() {
@@ -129,18 +151,18 @@ const Viewer = (() => {
     pages.focus({ preventScroll: true });
   }
   // Links in slides open as links in messages do.
-  pages.addEventListener('click', e => { const a = deck && e.target.closest?.('a[href]'); if (!a) return; e.preventDefault(); e.stopPropagation(); const u = a.getAttribute('href'); if (/^(https?|mailto):/i.test(u)) follow(u); }, true);
+  pages.addEventListener('click', e => { const a = (deck || leaf) && e.target.closest?.('a[href]'); if (!a) return; e.preventDefault(); e.stopPropagation(); const u = a.getAttribute('href'); if (/^(https?|mailto):/i.test(u)) follow(u); }, true);
   function clear() {
     clearTimeout(wait); seen?.disconnect();
     sheets.forEach(s => { s.task?.cancel(); if (s.held) try { s.held.dispose(); } catch {} });
     try { deck?.destroy(); } catch {}
-    deck = null;
+    deck = leaf = null; box.classList.remove('leafy');
     sheets = []; job?.destroy(); job = pdf = null;
     pages.replaceChildren(); $('v-of').textContent = ''; $('v-at').value = ''; $('v-at').disabled = true; $('v-size').textContent = '';
   }
   function close() { turn++; clear(); now = null; box.hidden = $('g-pdf').hidden = true; }
   const STEPS = [.25, .33, .5, .67, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
-  const step = d => { const s = top_(); if (!s) return; const k = scale_(s); zoom = d > 0 ? STEPS.find(z => z > k + .01) || 4 : STEPS.findLast(z => z < k - .01) || .25; lay(); };
+  const step = d => { const s = top_(); if (!s && !leaf) return; const k = leaf ? zoom || 1 : scale_(s); zoom = d > 0 ? STEPS.find(z => z > k + .01) || 4 : STEPS.findLast(z => z < k - .01) || .25; lay(); };
   $('v-less').onclick = () => step(-1);
   $('v-plus').onclick = () => step(1);
   $('v-size').onclick = () => { zoom = 0; lay(); };
@@ -149,10 +171,10 @@ const Viewer = (() => {
   $('v-at').onchange = () => { const s = sheets[Math.max(1, Math.min(sheets.length, parseInt($('v-at').value) || 1)) - 1]; if (s) pages.scrollTop = s.box.offsetTop - GAP; $('v-at').blur(); count(); };
   pages.addEventListener('scroll', count, { passive: true });
   // Two fingers apart, or Command and the wheel.
-  pages.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const s = top_(); if (s) { zoom = Math.max(.25, Math.min(4, scale_(s) * Math.exp(-e.deltaY / 150))); lay(); } }, { passive: false });
+  pages.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const s = top_(); if (s || leaf) { zoom = Math.max(.25, Math.min(4, (leaf ? zoom || 1 : scale_(s)) * Math.exp(-e.deltaY / 150))); lay(); } }, { passive: false });
   box.addEventListener('keydown', e => { if (e.target === $('v-at')) return; if (e.key === 'Escape') { e.stopPropagation(); close(); } if ((e.metaKey || e.ctrlKey) && ['=', '+', '-', '0'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); e.key === '0' ? $('v-size').click() : step(e.key === '-' ? -1 : 1); } });
   let wide = 0;
   new ResizeObserver(() => { if (pages.clientWidth !== wide) { wide = pages.clientWidth; if (!zoom && wide) lay(); } }).observe(pages);
-  const reads = name => /\.pdf$/i.test(name) || SLIDES.test(name);
+  const reads = name => /\.pdf$/i.test(name) || SLIDES.test(name) || !!Leaf.kind(name);
   return { reads, open, close, get on() { return !!now; } };
 })();

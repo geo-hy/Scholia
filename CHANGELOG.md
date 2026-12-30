@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.12.0: Word files, sheets, text and pictures open beside your mail
+
+- "Read", or a press on the file's name, now also opens Word, Excel, CSV, text, LaTeX and picture files in the pane on the right. Tracked changes, comments, notes, tables and equations of Word files are shown. "Open in Write" stays, next to it and in the pane.
+- The buttons of a message go to a second line when the pane takes its room, and are no longer hidden behind it.
+
 ## 2026-12-30, version 0.11.2: every address in a message can be pressed
 
 - Each address a message went to has its own frame. A press shows the person, with Mail and files, Write, Add contact and their groups, as for the sender. Back returns to the message.

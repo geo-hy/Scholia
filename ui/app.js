@@ -454,7 +454,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.11.2';
+const VERSION = '0.12';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -980,30 +980,19 @@ async function read(m) {
         b.disabled = false;
       };
       $('r-files').append(c);
+      const from = { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i };
+      const into = /\.docx$/i.test(x.name) && (async () => {
+        const p = await invoke('file', from), g = groups.find(g => g.members.some(q => q.addr === m.addr.toLowerCase()));
+        await Papers.openFile({ name: x.name, data: p.data }, g && { group: g.id, file: stem(x.name) }, letter_(m), true);
+      });
+      const act = (label, what, go) => { const w = el('button', 'plain', label); w.setAttribute('aria-label', what); w.onclick = async () => { w.disabled = true; try { await go(); } catch (e) { say(String(e), true); } w.disabled = false; }; c.append(w); };
       if (Viewer.reads(x.name)) {
-        const w = el('button', 'plain', 'Read');
-        w.setAttribute('aria-label', `Read ${x.name}`);
-        w.onclick = async () => {
-          w.disabled = true;
-          const from = { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i };
-          try { await Viewer.open({ name: x.name, data: invoke('file', from).then(d => d.data) }, () => invoke('save_file', from)); } catch (e) { say(String(e), true); }
-          w.disabled = false;
-        };
-        c.append(w);
+        const show = () => Viewer.open({ name: x.name, data: invoke('file', from).then(d => d.data) }, () => invoke('save_file', from), into);
+        act('Read', `Read ${x.name}`, show);
+        const n = c.querySelector('b');
+        n.classList.add('opens'); n.title = 'Read'; n.onclick = show;
       }
-      if (/\.docx$/i.test(x.name)) {
-        const w = el('button', 'plain', 'Open in Write');
-        w.setAttribute('aria-label', `Open ${x.name} in Write`);
-        w.onclick = async () => {
-          w.disabled = true;
-          try {
-            const p = await invoke('file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i }), g = groups.find(g => g.members.some(q => q.addr === m.addr.toLowerCase()));
-            await Papers.openFile({ name: x.name, data: p.data }, g && { group: g.id, file: stem(x.name) }, letter_(m), true);
-          } catch (e) { say(String(e), true); }
-          w.disabled = false;
-        };
-        c.append(w);
-      }
+      if (into) act('Open in Write', `Open ${x.name} in Write`, into);
       c.append(b);
     });
     draw();
@@ -1354,9 +1343,10 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.11', items: [
+const NEWS = { id: '0.12', items: [
+  ['clip', 'Read files beside your mail', 'Press Read at a PDF, PowerPoint, Word, Excel, text or picture file. It opens on the right, and the line between the two can be dragged.'],
+  ['people', 'Press any address', 'Every address in a message opens the person, with their mail and files and Add contact.'],
   ['papers', 'Tables you can pull', 'Drag the line between two columns or rows. More has all borders, three lines, and columns of equal width.'],
-  ['clip', 'Read PDF files and slides beside your mail', 'Press Read at a PDF or a PowerPoint file. It opens on the right, and the line between the two can be dragged.'],
   ['folder', 'Share a paper or a folder', 'Press Share, choose from the list, and send the link. Whoever has it can write along, in a browser or in Scholia.'],
   ['papers', 'Attach from Write', 'Attach files in a message can take papers straight from Write, as Word documents.'],
   ['people', 'Needs your reply', 'Only mail addressed to you is there. Mail with you in copy is marked Cc and has its own part of the inbox.'],

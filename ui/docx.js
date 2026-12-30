@@ -182,7 +182,8 @@ const DOCX = (() => {
   }
 
   // ---- Reading
-  function read(list) {
+  // `whole` keeps the list of references as it stands in the file, for reading only.
+  function read(list, whole) {
     const files = new Map(list.map(f => [f.name.replace(/^\//, ''), f.data])), part = n => files.has(n) ? xml(text(files.get(n))) : null;
     const root = part('_rels/.rels'), main = [...(root?.documentElement.children || [])].find(r => /\/officeDocument$/.test(r.getAttribute('Type')))?.getAttribute('Target')?.replace(/^\//, '') || 'word/document.xml';
     const doc = part(main);
@@ -227,7 +228,7 @@ const DOCX = (() => {
         f.open = false;
         if (quiet) return true;
         const s = /ZOTERO_ITEM/.test(f.code) && cited(f.code);
-        if (s) { out.append(s); quiet = 1; f.chip = s; } else if (/ZOTERO_BIBL/.test(f.code)) { quiet = 1; bibl = true; } else { out.append(chip(f.runs.join('') + raw(r))); f.kept = true; }
+        if (s) { out.append(s); quiet = 1; f.chip = s; } else if (!whole && /ZOTERO_BIBL/.test(f.code)) { quiet = 1; bibl = true; } else { out.append(chip(f.runs.join('') + raw(r))); f.kept = true; }
         return true;
       }
       if (type === 'end' && f) {
