@@ -29,6 +29,7 @@ const ICONS = {
   drafts: 'M4 16l.8-3.300 8.700-8.700 2.500 2.500-8.700 8.700zM11.800 5.700l2.500 2.500',
   sent: 'M3 4l14 6-14 6 2-6zM5 10h6',
   flag: 'M5 17V3.500M5 4.200c3-1.700 5.500 1.700 10 0v7c-4.500 1.700-7-1.700-10 0',
+  bell: 'M10 3a4.600 4.600 0 0 0-4.600 4.600c0 3.600-1.400 4.700-1.900 5.400h13c-.5-.7-1.900-1.800-1.900-5.400A4.600 4.600 0 0 0 10 3zM8.300 15.600a1.800 1.800 0 0 0 3.400 0',
   clip: 'M15.500 9.300l-5.600 5.600a3.300 3.300 0 0 1-4.700-4.700l6-6a2.200 2.200 0 0 1 3.100 3.100l-5.900 5.900a1.100 1.100 0 0 1-1.600-1.600l5.200-5.200',
   aside: 'M3.500 4h13v3.500h-13zM4.500 7.500V16h11V7.500M8 10.500h4',
   groups: 'M9 6.500a2.300 2.300 0 1 1-4.600 0 2.300 2.300 0 0 1 4.600 0M15.600 6.500a2.300 2.300 0 1 1-4.600 0 2.300 2.300 0 0 1 4.600 0M2.500 15.500c.2-3 1.800-4.500 4.200-4.500 1.500 0 2.700.6 3.300 1.700.6-1.100 1.800-1.700 3.300-1.700 2.400 0 4 1.500 4.200 4.500M10 12.700v3',
@@ -426,6 +427,23 @@ function sizes() {
   box.append(el('h2', '', 'Text size'), row);
   return box;
 }
+// The icon in the menu bar and the notices about new mail.
+function alerts() {
+  const box = el('div'), card = el('div', 'manner alerts_'), mac = /Mac/.test(navigator.platform);
+  const row = (key, title, text) => {
+    const l = el('label', 'switch_'), i = el('input'), t = el('span');
+    i.type = 'checkbox';
+    i.checked = prefs[key] !== false;
+    i.onchange = () => set_prefs('set_alerts', { tray: prefs.tray !== false, notices: prefs.notices !== false, [key]: i.checked });
+    t.append(el('b', '', title), el('span', 'small', text));
+    l.append(i, t);
+    return l;
+  };
+  card.append(row('tray', mac ? 'Number in the menu bar' : 'Icon near the clock', mac ? 'A small icon with the number of messages to read. Press it for the newest ones.' : 'Shows the number of messages to read. With the icon on, Scholia keeps checking your mail after you close its window.'),
+    row('notices', 'Notifications for new mail', `Only for mail that is worth reading, never for mail that is set aside. If none appear, allow Scholia in ${mac ? 'System Settings' : 'the Windows settings'} under Notifications.`));
+  box.append(el('h2', '', 'New mail'), card);
+  return box;
+}
 function accounts(box) {
   box.append(sizes(), el('h2', '', 'Mailboxes'));
   for (const a of view.accounts) {
@@ -450,11 +468,11 @@ function accounts(box) {
   m.id = 'more';
   b.onclick = () => { adding = true; draw(); $('user-in').focus(); };
   m.append(b);
-  box.append(m, ...(view.accounts.length > 1 ? [sends_from()] : []), writing(), sharing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
+  box.append(m, ...(view.accounts.length > 1 ? [sends_from()] : []), alerts(), writing(), sharing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.12';
+const VERSION = '0.13';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -1343,7 +1361,8 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.12', items: [
+const NEWS = { id: '0.13', items: [
+  ['bell', 'See new mail at a glance', 'A small icon shows how many messages wait for you, and new mail worth reading gives a notification. Both can be switched off in Settings.'],
   ['clip', 'Read files beside your mail', 'Press Read at a PDF, PowerPoint, Word, Excel, text or picture file. It opens on the right, and the line between the two can be dragged.'],
   ['people', 'Press any address', 'Every address in a message opens the person, with their mail and files and Add contact.'],
   ['papers', 'Tables you can pull', 'Drag the line between two columns or rows. More has all borders, three lines, and columns of equal width.'],
@@ -1647,8 +1666,22 @@ $('sign-in').onsubmit = async e => {
   view = await invoke('list');
   if (WEB) return web_start();
   draw();
+  await listen('pressed', pressed);
+  pressed();
   if (view.accounts.length) refresh();
 })();
+// A message chosen in the menu bar or on a notice, or the wish to write one.
+async function pressed() {
+  const x = await invoke('pressed');
+  if (!x) return;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  if (x.new) return write({});
+  const find = () => view.rows.find(m => same(m, x));
+  if (!find()) view = await invoke('list');
+  const m = find();
+  if (!m) return say('This message is no longer in your inbox.', true);
+  if (await go('inbox') !== false) read(m);
+}
 // In a browser there is only the part for papers. The link says which folder.
 async function web_name() { const name = await ask_name('Your name', 'It is shown to the others and on your comments', prefs.author, 'Save'); if (name) { await set_prefs('set_author', { name }); view = await invoke('list'); draw(); } }
 // A guide beside the paper for people who come here through a link. Pressing a line shows the button it is about.

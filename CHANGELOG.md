@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.13.0: a number in the menu bar, and notifications
+
+- Mac: a small icon in the menu bar shows how many messages wait to be read. Its menu lists the newest ones, and starts a new message.
+- Windows: the same icon sits near the clock. Scholia keeps checking your mail there after its window is closed. Quit is in the menu of the icon.
+- New mail worth reading gives a notification, and a press on it opens the message. Mail that is set aside never does. More than three messages at once share one notification.
+- Both can be switched off in Settings, under New mail.
+
 ## 2026-12-30, version 0.12.0: Word files, sheets, text and pictures open beside your mail
 
 - "Read", or a press on the file's name, now also opens Word, Excel, CSV, text, LaTeX and picture files in the pane on the right. Tracked changes, comments, notes, tables and equations of Word files are shown. "Open in Write" stays, next to it and in the pane.

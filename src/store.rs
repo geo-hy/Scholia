@@ -183,13 +183,37 @@ impl State {
 
     /// Unread messages that are worth a number on the app icon.
     pub fn unread(&self, now: i64) -> i64 {
-        self.rows(now).iter().filter(|r| r.unread && !matches!(r.place, Place::Aside(_))).count() as i64
+        self.to_read(now).len() as i64
+    }
+
+    pub fn to_read(&self, now: i64) -> Vec<Row<'_>> {
+        self.rows(now).into_iter().filter(|r| r.unread && !matches!(r.place, Place::Aside(_))).collect()
+    }
+
+    /// Messages to read that came after `was`. The first reading of a mailbox is not news, and neither is old mail moved back to the inbox.
+    pub fn news(&self, was: &State, now: i64) -> Vec<Row<'_>> {
+        let Some(last) = was.messages.iter().map(|m| m.uid).max().filter(|_| was.validity == self.validity) else { return vec![] };
+        let own = |a: &str| [&self.user, &self.alias].iter().any(|u| u.eq_ignore_ascii_case(a));
+        self.to_read(now).into_iter().filter(|r| r.uid > last && r.date > now - 2 * 86400 && !own(r.addr)).collect()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tells_only_about_new_mail_worth_reading() {
+        let m = |uid, addr: &str, unread, unsubscribe| Msg { uid, addr: addr.into(), unread, unsubscribe, date: 1_000_000, ..Default::default() };
+        let st = |messages| State { user: "me@x.org".into(), validity: Some(3), messages, ..Default::default() };
+        let was = st(vec![m(1, "ann@x.org", true, false)]);
+        let new = st(vec![m(1, "ann@x.org", true, false), m(2, "bo@x.org", true, false), m(3, "bo@x.org", false, false), m(4, "shop@x.org", true, true), m(5, "ME@x.org", true, false)]);
+        let uids = |a: &State, b: &State, now| a.news(b, now).iter().map(|r| r.uid).collect::<Vec<_>>();
+        assert_eq!(uids(&new, &was, 1_000_100), [2]);
+        assert!(uids(&new, &new, 1_000_100).is_empty() && uids(&new, &st(vec![]), 1_000_100).is_empty());
+        assert!(uids(&new, &was, 1_000_000 + 3 * 86400).is_empty());
+        assert!(uids(&new, &State { validity: Some(4), ..was.clone() }, 1_000_100).is_empty());
+    }
 
     #[test]
     fn only_wanted_mail_is_counted() {

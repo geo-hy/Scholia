@@ -1,8 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod alerts;
 use core_mail::{compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, servers, store::{Server, State}};
 use serde_json::{json, Value};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
@@ -38,6 +39,15 @@ struct App {
     drafts: Mutex<Vec<Draft>>,
     /// Goes up when a sign-in is given up.
     attempt: AtomicU64,
+    /// Whether the icon in the menu bar and the notices are on.
+    tray: AtomicBool,
+    notify: AtomicBool,
+    /// The unread messages that the icon shows now.
+    heads: Mutex<Option<Vec<alerts::Head>>>,
+    /// Messages with a notice that is still there.
+    told: Mutex<Vec<String>>,
+    /// What was pressed in the icon's menu or on a notice, until the window takes it.
+    pressed: Mutex<Option<Value>>,
 }
 
 /// The imap crate panics on some answers it does not expect. The connection is then of no use, but the app goes on.
@@ -225,13 +235,17 @@ impl Account {
     }
 }
 
+fn heads_(user: &str, rows: Vec<core_mail::store::Row>) -> Vec<alerts::Head> {
+    rows.iter().map(|r| alerts::Head { acct: user.into(), uid: r.uid, name: if r.name.is_empty() { r.addr } else { r.name }.into(), subject: r.subject.into(), excerpt: r.excerpt.into(), date: r.date }).collect()
+}
+
 fn view(h: &AppHandle) -> Value {
     let app = h.state::<App>();
     let accounts = lock(&app.accounts).clone();
     let mut known = std::collections::BTreeSet::new();
     let mut people = std::collections::BTreeMap::new();
     let mut names = std::collections::BTreeMap::new();
-    let (mut unread, mut rows, mut removed, mut events, mut list) = (0, vec![], vec![], vec![], vec![]);
+    let (mut heads, mut rows, mut removed, mut events, mut list) = (vec![], vec![], vec![], vec![], vec![]);
     for a in &accounts {
         let s = lock(&a.state);
         let tag = |v: Value| {
@@ -239,7 +253,7 @@ fn view(h: &AppHandle) -> Value {
             v["acct"] = json!(a.user);
             v
         };
-        unread += s.unread(now());
+        heads.extend(heads_(&a.user, s.to_read(now())));
         known.extend(s.known.iter().cloned());
         names.extend(s.names.clone());
         for (addr, p) in &s.people {
@@ -258,10 +272,21 @@ fn view(h: &AppHandle) -> Value {
     rows.sort_by_key(|r| std::cmp::Reverse(r["date"].as_i64()));
     removed.sort_by_key(|r| std::cmp::Reverse(r["at"].as_i64()));
     removed.truncate(20);
+    let unread = heads.len() as i64;
+    alerts::show(h, heads, false);
     if let Some(w) = h.get_webview_window("main") {
         w.set_badge_count((unread > 0).then_some(unread)).ok();
     }
     json!({ "accounts": list, "unread": unread, "rows": rows, "removed": removed, "events": events, "known": known, "people": people, "names": names, "drafts": *lock(&app.drafts) })
+}
+
+/// With the window closed or minimized the system may let its page sleep. The mail is then read here, so that the number and the notices stay right.
+fn unseen(h: &AppHandle, a: &Arc<Account>) {
+    let seen = h.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(true) && !w.is_minimized().unwrap_or(false));
+    if !seen {
+        let (h, user) = (h.clone(), a.user.clone());
+        std::thread::spawn(move || refresh(h, user).ok());
+    }
 }
 
 /// Tells the window when the server has news.
@@ -284,6 +309,7 @@ fn listen(h: AppHandle, a: Arc<Account>) {
                 say(true);
                 while alive() {
                     if mailbox::wait(&mut s)? && alive() {
+                        unseen(&h, &a);
                         h.emit("changed", &a.user).ok();
                     }
                 }
@@ -299,6 +325,7 @@ fn listen(h: AppHandle, a: Arc<Account>) {
                 drop(now);
                 // Mail may have arrived in the gap.
                 if alive() {
+                    unseen(&h, &a);
                     h.emit("changed", &a.user).ok();
                 }
             }
@@ -350,6 +377,7 @@ fn sign_in(h: AppHandle, user: String, password: String, server: Server) -> Res<
     *lock(&a.link) = Some(s);
     *lock(&a.secret) = Some(password);
     lock(&app.accounts).push(a.clone());
+    alerts::ask(&h);
     listen(h.clone(), a);
     Ok(view(&h))
 }
@@ -394,9 +422,10 @@ fn refresh(h: AppHandle, acct: String) -> Res<Value> {
         Ok(new)
     })?;
     if h.state::<App>().account(&acct).is_ok() {
-        a.change(|state| {
+        let news = a.change(|state| {
             // Choices made while the mail was loading are kept.
             let was = std::mem::take(state);
+            let before = State { messages: was.messages.clone(), validity: was.validity, ..Default::default() };
             let same = was.validity == got.validity;
             // Events the person added are only in the current state.
             let events = got.events.iter().filter(|e| e.uid != 0).chain(was.events.iter().filter(|e| e.uid == 0)).cloned().collect();
@@ -405,7 +434,9 @@ fn refresh(h: AppHandle, acct: String) -> Res<Value> {
             if same {
                 (state.opened, state.settled, state.removed, state.flags) = (was.opened, was.settled, was.removed, was.flags);
             }
+            heads_(&acct, state.news(&before, now()))
         })?;
+        alerts::tell(&h, news);
     }
     Ok(view(&h))
 }
@@ -697,6 +728,11 @@ struct Settings {
     copies: std::collections::BTreeMap<String, (PathBuf, u64)>,
     /// The person's own server for shared papers: its address and the code for sharing on it.
     share: Option<(String, String)>,
+    /// The icon in the menu bar, and notices about new mail. Both are on unless switched off.
+    no_tray: bool,
+    no_notices: bool,
+    /// The person was told that closing the window does not end the app (Windows).
+    told_stays: bool,
 }
 
 /// Held while the settings are changed.
@@ -718,13 +754,35 @@ impl Settings {
         }
     }
     fn shown(&self, h: &AppHandle) -> Res<Value> {
-        Ok(json!({ "author": self.author, "folder": self.place(h)?, "own": self.folder.is_some(), "size": self.size.unwrap_or(1.0), "folders": self.folders, "share": self.share }))
+        Ok(json!({ "author": self.author, "folder": self.place(h)?, "own": self.folder.is_some(), "size": self.size.unwrap_or(1.0), "folders": self.folders, "share": self.share, "tray": !self.no_tray, "notices": !self.no_notices }))
     }
 }
 
 #[tauri::command(async)]
 fn settings(h: AppHandle) -> Res<Value> {
     Settings::load(&h).shown(&h)
+}
+
+/// Switches the icon in the menu bar and the notices on or off.
+#[tauri::command(async)]
+fn set_alerts(h: AppHandle, tray: bool, notices: bool) -> Res<Value> {
+    let _held = lock(&SETTINGS);
+    let mut s = Settings::load(&h);
+    (s.no_tray, s.no_notices) = (!tray, !notices);
+    s.save(&h)?;
+    let app = h.state::<App>();
+    app.tray.store(tray, Ordering::SeqCst);
+    if !app.notify.swap(notices, Ordering::SeqCst) {
+        alerts::ask(&h);
+    }
+    alerts::again(&h);
+    s.shown(&h)
+}
+
+/// What the person pressed in the icon's menu or on a notice.
+#[tauri::command(async)]
+fn pressed(h: AppHandle) -> Option<Value> {
+    lock(&h.state::<App>().pressed).take()
 }
 
 #[tauri::command(async)]
@@ -1026,8 +1084,11 @@ fn menus(h: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_dialog::init())
+    let b = tauri::Builder::default();
+    // The app may still run near the clock. Starting it again then only shows its window.
+    #[cfg(windows)]
+    let b = b.plugin(tauri_plugin_single_instance::init(|h, _, _| alerts::front(h)));
+    b.plugin(tauri_plugin_dialog::init())
         .setup(|a| {
             #[cfg(target_os = "macos")]
             menus(a.handle())?;
@@ -1038,16 +1099,24 @@ fn main() {
             files.sort_by_key(|f| (f.as_os_str().len(), f.clone()));
             let accounts: Vec<_> = files.into_iter().map(|f| (State::load(&f), f)).filter(|(s, _)| !s.user.is_empty()).map(|(s, f)| Account::new(f, s)).collect();
             let drafts = std::fs::read(dir.join("drafts.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-            a.manage(App { dir, accounts: Mutex::new(accounts.clone()), drafts: Mutex::new(drafts), attempt: AtomicU64::new(0) });
+            a.manage(App { dir, accounts: Mutex::new(accounts.clone()), drafts: Mutex::new(drafts), attempt: AtomicU64::new(0), tray: AtomicBool::new(true), notify: AtomicBool::new(true), heads: Mutex::new(None), told: Mutex::new(vec![]), pressed: Mutex::new(None) });
+            let set = Settings::load(a.handle());
+            a.state::<App>().tray.store(!set.no_tray, Ordering::SeqCst);
+            a.state::<App>().notify.store(!set.no_notices, Ordering::SeqCst);
+            alerts::start(a.handle());
+            if !accounts.is_empty() {
+                alerts::ask(a.handle());
+            }
+            view(a.handle());
             let tidy = a.state::<App>().dir.clone();
             std::thread::spawn(move || papers::tidy(&tidy));
-            scale(a.handle(), Settings::load(a.handle()).size.unwrap_or(1.0));
+            scale(a.handle(), set.size.unwrap_or(1.0));
             for x in accounts {
                 listen(a.handle().clone(), x);
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]
@@ -1055,7 +1124,23 @@ fn main() {
                 api.prevent_close();
                 w.hide().ok();
             }
-            #[cfg(not(target_os = "macos"))]
+            // On Windows it goes on near the clock, as long as there is an icon to end it with.
+            #[cfg(windows)]
+            if let tauri::WindowEvent::CloseRequested { api, .. } = e {
+                let h = w.app_handle();
+                if h.state::<App>().tray.load(Ordering::SeqCst) && !lock(&h.state::<App>().accounts).is_empty() {
+                    api.prevent_close();
+                    w.hide().ok();
+                    let _held = lock(&SETTINGS);
+                    let mut s = Settings::load(h);
+                    if !s.told_stays {
+                        s.told_stays = true;
+                        s.save(h).ok();
+                        alerts::stays(h);
+                    }
+                }
+            }
+            #[cfg(not(any(windows, target_os = "macos")))]
             let _ = (w, e);
         })
         .build(tauri::generate_context!())
@@ -1063,11 +1148,7 @@ fn main() {
         .run(|_a, _e| {
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen { .. } = _e {
-                if let Some(w) = _a.get_webview_window("main") {
-                    w.show().ok();
-                    w.unminimize().ok();
-                    w.set_focus().ok();
-                }
+                alerts::front(_a);
             }
         });
 }
