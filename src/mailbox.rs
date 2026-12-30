@@ -196,10 +196,8 @@ pub fn sync<T: Read + Write>(s: &mut Session<T>, state: &mut State, now: i64) ->
             let (Some(uid), Some(raw)) = (f.uid, f.header()) else { continue };
             let mut m = message::headers(raw, &state.user);
             m.uid = uid;
-            if !state.alias.is_empty() && m.with.contains(&state.alias) {
-                m.direct = true;
-                m.with.retain(|a| *a != state.alias);
-            }
+            (m.direct, m.cc) = message::addressed(raw, &[&state.user, &state.alias]);
+            m.with.retain(|a| !a.eq_ignore_ascii_case(&state.alias));
             if !m.bulk {
                 names.extend(message::recipients(raw).into_iter().filter(|(_, n)| !n.is_empty()));
             }

@@ -51,6 +51,14 @@ pub fn headers(raw: &[u8], me: &str) -> Msg {
     }
 }
 
+/// Whether one of the person's own addresses is under To, or else under Cc.
+pub fn addressed(raw: &[u8], own: &[&str]) -> (bool, bool) {
+    let Some(m) = MessageParser::default().parse(raw) else { return (false, false) };
+    let any = |l: Vec<String>| l.iter().any(|a| own.iter().any(|o| !o.is_empty() && a.eq_ignore_ascii_case(o)));
+    let direct = any(addresses(m.to()));
+    (direct, !direct && any(addresses(m.cc())))
+}
+
 /// Who a sent message went to, and which message it answered.
 pub fn sent(raw: &[u8]) -> (Vec<String>, Option<String>) {
     let Some(m) = MessageParser::default().parse(raw) else { return Default::default() };
@@ -329,6 +337,17 @@ mod tests {
         let cut = raw.find("section3.docx").unwrap() - 60;
         assert_eq!(list(&raw.as_bytes()[..cut]), ["PDF Fig 1.PDF"]);
         assert_eq!(attached(b"From: a@x.org\r\n\r\nHello"), (vec![], false));
+    }
+
+    #[test]
+    fn a_copy_is_not_addressed_to_the_person() {
+        let own = ["me@x.org", "me.alias@x.org"];
+        let go = |to: &str, cc: &str| addressed(format!("From: a@x.org\r\nTo: {to}\r\nCc: {cc}\r\nSubject: Hi\r\n\r\n").as_bytes(), &own);
+        assert_eq!(go("Bo <bo@x.org>", "Me.Alias@x.org"), (false, true));
+        assert_eq!(go("bo@x.org, me.alias@x.org", "c@x.org"), (true, false));
+        assert_eq!(go("me@x.org", "me.alias@x.org"), (true, false));
+        assert_eq!(go("bo@x.org", "c@x.org"), (false, false));
+        assert_eq!(addressed(b"From: a@x.org\r\nCc: c@x.org\r\n\r\n", &["me@x.org", ""]), (false, false));
     }
 
     const MAIL: &str = "From: =?utf-8?B?5rmW5rOK?= <a@x.org>\r\nTo: Me <ME@x.org>\r\nSubject: Hello\r\nIn-Reply-To: <1@x>\r\nList-Unsubscribe: <https://x.org/u>\r\nPrecedence: Bulk\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<style>p{color:red}</style><p style=\"color:red;position:fixed;background-image:url(https://t.example/a)\" onclick=\"x()\">Hi\u{34f} there <img src=\"https://t.example/p.gif\"><a href=\"javascript:x()\">bad</a> <a href=\"https://ok.example\">ok</a></p><script>x()</script>\r\n--b\r\nContent-Type: application/pdf\r\nContent-Disposition: attachment; filename=\"../../a.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8=\r\n--b--\r\n";

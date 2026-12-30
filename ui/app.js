@@ -115,6 +115,7 @@ function face(m) {
 function marks(m) {
   const list = [...new Set((m.files || []).map(f => f.kind))], out = list.slice(0, 2).map(k => { const c = el('span', 'mark-file'); c.append(icon('clip'), k); return c; });
   if (list.length > 2) out.push(el('span', 'mark-file', `+${list.length - 2}`));
+  if (m.cc) { const c = el('span', 'mark-file', 'Cc'); c.title = 'You only got a copy'; out.unshift(c); }
   if (m.invite) { const c = el('span', 'mark-file invite'); c.append(icon('calendar'), 'Invite'); out.push(c); }
   return out;
 }
@@ -268,10 +269,10 @@ function sieves() {
 function inbox(box) {
   // A flag keeps a message in sight, even one that was set aside.
   const all = (sieve === 'flagged' ? view.rows.filter(mine) : shown()).filter(m => (page === 'inbox' || m.kind === page) && SIEVES[sieve][1](m));
-  const groups = page === 'inbox' ? [['Needs your reply', all.filter(m => m.place === 'reply')], ...Object.keys(KINDS).map(k => [KINDS[k], all.filter(m => m.place !== 'reply' && m.kind === k)])] : [['', all]];
-  for (const [name, list] of groups) {
+  const copied = m => m.cc && m.kind === 'people', groups = page === 'inbox' ? [['Needs your reply', all.filter(m => m.place === 'reply')], ['Network', all.filter(m => m.place !== 'reply' && copied(m)), 'You are in copy'], ...Object.keys(KINDS).map(k => [KINDS[k], all.filter(m => m.place !== 'reply' && !copied(m) && m.kind === k)])] : [['', all]];
+  for (const [name, list, note] of groups) {
     if (!list.length) continue;
-    if (name) { const h = el('h2', name === 'Needs your reply' ? 'reply' : '', name); h.append(el('span', '', list.length)); box.append(h); }
+    if (name) { const h = el('h2', name === 'Needs your reply' ? 'reply' : '', name); h.append(el('span', '', list.length), ...(note ? [el('small', '', note)] : [])); box.append(h); }
     box.append(...list.map(row));
   }
   if (page === 'inbox') box.prepend(...strays());
@@ -453,7 +454,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.8';
+const VERSION = '0.8.1';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});

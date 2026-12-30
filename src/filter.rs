@@ -22,6 +22,9 @@ pub struct Msg {
     pub answered: bool,
     /// Addressed to the account itself, not only through a list or a blind copy.
     pub direct: bool,
+    /// The account only gets a copy: it is under Cc and not under To.
+    #[serde(default)]
+    pub cc: bool,
     /// Gmail's own tab: "promotions", "social" or "forums".
     pub tab: Option<String>,
     pub unsubscribe: bool,
@@ -322,6 +325,8 @@ mod tests {
         assert_eq!(go(&ann), Reply);
         assert_eq!(place(&Msg { answered: true, ..ann.clone() }, None, true, NOW), Notice);
         assert_eq!(place(&tab("promotions", ann.clone()), None, true, NOW), Reply);
+        // Whoever only gets a copy is not asked, even when the words ask something.
+        assert_eq!(go(&Msg { direct: false, cc: true, ..ann.clone() }), Notice);
         assert_eq!(go(&m("ann@uni.example", "Seminar on Thursday")), Notice);
         assert_eq!(go(&m("li@uni.edu.cn", "论文初稿，能否周四前看一下")), Reply);
         assert_eq!(go(&m("office@uni.edu.cn", "关于举办学术讲座的通知，请各位老师同学参加，请您准时")), Notice);

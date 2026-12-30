@@ -2303,6 +2303,14 @@ const Papers = (() => {
   };
   // Buttons above the page must not take the cursor out of the text.
   $('p-bar').onmousedown = e => e.preventDefault();
+  // In a very narrow pane the tools can be moved sideways, with the wheel, two fingers or the arrows at the ends.
+  const bar_ = $('p-bar'), [less_, more_] = bar_.querySelectorAll('.slide');
+  const ends_ = () => { const left = bar_.scrollWidth - bar_.clientWidth; less_.classList.toggle('on', left > 1 && bar_.scrollLeft > 1); more_.classList.toggle('on', left > 1 && bar_.scrollLeft < left - 1); };
+  less_.onclick = () => bar_.scrollBy({ left: -160, behavior: 'smooth' });
+  more_.onclick = () => bar_.scrollBy({ left: 160, behavior: 'smooth' });
+  bar_.addEventListener('scroll', ends_, { passive: true });
+  bar_.addEventListener('wheel', e => { if (bar_.scrollWidth > bar_.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { bar_.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+  new ResizeObserver(ends_).observe(bar_);
   for (const [id, cmd] of [['p-b', 'bold'], ['p-i', 'italic'], ['p-sup', 'superscript'], ['p-sub', 'subscript']]) $(id).onclick = () => act(cmd);
   $('p-style').onclick = () => menu($('p-style'), '', [['p', 'Text'], ['h2', 'Heading 1'], ['h3', 'Heading 2'], ['h4', 'Heading 3'], ['h1', 'Title']], '', restyle);
   $('p-fig').onclick = () => { place = 'figure'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };

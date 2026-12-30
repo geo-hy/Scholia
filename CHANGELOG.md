@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.8.1: mail in copy, the toolbar in narrow panes
+
+- "Needs your reply" only has mail that is addressed to you. Mail that went to someone else with a copy to you, also to your alias, is marked "Cc" and stands in a section of its own, "Network".
+- In a narrow pane, such as a supplement beside a paper, all tools of the toolbar can be reached: names become icons earlier, and what still does not fit moves with the wheel, two fingers or the arrows at the ends.
+
 ## 2026-12-30, version 0.8: writing without marks, two colors for revision, shared folders
 
 - Editing writes straight into the text. Tracked changes that are there stay hidden, and the menu shows them when wanted.

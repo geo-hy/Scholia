@@ -98,6 +98,7 @@ pub struct Row<'a> {
     pub flagged: bool,
     pub files: &'a [crate::filter::Attached],
     pub with: &'a [String],
+    pub cc: bool,
     pub invite: bool,
 }
 
@@ -141,6 +142,7 @@ impl State {
                 flagged: self.flags.get(&m.uid).copied().unwrap_or(m.flagged),
                 files: &m.files,
                 with: &m.with,
+                cc: m.cc,
                 invite: m.invite,
             })
             .collect()
