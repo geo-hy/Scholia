@@ -128,12 +128,12 @@ const Papers = (() => {
     await invoke('paper_save', { kind: 'files', doc: { id, title: 'picture', changed: now(), data } });
     return link_(data, id);
   }
-  async function pictures(html) {
+  async function pictures(html, shared) {
     // Papers from earlier versions have the pictures in the text.
     const all = [...new Set(html.match(/src="data:image\/[^"]+"/g) || [])];
     for (const a of all) html = html.split(a).join(`src="${await keepPicture(a.slice(5, -1))}"`);
     for (const id of new Set([...html.matchAll(/src="pic:([\w-]+)"/g)].map(m => m[1]))) {
-      if (!pics.has(id)) try { link_((await invoke('paper_load', { kind: 'files', id })).data, id); } catch (e) { say('A picture of this paper could not be read.', true); }
+      if (!pics.has(id)) try { link_((await invoke('paper_load', { kind: 'files', id })).data, id); } catch (e) { if (!shared) say('A picture of this paper could not be read.', true); } // In a shared paper it is still on its way.
       if (pics.has(id)) html = html.split(`src="pic:${id}"`).join(`src="${pics.get(id)}"`);
     }
     return html;
@@ -526,7 +526,7 @@ const Papers = (() => {
     let html, joined;
     const now_shared = () => by_place(held.get(d.id)).filter(([, x]) => x.h !== null);
     // A shared paper is read from what was agreed last, as others may have changed it in between.
-    do { if (d.shared && held.get(d.id)?.size) { joined = now_shared().map(([, x]) => x.h).join(''); Object.assign(d, JSON.parse(held.get(d.id).get('').h)); } html = clean(await pictures(joined ?? d.html)); } while (joined !== undefined && held.get(d.id)?.size && joined !== now_shared().map(([, x]) => x.h).join(''));
+    do { if (d.shared && held.get(d.id)?.size) { joined = now_shared().map(([, x]) => x.h).join(''); Object.assign(d, JSON.parse(held.get(d.id).get('').h)); } html = clean(await pictures(joined ?? d.html, d.shared)); } while (joined !== undefined && held.get(d.id)?.size && joined !== now_shared().map(([, x]) => x.h).join(''));
     doc = d;
     page_.dataset.of = d.id;
     loose_ = loose;
@@ -1373,7 +1373,7 @@ const Papers = (() => {
   async function hold_(p, f) {
     const d = doc?.id === p.id ? (await save(), doc) : await invoke('paper_load', { kind: 'papers', id: p.id });
     // Pictures inside the text become files, which can be sent on their own.
-    if (doc !== d && /src="data:image/.test(d.html)) d.html = stored_(await pictures(d.html));
+    if (doc !== d && /src="data:image/.test(d.html)) d.html = stored_(await pictures(d.html, d.shared));
     d.shared = f.id; if (!f.one) d.folder = f.name;
     f.out = (f.out || []).filter(x => x !== d.id);
     home_.set(d.id, f.id);
@@ -2366,7 +2366,7 @@ const Papers = (() => {
         r.append(el('span', '', name), el('span', 'val', `${v.toLocaleString('en')} of ${max.toLocaleString('en')} ${unit}`), bar);
         box.append(r);
       }
-      box.append(el('p', 'small', `${c.words.toLocaleString('en')} words, ${c.shown_} figures and tables, ${c.refs} references.`));
+      box.append(el('p', 'small', `${c.words.toLocaleString('en')} words, ${c.shown_} ${c.shown_ === 1 ? 'figure or table' : 'figures and tables'}, ${c.refs} ${c.refs === 1 ? 'reference' : 'references'}.`));
       const missing = [...new Set(NUMBERS.names(page_, facts).filter(r => !r.gone && !own_item(r) && !(r.series === 'S' && !doc.main)).map(say_name))], named_in = new Set(NUMBERS.names(page_, facts).filter(r => !r.gone).map(r => `${r.kind}|${r.n}`)), quiet = known_.filter(x => x.kind !== 'eq' && x.n && !named_in.has(`${x.kind}|${x.n}`)).map(say_name);
       if (Object.keys(doc.refs || {}).length && page_.querySelector('.cite') && !page_.querySelector('.refs')) { box.append(el('h2', '', 'No reference list'), el('p', 'small', 'The text cites works, but they are not listed at the end.')); const b = el('button', 'soft', 'Add the reference list'); b.onclick = () => { mark(true); const l = el('div', 'refs'); l.contentEditable = 'false'; page_.append(l, Object.assign(el('p'), { innerHTML: '<br>' })); format(); panel(); touched(); l.scrollIntoView({ block: 'start' }); }; box.append(b); }
       if (missing.length) { box.append(el('h2', '', 'Named, but not in the paper')); for (const t of missing) box.append(el('p', 'todo', t)); }
@@ -2413,8 +2413,8 @@ const Papers = (() => {
   // The name stays below the list, however long that is.
   function named() {
     const low = localStorage.noname === 'yes', b = $('w-fold');
-    $('p-who').hidden = side !== 'changes';
-    $('p-who').classList.toggle('low', low);
+    $('p-mine').hidden = side !== 'changes';
+    $('p-mine').classList.toggle('low', low);
     b.title = low ? 'Show your name on changes' : 'Hide';
     b.setAttribute('aria-label', b.title);
     b.setAttribute('aria-expanded', String(!low));

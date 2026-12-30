@@ -10,6 +10,17 @@ Early version, tested on macOS with Gmail and one Chinese university mailbox. Th
 
 The newest version for Mac and Windows is under [Releases](https://github.com/geo-hy/scholia/releases). Each release is named by its date and what changed, and says how to install it.
 
+## Screens
+
+All names, messages and data in these pictures are invented.
+
+<table>
+<tr><td width="50%"><img src="docs/inbox.png" alt="Inbox: what needs a reply comes first"><br>Inbox: what needs a reply comes first</td><td width="50%"><img src="docs/calendar.png" alt="Calendar: a deadline found in a message"><br>Calendar: a deadline found in a message</td></tr>
+<tr><td width="50%"><img src="docs/network.png" alt="Network: who writes with whom in a group"><br>Network: who writes with whom in a group</td><td width="50%"><img src="docs/teamwork.png" alt="Teamwork: several people in one paper"><br>Teamwork: several people in one paper</td></tr>
+<tr><td width="50%"><img src="docs/supplement.png" alt="Manuscript and supplement side by side"><br>Manuscript and supplement side by side</td><td width="50%"><img src="docs/review.png" alt="Suggestions and comments"><br>Suggestions and comments</td></tr>
+<tr><td width="50%"><img src="docs/zotero.png" alt="Citations from Zotero"><br>Citations from Zotero</td><td width="50%"><img src="docs/templates.png" alt="Journal templates"><br>Journal templates</td></tr>
+</table>
+
 ## What it does
 
 - Sorts mail by sender and purpose: people, research, travel, transfers, bills, parcels, security, home

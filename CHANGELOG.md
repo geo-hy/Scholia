@@ -2,6 +2,14 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.15.2: see where your co-authors are, and your name on changes
+
+- In a shared paper, the names of the others stand beside the paragraph they are in at all times. Before, they were only there while Review was open.
+- "Your name on changes" is back at the bottom of Review.
+- Line numbers stay beside their lines while Review is open.
+- No warning any more about a picture that is still on its way in a shared paper.
+- The README shows the main screens.
+
 ## 2026-12-30, version 0.15.1: small windows that stay in sight, a steady sidebar, and templates from the publishers
 
 - The bubble of an event, menus and other small windows always open as a whole inside the window, and move along when it gets smaller.
