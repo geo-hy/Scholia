@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.9.3: name a document at the top
+
+- The name of an open document has a small pencil. Click it to change the name, which is also the name of saved files.
+
 ## 2026-12-30, version 0.9.2: choose the folder first
 
 - New paper and Open a Word document ask which folder the paper goes in. Without a choice it goes to Temporary.

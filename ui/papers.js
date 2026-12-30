@@ -814,6 +814,7 @@ const Papers = (() => {
     const t = page_.querySelector('h1');
     doc.title = t ? text_(t).trim() : doc.title;
     $('p-title').textContent = named_(doc);
+    $('p-named').setAttribute('aria-label', `Rename ${named_(doc)}`);
   }
   // New headings, paragraphs and captions take the styles of the journal's file.
   const style_of = e => e.dataset.ppr?.match(/<w:pStyle w:val="([^"]*)"/)?.[1] || '';
@@ -2354,6 +2355,33 @@ const Papers = (() => {
   });
   $('p-back').onclick = () => go('papers');
   $('p-new').onclick = () => start_in('');
+  // The name at the top can be changed in its place. Return or a click elsewhere keeps it, Escape does not.
+  $('p-named').append(icon('drafts'));
+  let naming_ = null;
+  $('p-named').onclick = () => {
+    const i = $('p-rename'), old = named_(doc);
+    naming_ = doc;
+    i.value = old === 'Untitled' ? '' : old;
+    i.placeholder = 'Name of this document';
+    i.style.width = `${Math.max(240, Math.min(520, $('p-named').offsetWidth + 40))}px`;
+    $('p-named').hidden = true; i.hidden = false;
+    i.focus(); i.select();
+  };
+  const named_now = async keep => {
+    const d = naming_, i = $('p-rename'), name = i.value.trim();
+    if (!d) return;
+    naming_ = null;
+    i.hidden = true; $('p-named').hidden = false;
+    if (!keep || d !== doc || !name || name === named_(d)) return;
+    d.label = name;
+    $('p-title').textContent = name;
+    dirty = true;
+    if (!loose_) { await save(); await lists(); }
+    tab_(d, loose_);
+    draw();
+  };
+  $('p-rename').onblur = () => named_now(true);
+  $('p-rename').onkeydown = e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); named_now(e.key === 'Enter'); page_.focus({ preventScroll: true }); } };
   $('t-no').onclick = () => $('tpl').close();
   const choose_word = to => { place = to; $('p-pick').accept = '.docx'; $('p-pick').multiple = true; $('p-pick').click(); };
   $('p-open').onclick = () => open_where($('p-open'));
