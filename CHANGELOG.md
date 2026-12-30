@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.14.2: folders first in Papers
+
+- Papers shows the folders first. The temporary area is below them.
+- The menu of a paper in a shared folder also has "Stop sharing", or "Leave" for people who were invited.
+- An empty paragraph keeps its height when the paragraph marks are shown.
+
 ## 2026-12-30, version 0.14.1: lists, selection and Stop sharing in Write
 
 - Bullets and Numbers stay where they are put, also in a shared paper. Before, the list was made inside a paragraph and fell apart when the paper was read again. Pressing the same choice again turns the lines back into text.

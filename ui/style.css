@@ -289,3 +289,4 @@ dialog select,.manner select{appearance:none;width:100%;height:40px;margin-top:6
 
 #p-page.marks [data-tail]:not(.blank)::after{margin-top:-1lh}.split{display:flex;flex:none}.split #p-save-more{border-left:1px solid #DDD7CC}
 #p-page.marks :is(p,h1,h2,h3,h4):empty:not(.blank)::after{position:static}
+.folder:first-child{margin-top:12px}

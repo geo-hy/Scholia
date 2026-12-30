@@ -230,7 +230,7 @@ const Papers = (() => {
       x.append(icon('more'));
       x.setAttribute('aria-label', `More for ${named_(p)}`);
       x.setAttribute('aria-haspopup', 'menu');
-      x.onclick = () => menu(x, '', [['name', 'Rename…'], ['folder', 'Move to a folder'], ['past', 'Earlier versions…'], null, ...(f?.one ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['drop', 'Remove']], '', k => k === 'share' ? share_what('p:' + p.id) : LINKS[k] ? LINKS[k](f) : DEEDS[k](p, x));
+      x.onclick = () => menu(x, '', [['name', 'Rename…'], ['folder', 'Move to a folder'], ['past', 'Earlier versions…'], null, ...(f?.one ? link_menu(f) : [['share', 'Share…', 'Write in it together'], ...(f ? [['stop', f.owner ? 'Stop sharing…' : 'Leave…', `The folder ${f.name}`]] : [])]), null, ['drop', 'Remove']], '', k => k === 'share' ? share_what('p:' + p.id) : LINKS[k] ? LINKS[k](f) : DEEDS[k](p, x));
       item.oncontextmenu = e => { e.preventDefault(); x.click(); };
       item.draggable = true;
       item.ondragstart = e => { e.dataTransfer.setData('text/scholia-paper', p.id); e.dataTransfer.effectAllowed = 'move'; };
@@ -285,7 +285,7 @@ const Papers = (() => {
       s.ondragleave = e => { if (!s.contains(e.relatedTarget)) s.classList.remove('over'); };
       s.ondrop = e => { if (!ours(e)) return; e.preventDefault(); s.classList.remove('over'); const p = list.find(p => p.id === e.dataTransfer.getData('text/scholia-paper')); if (p) put_in(p, real ? name : ''); };
       if (!closed && real) s.append(...papers.map(row));
-      // The temporary area shows a few rows and scrolls, so that the folders below stay in sight.
+      // The temporary area shows a few rows and scrolls, so that the page stays short.
       if (!closed && !real && waiting_.length + papers.length) {
         const few = el('div', 'few');
         few.append(...waiting_.map(unsaved), ...papers.map(row));
@@ -297,8 +297,8 @@ const Papers = (() => {
       box.append(s);
     };
     if (!list.length && !waiting_.length && !folders_().length) return box.append(el('p', 'empty', 'No papers yet. Start one from a journal template, or open a Word document.'));
-    part('Not in a folder', list.filter(p => !p.folder), false);
     for (const f of folders_()) part(f, list.filter(p => p.folder === f), true);
+    part('Not in a folder', list.filter(p => !p.folder), false);
   }
   // Removed papers.
   let gone_ = null;
