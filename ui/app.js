@@ -454,7 +454,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.10.2';
+const VERSION = '0.10.3';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});

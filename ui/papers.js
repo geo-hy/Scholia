@@ -551,6 +551,8 @@ const Papers = (() => {
     const d = new DOMParser().parseFromString(html, 'text/html');
     d.querySelectorAll('script,style,iframe,object,embed,link,meta,base,form,input,button').forEach(e => e.remove());
     for (const e of d.querySelectorAll('*')) for (const a of [...e.attributes]) if (/^on/i.test(a.name) || (/^(href|src)$/i.test(a.name) && !/^(https?:|mailto:|data:image\/|blob:|pic:[\w-]+$)/i.test(a.value))) e.removeAttribute(a.name);
+    // Color in the same color says nothing.
+    for (const e of [...d.querySelectorAll('.rev .rev')].reverse()) if (e.parentElement.closest('.rev').dataset.ink === e.dataset.ink) e.replaceWith(...e.childNodes);
     return d.body.innerHTML;
   }
   function dress() {
@@ -870,7 +872,7 @@ const Papers = (() => {
     dirty = changedNow = true;
     $('p-saved').textContent = loose_ ? 'Not saved' : '';
     tidy();
-    if (doc.shared) { clearTimeout(sending_); sending_ = setTimeout(() => wires.get(doc?.shared)?.flush(), 250); }
+    if (doc.shared) { const w = wires.get(doc.shared); if (w) w.typed = Date.now(); clearTimeout(sending_); sending_ = setTimeout(() => wires.get(doc?.shared)?.flush(), 250); }
     clearTimeout(saving_);
     saving_ = setTimeout(save, 1200);
     clearTimeout(later_);
@@ -1088,7 +1090,7 @@ const Papers = (() => {
   const share_of = name => [...shares.values()].find(f => f.name === name && !f.one && !f.over);
   // What is shared: a folder, or one paper, which goes by its own name.
   const title_of = f => f.one ? named_((doc?.shared === f.id && doc) || list.find(p => p.shared === f.id) || { title: f.called || f.name }) : f.called || f.name;
-  const plain_ = h => /^<div[^>]*class="refs/.test(h) ? REFS : stored_(h).replace(/ data-far="\d+"/, '').replace(/^(<[^>]*class="[^"]*?)\s?\blit\b/, '$1');
+  const plain_ = h => /^<div[^>]*class="refs/.test(h) ? REFS : SHARE.even(stored_(h)).replace(/ data-far="\d+"/, '').replace(/^(<[^>]*class="[^"]*?)\s?\blit\b/, '$1');
   const by_place = m => [...m].filter(([b]) => b).sort((x, y) => x[1].p < y[1].p ? -1 : x[1].p > y[1].p ? 1 : x[0] < y[0] ? -1 : 1);
   const live_ = d => !!doc && doc.id === d && !!doc.shared && page_.dataset.of === d;
   // Places that already stand in order are kept; the others get a new place between their neighbours.

@@ -31,7 +31,38 @@ const SHARE = (() => {
   }
 
   // ---- Two people changed the same paragraph.
-  const cut = s => s.match(/<[^>]*>|&[#\w]+;|\p{Script=Han}|[\p{L}\p{N}]+|\s+|[^]/gu) || [];
+  const TAG = /<\/?[a-zA-Z](?:[^>"]|"[^"]*")*>/g;
+  // Browsers write the same paragraph in two ways: some leave < and > in attributes as they are. Everyone uses one way here, or each would take the other's for a change.
+  const even = h => typeof h === 'string' && h.includes('="') ? h.replace(TAG, t => t.replace(/"[^"]*"/g, a => a.replace(/</g, '&lt;').replace(/>/g, '&gt;'))) : h;
+  // A paragraph as a row of words, each with its formatting. What cannot be typed in, such as a citation, is one word. Cells and lines of lists stand in the row themselves.
+  const INLINE = /^<\/?(?:span|b|i|u|s|strike|em|strong|sub|sup|ins|del|a|font|mark|small|code)[\s>]/i, FIXED = /\scontenteditable="false"/, VOID = /^<(?:br|img|hr|col|wbr)\b/i;
+  function row(h) {
+    const out = [], on = [];
+    let at = 0, solid = null, deep = 0;
+    const words = s => { for (const w of s.match(/&[#\w]+;|\p{Script=Han}|[\p{L}\p{N}]+|\s+|[^]/gu) || []) out.push({ t: w, m: [...on] }); };
+    for (const x of h.matchAll(TAG)) {
+      const t = x[0], shut = t[1] === '/', void_ = VOID.test(t);
+      if (solid) { if (!void_) deep += shut ? -1 : 1; if (!deep) { out.push({ t: h.slice(solid.at, x.index + t.length), m: [...on], solid: solid.tag }); solid = null; at = x.index + t.length; } continue; }
+      words(h.slice(at, x.index));
+      at = x.index + t.length;
+      if (!shut && !void_ && FIXED.test(t)) { solid = { at: x.index, tag: t }; deep = 1; continue; }
+      if (INLINE.test(t) && !void_) { shut ? on.pop() : on.push(t); continue; }
+      out.push({ t, m: void_ ? [...on] : [], block: !void_ });
+    }
+    words(h.slice(at));
+    return out;
+  }
+  const letters = l => l.flatMap(x => x.block || x.solid || /^[<&]/.test(x.t) ? [x] : [...x.t].map(t => ({ t, m: x.m })));
+  const closing = t => `</${t.match(/^<([\w-]+)/)[1]}>`;
+  function text_of(l) {
+    let out = '', on = [];
+    const to = m => { let k = 0; while (k < on.length && k < m.length && on[k] === m[k]) k++; for (let i = on.length - 1; i >= k; i--) out += closing(on[i]); for (let i = k; i < m.length; i++) out += m[i]; on = m; };
+    for (const x of l) { to(x.m); out += x.t; }
+    to([]);
+    return out;
+  }
+  // Do the cells and lines still open and close as they should?
+  function whole(l) { const on = []; for (const x of l) if (x.block) { const n = x.t.match(/^<\/?([\w-]+)/)[1]; if (x.t[1] !== '/') on.push(n); else if (on.pop() !== n) return false; } return !on.length; }
   function same_runs(a, b) {
     let p = 0, e = 0;
     while (p < a.length && p < b.length && a[p] === b[p]) p++;
@@ -46,30 +77,41 @@ const SHARE = (() => {
     for (let i = e; i > 0; i--) pairs.push([a.length - i, b.length - i]);
     return pairs;
   }
+  // One person added a column while another added a row: every row gets as many cells as the widest.
+  function even_rows(h) {
+    if (!/<tr[\s>]/.test(h) || /(col|row)span="(?!1")/i.test(h)) return h;
+    return h.replace(/<tbody[^>]*>[^]*?<\/tbody>/g, b => { const n = r => (r.match(/<td[\s>]/g) || []).length, most = Math.max(...(b.match(/<tr[\s>][^]*?<\/tr>/g) || ['']).map(n)); return b.replace(/<tr[\s>][^]*?<\/tr>/g, r => r.replace(/<\/tr>$/, '<td><br></td>'.repeat(most - n(r)) + '</tr>')); });
+  }
   function merge(base, mine, theirs) {
     if (mine === theirs || theirs === base) return mine;
     if (mine === base) return theirs;
-    const B = cut(base), M = cut(mine), T = cut(theirs), m = new Map(same_runs(B, M)), t = new Map(same_runs(B, T)), out = [];
+    const B = row(base), M = row(mine), T = row(theirs), w = l => l.map(x => x.solid || x.t), m = new Map(same_runs(w(B), w(M))), t = new Map(same_runs(w(B), w(T))), out = [];
     let b = 0, i = 0, j = 0;
+    const s = l => l.map(x => x.t).join(''), like = (x, y) => s(x) === s(y);
+    // The formatting of a word: whoever changed it.
+    const dressed = (o, x, y) => { const O = o.m.join(''), X = x.m.join(''), one = o.t === x.t ? y : x; return { ...one, m: X === O ? y.m : x.m }; };
     const both = (o, x, y) => {
-      const O = o.join(''), X = x.join(''), Y = y.join('');
-      if (X === Y || Y === O) return X;
-      if (X === O) return Y;
-      // One side only added to the start or the end.
-      if (!O) return X.endsWith(Y) || X.startsWith(Y) ? X : Y.startsWith(X) || Y.endsWith(X) ? Y : Y + X;
-      if (X.startsWith(O) && !Y.includes(O)) return Y + X.slice(O.length);
-      if (Y.startsWith(O) && !X.includes(O)) return X + Y.slice(O.length);
-      return Y + (Y && X && /[\p{L}\p{N}]$/u.test(Y) && /^[\p{L}\p{N}]/u.test(X) ? ' ' : '') + X;
+      if (like(x, y) || like(y, o)) return x;
+      if (like(x, o)) return y;
+      const O = s(o), X = s(x), Y = s(y);
+      if (!O) return X.endsWith(Y) || X.startsWith(Y) ? x : Y.startsWith(X) || Y.endsWith(X) ? y : [...y, ...x];
+      // Letter by letter: what each of them left as it was at the start and at the end. Two changes that do not touch the same letters both count.
+      const [a, c, d] = [o, x, y].map(letters), kept_ = l => { let p = 0, e = 0; while (p < a.length && p < l.length && a[p].t === l[p].t) p++; while (e < a.length - p && e < l.length - p && a.at(-1 - e).t === l.at(-1 - e).t) e++; return [p, a.length - e, l.slice(p, l.length - e)]; }, [p, q, n] = kept_(c), [u, v, z] = kept_(d);
+      if (q <= u || v <= p) return v <= p ? [...a.slice(0, u), ...z, ...a.slice(v, p), ...n, ...a.slice(q)] : [...a.slice(0, p), ...n, ...a.slice(q, u), ...z, ...a.slice(v)];
+      return [...y, ...(Y && X && /(?!\p{Script=Han})[\p{L}\p{N}]$/u.test(Y) && /^(?!\p{Script=Han})[\p{L}\p{N}]/u.test(X) ? [{ t: ' ', m: y.at(-1).m }] : []), ...x];
     };
     while (true) {
       let n = b;
       while (n < B.length && !(m.has(n) && t.has(n))) n++;
       const x = n < B.length ? m.get(n) : M.length, y = n < B.length ? t.get(n) : T.length;
-      out.push(both(B.slice(b, n), M.slice(i, x), T.slice(j, y)));
+      out.push(...both(B.slice(b, n), M.slice(i, x), T.slice(j, y)));
       if (n >= B.length) break;
-      out.push(B[n]); b = n + 1; i = x + 1; j = y + 1;
+      out.push(dressed(B[n], M[x], T[y])); b = n + 1; i = x + 1; j = y + 1;
     }
-    return out.join('');
+    if (whole(out)) return even_rows(text_of(out));
+    // Two people changed the rows or columns of one table in ways that do not fit together. The table of one stays, and the new words of the other go into its last cell.
+    const old = new Set(t.values()), more = T.filter((x, k) => !x.block && !old.has(k) && x.t.trim() && !VOID.test(x.t)), end = M.length - [...M].reverse().findIndex(x => !x.block || /^<(td|li|p)\b/.test(x.t));
+    return text_of(more.length ? [...M.slice(0, end), ...more.flatMap(x => [{ t: ' ', m: [] }, x]), ...M.slice(end)] : M);
   }
 
   // ---- What everyone agrees on. Papers are maps of pieces; the piece "" holds the title, the look and the works cited.
@@ -82,7 +124,7 @@ const SHARE = (() => {
       for (const o of ops) {
         const doc = this.doc(o.d), was = doc.get(o.b);
         if ((was?.seq || 0) !== o.r) continue;
-        const is = { h: o.h, p: o.p, seq };
+        const is = { h: o.b === '' ? o.h : even(o.h), p: o.p, seq };
         doc.set(o.b, is);
         out.push([o.d, o.b, was, is]);
       }
@@ -91,7 +133,7 @@ const SHARE = (() => {
     }
     order(d) { return [...this.doc(d)].filter(([b, x]) => b && x.h !== null).sort((x, y) => x[1].p < y[1].p ? -1 : x[1].p > y[1].p ? 1 : x[0] < y[0] ? -1 : 1); }
     save() { return JSON.stringify({ seq: this.seq, docs: [...this.docs].map(([d, m]) => [d, [...m].map(([b, x]) => [b, x.h, x.p, x.seq])]) }); }
-    static load(s) { const o = JSON.parse(s), t = new Truth(); t.seq = o.seq; for (const [d, m] of o.docs) t.docs.set(d, new Map(m.map(([b, h, p, seq]) => [b, { h, p, seq }]))); return t; }
+    static load(s) { const o = JSON.parse(s), t = new Truth(); t.seq = o.seq; for (const [d, m] of o.docs) t.docs.set(d, new Map(m.map(([b, h, p, seq]) => [b, { h: b === '' ? h : even(h), p, seq }]))); return t; }
   }
 
   // ---- A line to one folder. `mine(d)` gives the pieces as they are here now: Map of piece → { h, p }. `show` puts a piece on the page.
@@ -172,6 +214,9 @@ const SHARE = (() => {
         for (const [b, w] of all) if (w.h !== null && !here.has(b)) ops.push({ d, b, h: null, p: w.p, r: w.seq });
       }
       if (!ops.length) return;
+      // Nobody is typing here, and still there is always something to send: something is wrong, and it must not go on for ever.
+      const t = Date.now();
+      if (t - (this.typed || 0) > 5000) { this.alone = (this.alone || []).filter(x => t - x < 60000); if (this.alone.length >= 40) { clearTimeout(this.rest); this.rest = setTimeout(() => this.flush(), 60000); return; } this.alone.push(t); }
       // A long paper goes in several parcels.
       let size = 0, n = 0;
       while (n < ops.length && (n === 0 || size + (ops[n].h || '').length < 300_000)) size += (ops[n++].h || '').length;
@@ -220,6 +265,6 @@ const SHARE = (() => {
   const pass = (server, code) => `${server.replace(/^https:\/\//, '')}/${code}`;
   const unpass = s => { const m = String(s).trim().match(/^(https?:\/\/)?([\w.-]+(?::\d+)?)\/([\w-]{6,100})$/); return m ? [(m[1] || 'https://') + m[2], m[3]] : null; };
   const code = () => hex(rand(16));
-  return { desk, print, pass, unpass, code, Line, Truth, merge, mix, between, keys, make, link, read };
+  return { even, desk, print, pass, unpass, code, Line, Truth, merge, mix, between, keys, make, link, read };
 })();
 if (typeof module !== 'undefined') module.exports = SHARE;

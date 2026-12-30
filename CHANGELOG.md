@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.10.3: writing together between the Mac app and Chrome
+
+- Fixed: the Mac app and Chrome write some formatting differently, and each took that for a change by the other. A shared paper with Revising or Word formatting was sent back and forth without end, and the text filled up with formatting that nobody made.
+- Papers that were damaged by this are cleaned when they are opened. No words are removed.
+- When two people change the same words at the same moment, the changes are now joined letter by letter, and tables keep even rows.
+- A shared paper can no longer send without end when nobody is typing.
+
 ## 2026-12-30, version 0.10.2: a sharing server can have its own domain
 
 - A sharing server can move to a domain of its own. Links, codes and papers that are shared already change to it by themselves, and old links go on working.
