@@ -331,9 +331,14 @@ main:has(#pdf:not([hidden])) .file-row[data-file]{cursor:pointer;min-height:56px
 .edge__{position:fixed;inset:0;visibility:hidden;pointer-events:none;z-index:-1}
 nav{overflow:hidden;padding-bottom:0}nav .mark{height:62px}#mid{flex:1;min-height:0;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overscroll-behavior:contain;margin:0 -12px;padding:0 12px 10px;scrollbar-width:thin;scrollbar-color:#CFC8BC transparent}#mid>*{flex:none}
 #nav #account{flex:none;margin:0 -12px;padding:10px 22px 14px;border-top:1px solid #D5CFC5;display:grid;grid-template-columns:auto auto 1fr;column-gap:16px;align-items:center}#nav #users{grid-column:1/-1;gap:0;margin:0 -12px 4px}#nav #users .user{min-height:28px;padding:3px 12px;gap:8px}#nav #users .who-am{gap:8px}#nav #users .acct{line-height:20px;padding-block:0}#nav #account>.plain{margin:0;height:28px;padding:0;line-height:28px;font-size:13px;text-align:left}#nav #rights{grid-column:1/-1;margin:0;line-height:22px}
-.web_ #mid{display:contents}.web_ #nav #account{display:flex;border:0;margin:0;padding:0}.web_ #nav #users{margin:0}
+@media (max-width:760px){.web_ #mid{display:contents}.web_ #nav #account{display:flex;border:0;margin:0;padding:0}.web_ #nav #users{margin:0}}
+.web #nav #account{display:flex;flex-wrap:wrap;gap:0 16px}.web #nav #users,.web #nav #rights{flex:0 0 100%;margin-inline:0}.web #nav .hello-again{margin:0}@media (max-width:760px){.web #nav #account{flex-wrap:nowrap}.web #nav #users{flex:none}}
 #cal header{gap:10px}#cal header>*{flex:none;white-space:nowrap}#cal header .grow{flex:1}#cal header h1{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 1 auto}#cal{container-type:inline-size}
 @container (max-width:760px){#cal header{padding:0 14px}#c-jump{font-size:0;gap:0}#c-side{width:200px;padding-inline:14px}}@container (max-width:600px){#c-side,#g-day{display:none}}
 #menu,#days,#person,#bubble{overflow:auto;box-sizing:border-box}
 #mid{margin-top:4px}#c-side .card .links,#c-side .card .acts{display:flex;flex-wrap:wrap;gap:2px 14px}#c-side .card button{white-space:nowrap}#c-side .card .opens_{white-space:normal}
 #v-name{min-width:48px}@container (max-width:460px){#pdf header #v-size,#v-of{display:none}}@container (max-width:380px){#pdf header #v-bar,#v-page-of{display:none}}
+@container (max-width:300px){#pdf header{padding:0 10px 0 12px;gap:4px}#v-name{min-width:20px}#pdf header .soft{padding-inline:8px}}
+@container (max-width:250px){#pdf header:has(#v-more:not([hidden])) #v-name{display:none}}
+@container (max-width:760px){.day.now .top em{display:none}}
+.web #nav #users .user{padding-inline:0}
