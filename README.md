@@ -24,7 +24,7 @@ The newest version for Mac and Windows is under [Releases](https://github.com/ge
 - Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. A document opened from mail is kept only when you save it. Papers go into folders you name, saved files carry the date, and earlier versions are kept
 - Works with several mailboxes over IMAP and SMTP, and finds the servers of many universities from the address
 
-Microsoft 365 mailboxes are not supported yet.
+Microsoft 365 mailboxes are not supported yet: see [Connect a mailbox](#connect-a-mailbox).
 
 ## Sharing
 
@@ -34,9 +34,26 @@ A paper or a folder of papers can be shared with a link. Everyone who has the li
 
 You can also run a server of your own: see [share/README.md](share/README.md).
 
+## Connect a mailbox
+
+Type your address in Scholia first. It finds the servers of most mailboxes by itself and says which kind of password it needs. Each person prepares their own mailbox once:
+
+| Mailbox | What you do first | What you type as the password |
+| --- | --- | --- |
+| **Gmail** and Google mail of a school | Switch on [2-Step Verification](https://myaccount.google.com/signinoptions/twosv), then make an [app password](https://myaccount.google.com/apppasswords). Some schools do not allow app passwords | The 16 letters of the app password |
+| **Chinese universities and companies** (Tencent Exmail, NetEase, Alibaba, or a server of their own) | In the settings of the web mailbox, switch on IMAP and SMTP (开启 IMAP/SMTP 服务), and make a client password (客户端专用密码) if there is one | The client password, or your normal password if there is none |
+| **QQ Mail, 163, 126** | In the settings of the web mailbox, switch on IMAP/SMTP and get an authorization code (授权码) | The authorization code |
+| **iCloud** | Make an [app-specific password](https://support.apple.com/102654) | The app-specific password |
+| **Other universities** | Look for "IMAP" on the help pages of your IT department | An app password if they offer one, else your normal password |
+| **Microsoft 365, Outlook.com, Hotmail** | Not supported yet. Microsoft accepts only its own sign-in page for mail programs | |
+
+If the servers are not found, open "Server settings" in the sign-in window and type the names from the help pages of your mail service. Port 993 is used for reading and 465 for sending; add another port to the name, such as `smtp.example.edu:587`.
+
+An app password or authorization code can be withdrawn on the same page where it was made, without changing your real password.
+
 ## Use
 
-1. Open Scholia and add a mailbox. Gmail needs an [app password](https://support.google.com/accounts/answer/185833), and many universities need a password made for mail programs.
+1. Open Scholia and add a mailbox, as described above.
 2. Write starts a paper from a template, or opens a Word document. Save puts a dated Word copy in `Documents/Scholia`, which can be changed in Settings.
 3. Guide, at the bottom left, explains the rest.
 
