@@ -1,0 +1,1515 @@
+const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
+const $ = id => document.getElementById(id);
+let view = { accounts: [], rows: [], removed: [], events: [], drafts: [], known: [], unread: 0 }, page = 'inbox', open = null, busy = false, again = false, timer, only = null, adding = false, note = null;
+// A message is known by its account and its number there.
+const same = (a, b) => a.uid === b.uid && a.acct === b.acct;
+const mine = x => !only || x.acct === only;
+const KINDS = { people: 'People', research: 'Research', travel: 'Travel', transfers: 'Transfers', bills: 'Bills and plans', parcels: 'Parcels', security: 'Security', home: 'Home', other: 'Other' };
+// Line drawings on a 20 by 20 grid.
+const ICONS = {
+  folder: 'M3 6a1.200 1.200 0 0 1 1.200-1.200h3.600l1.700 1.800h6.300A1.200 1.200 0 0 1 17 7.800v6.400a1.200 1.200 0 0 1-1.200 1.200H4.200A1.200 1.200 0 0 1 3 14.200z',
+  accounts: 'M4 6h7M15 6h1M4 14h1M9 14h7M13 4v4M7 12v4',
+  tuck: 'M10 3.500v9M6 8.800l4 4 4-4M5 16.300h10',
+  fold: 'M12 5.500 7.500 10l4.500 4.500',
+  search: 'M13.500 8.700a4.800 4.800 0 1 1-9.600 0 4.800 4.800 0 0 1 9.600 0M12.200 12.200 16.300 16.300',
+  inbox: 'M3 11.5 5.2 4.8A1.2 1.2 0 0 1 6.3 4h7.4a1.2 1.2 0 0 1 1.1.8L17 11.5V15a1.2 1.2 0 0 1-1.2 1.2H4.2A1.2 1.2 0 0 1 3 15zM3 11.5h4l1 2h4l1-2h4',
+  people: 'M10.2 7a2.7 2.7 0 1 1-5.4 0 2.7 2.7 0 0 1 5.4 0M2.8 16c.2-3 2-4.7 4.7-4.7s4.500 1.700 4.700 4.700M12.600 4.600a2.500 2.500 0 0 1 0 4.800M14.300 11.700c1.700.6 2.700 2.100 2.900 4.300',
+  research: 'M8 3.500h4M8.800 3.500v4.700L4.300 15a1 1 0 0 0 .9 1.500h9.600a1 1 0 0 0 .9-1.500l-4.500-6.800V3.500M6.500 12.200h7',
+  travel: 'M17 3 9 11M17 3l-5 14-3-6-6-3z',
+  transfers: 'M3.500 7h12.500M13 4l3 3-3 3M16.500 13H4M7 10l-3 3 3 3',
+  bills: 'M5 3h10v14l-2.500-1.500L10 17l-2.500-1.500L5 17zM7.800 7h4.400M7.800 10.500h4.400',
+  parcels: 'M10 2.800 16.500 6.200v7.600L10 17.200l-6.500-3.400V6.200zM3.500 6.200 10 9.700l6.500-3.500M10 9.700v7.500',
+  security: 'M10 2.800 16 5v4.500c0 3.700-2.400 6.300-6 7.700-3.600-1.400-6-4-6-7.700V5zM7.500 9.800l1.900 1.900 3.300-3.500',
+  home: 'M3 9.500 10 3.500l7 6M5 8v8.500h10V8M8.300 16.500v-4.700h3.400v4.700',
+  other: 'M4.500 4h4v4h-4zM11.500 4h4v4h-4zM4.500 12h4v4h-4zM11.500 12h4v4h-4z',
+  calendar: 'M4.200 4.500h11.600A1.200 1.200 0 0 1 17 5.700v9.600a1.200 1.200 0 0 1-1.200 1.200H4.200A1.200 1.200 0 0 1 3 15.300V5.700a1.200 1.200 0 0 1 1.200-1.200M3 8.500h14M6.800 2.800v3M13.200 2.800v3',
+  drafts: 'M4 16l.8-3.300 8.700-8.700 2.500 2.500-8.700 8.700zM11.800 5.700l2.500 2.500',
+  sent: 'M3 4l14 6-14 6 2-6zM5 10h6',
+  flag: 'M5 17V3.500M5 4.200c3-1.700 5.500 1.700 10 0v7c-4.500 1.700-7-1.700-10 0',
+  clip: 'M15.500 9.300l-5.600 5.600a3.300 3.300 0 0 1-4.700-4.700l6-6a2.200 2.200 0 0 1 3.100 3.100l-5.900 5.900a1.100 1.100 0 0 1-1.600-1.600l5.200-5.200',
+  aside: 'M3.500 4h13v3.500h-13zM4.500 7.500V16h11V7.500M8 10.500h4',
+  groups: 'M9 6.500a2.300 2.300 0 1 1-4.600 0 2.300 2.300 0 0 1 4.600 0M15.600 6.500a2.300 2.300 0 1 1-4.600 0 2.300 2.300 0 0 1 4.600 0M2.500 15.500c.2-3 1.800-4.500 4.200-4.500 1.500 0 2.700.6 3.300 1.700.6-1.100 1.800-1.700 3.300-1.700 2.400 0 4 1.500 4.200 4.500M10 12.700v3',
+  contacts: 'M5.500 3h9A1.500 1.500 0 0 1 16 4.500v11a1.500 1.500 0 0 1-1.500 1.500h-9zM5.500 3v14M3.500 6.500h2M3.500 10h2M3.500 13.500h2M12.500 8a1.700 1.700 0 1 1-3.400 0 1.700 1.700 0 0 1 3.400 0M8 13.500c.2-1.800 1.200-2.700 2.800-2.700s2.600.9 2.800 2.700',
+  more: 'M5 10h.01M10 10h.01M15 10h.01',
+  papers: 'M5.500 3h6l3.500 3.500V17h-9.500zM11.500 3v3.500H15M7.800 10h4.600M7.800 13h4.600',
+  junk: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M5.100 5.100l9.800 9.800',
+  removed: 'M4 5.500h12M8 5.500v-2h4v2M5.500 5.500l.7 11h7.600l.7-11M8.500 8.500v5M11.500 8.500v5',
+};
+function icon(name) {
+  const NS = 'http://www.w3.org/2000/svg', g = document.createElementNS(NS, 'svg'), p = document.createElementNS(NS, 'path');
+  g.setAttribute('viewBox', '0 0 20 20');
+  g.setAttribute('class', 'icon');
+  g.setAttribute('aria-hidden', 'true');
+  p.setAttribute('d', ICONS[name]);
+  g.append(p);
+  return g;
+}
+document.querySelectorAll('nav > button[data-go], #folders > button, #top > [data-go]').forEach(b => b.prepend(icon(b.dataset.go)));
+const NAMES = { inbox: 'Inbox', search: 'Search', aside: 'Set aside', papers: 'Papers', bin: 'Trash', groups: 'Network', contacts: 'Contacts', calendar: 'Calendar', drafts: 'Drafts', sent: 'Sent', junk: 'Junk', removed: 'Recently removed', accounts: 'Settings' };
+const unfolded = new Set();
+const letter = $('r-body').attachShadow({ mode: 'open' });
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  if (tag === 'button') e.type = 'button';
+  return e;
+}
+function say(text, bad) {
+  clearTimeout(timer);
+  $('status').hidden = !text;
+  $('status').textContent = text || '';
+  $('status').classList.toggle('bad', !!bad);
+  if (text) timer = setTimeout(say, bad ? 12000 : 4000);
+}
+function when(s) {
+  const d = new Date(s * 1000), n = new Date();
+  if (d.toDateString() === n.toDateString()) return d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toLocaleDateString('en', d.getFullYear() === n.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', year: 'numeric' });
+}
+// A short name for a mailbox: Gmail, EDU and so on, with a number when there are several of one sort.
+const HOSTS = { 'gmail.com': 'Gmail', 'googlemail.com': 'Gmail', 'outlook.com': 'Outlook', 'hotmail.com': 'Outlook', 'live.com': 'Outlook', 'icloud.com': 'iCloud', 'me.com': 'iCloud', 'qq.com': 'QQ', 'foxmail.com': 'QQ', '163.com': '163', '126.com': '126', 'yahoo.com': 'Yahoo' };
+// Universities whose addresses do not say "edu" or "ac".
+const SCHOOLS = /(^|\.)(edu|ac)(\.|$)|univ|^uni-|\.uni-|college|(^|\.)(yorku|utoronto|ubc|mcgill|ualberta|uwaterloo|mcmaster|queensu|uottawa|ucalgary|sfu|uvic|dal|umanitoba|usask|uwo|carleton|concordia|ulaval|umontreal|torontomu|uoguelph|ethz|epfl|kth|lu|uu|tudelft|wur|ku|dtu|uio|uib|helsinki|tum|kit)\.(ca|ch|se|nl|dk|no|fi|de)$/;
+function sort(user) {
+  const host = user.split('@')[1].toLowerCase();
+  return HOSTS[host] || (SCHOOLS.test(host) ? 'EDU' : host.split('.').at(-2).replace(/^./, c => c.toUpperCase()));
+}
+function box(user) {
+  const s = sort(user), all = view.accounts.filter(a => sort(a.user) === s);
+  return all.length > 1 ? `${s} ${all.findIndex(a => a.user === user) + 1}` : s;
+}
+const short = user => user.split('@')[0];
+function mailbox(user) {
+  const t = el('span', 'acct', box(user));
+  t.title = user;
+  return t;
+}
+const tag = m => view.accounts.length < 2 || only ? [] : [mailbox(m.acct)];
+// Everybody has a small logo. Companies and lists have a letter in a square instead.
+function face(m) {
+  if (!m.kind || m.kind === 'people' || m.kind === 'research' || m.place === 'reply') return emblem(m.addr || m.name, m.name !== m.addr && !m.name.startsWith('You to ') ? m.name : '');
+  const first = [...m.name.replace(/[^\p{L}\p{N}]/gu, '')][0] || '?';
+  let n = 0;
+  for (const c of (m.addr || m.name).toLowerCase()) n = (n * 31 + c.codePointAt(0)) >>> 0;
+  const f = el('span', 'face firm', first.toUpperCase());
+  f.setAttribute('aria-hidden', 'true');
+  return f;
+}
+// What comes with a message: kinds of files, and an invitation.
+function marks(m) {
+  const list = [...new Set((m.files || []).map(f => f.kind))], out = list.slice(0, 2).map(k => { const c = el('span', 'mark-file'); c.append(icon('clip'), k); return c; });
+  if (list.length > 2) out.push(el('span', 'mark-file', `+${list.length - 2}`));
+  if (m.invite) { const c = el('span', 'mark-file invite'); c.append(icon('calendar'), 'Invite'); out.push(c); }
+  return out;
+}
+function row(m) {
+  const b = el('button', 'row' + (m.unread ? ' new' : '')), left = el('div'), who = el('div', 'who');
+  left.style.minWidth = 0;
+  who.append(el('b', '', m.name), ...tag(m), ...marks(m));
+  left.append(who, el('div', 'what', m.subject));
+  b.append(el('span', 'dot'), face(m), left, el('div', 'text', m.excerpt), el('div', 'when', when(m.date)));
+  if (m.unread) b.setAttribute('aria-label', `Unread. ${m.name}. ${m.subject}`);
+  b.onclick = e => e.target === who.firstChild || e.target.closest('.face') ? person(who, m.addr, m.name) : read(m);
+  who.firstChild.title = 'Person and groups';
+  const item = el('div', 'item');
+  item.append(b, tools(m));
+  return item;
+}
+// What can be done with a message, on its row and in the open message.
+function tools(m) {
+  const box = el('div', 'tools');
+  if (m.place === 'reply' || m.settled) {
+    const b = el('button', 'soft', m.settled ? 'Needs a reply' : 'No reply needed');
+    b.onclick = () => settle(m, !m.settled);
+    if (!m.settled || open) box.append(b);
+  }
+  const now = m.rule === 'hide' ? 'hide' : m.chosen || 'auto', s = el('button', 'pickone', 'Move');
+  s.setAttribute('aria-label', `Move mail from ${m.name}`);
+  s.setAttribute('aria-haspopup', 'menu');
+  s.onclick = () => menu(s, `All mail from ${m.name}`, [...Object.entries(KINDS), null, ['hide', 'Set aside'], ['auto', 'Sort automatically']], now, to => move(m, to));
+  const f = el('button', 'flag'), pair = el('div', 'pair-of');
+  f.append(icon('flag'));
+  f.setAttribute('aria-pressed', !!m.flagged);
+  f.setAttribute('aria-label', `Flag ${m.subject}`);
+  f.title = m.flagged ? 'Remove the flag' : 'Flag';
+  f.onclick = async () => {
+    f.disabled = true;
+    try {
+      view = await invoke('set_flag', { acct: m.acct, uid: m.uid, on: !m.flagged });
+      m.flagged = !m.flagged;
+      if (open === m) f.replaceWith(tools(m).querySelector('.flag'));
+    } catch (e) { say(String(e), true); }
+    f.disabled = false;
+    draw();
+  };
+  pair.append(s, f);
+  box.append(pair);
+  return box;
+}
+// A short list of choices under a button. The system's own list would use another font.
+function menu(from, title, items, now, pick) {
+  const box = $('menu'), at = from.getBoundingClientRect();
+  box.replaceChildren(...(title ? [el('p', '', title)] : []), ...items.map(i => {
+    if (!i) return el('hr');
+    const b = el('button');
+    if (ICONS[i[0]] || i[0] === 'hide') b.append(icon(i[0] === 'hide' ? 'aside' : i[0]));
+    if (i[2]) { const t = el('span', 'two', i[1]); t.append(el('small', '', i[2])); b.append(t); } else b.append(i[1]);
+    b.setAttribute('role', 'menuitemradio');
+    b.setAttribute('aria-checked', i[0] === now);
+    b.onclick = () => { box.hidePopover(); if (i[0] !== now) pick(i[0]); };
+    return b;
+  }));
+  box.showPopover();
+  box.style.left = `${Math.max(8, Math.min(at.left, innerWidth - box.offsetWidth - 12))}px`;
+  box.style.top = `${at.bottom + 4 + box.offsetHeight > innerHeight - 8 ? Math.max(8, at.top - 4 - box.offsetHeight) : at.bottom + 4}px`;
+  const all = [...box.querySelectorAll('button')];
+  (all.find(b => b.getAttribute('aria-checked') === 'true') || all[0]).focus();
+  box.onkeydown = e => {
+    e.stopPropagation();
+    const n = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (n) { e.preventDefault(); all[(all.indexOf(document.activeElement) + n + all.length) % all.length].focus(); }
+    if (e.key === 'Tab' || e.key === 'Escape') { e.preventDefault(); box.hidePopover(); from.focus(); }
+  };
+}
+async function settle(m, yes, quiet) {
+  try {
+    view = await invoke('set_settled', { acct: m.acct, uid: m.uid, settled: yes });
+    if (!quiet) { close(); say(yes ? 'Moved out of Needs your reply.' : 'Back in Needs your reply.'); }
+  } catch (e) { say(String(e), true); }
+}
+// Asks first, and says how many messages the choice covers.
+function ask(title, text, yes) {
+  $('ask-title').textContent = title;
+  $('ask-text').textContent = text;
+  $('ask-yes').textContent = yes;
+  $('ask').showModal();
+  $('ask-no').focus();
+  return new Promise(done => {
+    $('ask-yes').onclick = () => { $('ask').close(); done(true); };
+    $('ask-no').onclick = () => { $('ask').close(); done(false); };
+    $('ask').oncancel = () => done(false);
+  });
+}
+// Asks for one line of text, such as a name.
+function ask_name(title, text, value, yes) {
+  $('o-title').textContent = title;
+  $('o-label').textContent = text;
+  $('o-text').value = value;
+  $('o-yes').textContent = yes;
+  $('one').showModal();
+  $('o-text').select();
+  return new Promise(done => {
+    $('one').querySelector('form').onsubmit = e => { e.preventDefault(); const v = $('o-text').value.trim(); if (v) { $('one').close(); done(v); } };
+    $('o-no').onclick = () => { $('one').close(); done(''); };
+    $('one').oncancel = () => done('');
+  });
+}
+async function move(m, to) {
+  const n = view.rows.filter(x => x.acct === m.acct && x.addr.toLowerCase() === m.addr.toLowerCase()).length;
+  const mail = n > 1 ? `all ${n} messages` : 'the message', name = to === 'hide' ? 'Set aside' : KINDS[to];
+  const ok = await (to === 'auto'
+    ? ask(`Sort mail from ${m.name} automatically?`, 'Your earlier choice for this sender is forgotten.', 'Sort automatically')
+    : ask(`Move ${mail} from ${m.name} to ${name}?`, `New mail from ${m.addr} will go there too. Nothing is deleted from your mailbox.${to === 'hide' ? ' You can put it back from Recently removed.' : ''}`, 'Move'));
+  if (!ok) return draw();
+  if (m.place === 'reply' && to !== 'auto') await settle(m, true, true);
+  // Mail that is set aside needs "show" as well, or the choice of a group would have no effect.
+  if (to === 'hide') await rule(m, 'hide');
+  else if (to === 'auto') await rule(m, null);
+  else await rule(m, m.place === 'aside' || m.rule === 'show' ? 'show' : null, to);
+  close();
+}
+const shown = () => view.rows.filter(m => mine(m) && m.place !== 'aside');
+// What a list can be narrowed to.
+const SIEVES = { all: ['All', () => true], unread: ['Unread', m => m.unread], flagged: ['Flagged', m => m.flagged], files: ['With files', m => m.files?.length], invites: ['Invitations', m => m.invite] };
+let sieve = 'all';
+function sieves() {
+  const all = page === 'inbox' || KINDS[page], boxes = view.accounts.length > 1 && (all || ['search', 'aside', 'drafts', 'sent', 'junk', 'removed'].includes(page));
+  $('sieves').hidden = !all && !boxes;
+  $('sieves').replaceChildren(...Object.entries(all ? SIEVES : {}).map(([k, [name]]) => {
+    const b = el('button', '', name);
+    b.setAttribute('aria-pressed', sieve === k);
+    b.onclick = () => { sieve = k; draw(); $('rows').scrollTop = 0; $('sieves').querySelector('[aria-pressed=true]').focus(); };
+    return b;
+  }));
+  if (!boxes) return;
+  // All mailboxes together, or one of them.
+  const g = el('div', 'boxes');
+  g.setAttribute('role', 'group');
+  g.setAttribute('aria-label', 'Mailbox');
+  for (const [user, name] of [[null, all ? 'All mailboxes' : 'All'], ...view.accounts.map(a => [a.user, mailbox(a.user).textContent])]) {
+    const b = el('button', '', name);
+    if (user) b.title = user;
+    b.setAttribute('aria-pressed', only === user);
+    b.onclick = () => { only = user; draw(); $('rows').scrollTop = 0; };
+    g.append(b);
+  }
+  $('sieves').append(g);
+}
+function inbox(box) {
+  // A flag keeps a message in sight, even one that was set aside.
+  const all = (sieve === 'flagged' ? view.rows.filter(mine) : shown()).filter(m => (page === 'inbox' || m.kind === page) && SIEVES[sieve][1](m));
+  const groups = page === 'inbox' ? [['Needs your reply', all.filter(m => m.place === 'reply')], ...Object.keys(KINDS).map(k => [KINDS[k], all.filter(m => m.place !== 'reply' && m.kind === k)])] : [['', all]];
+  for (const [name, list] of groups) {
+    if (!list.length) continue;
+    if (name) { const h = el('h2', name === 'Needs your reply' ? 'reply' : '', name); h.append(el('span', '', list.length)); box.append(h); }
+    box.append(...list.map(row));
+  }
+  if (page === 'inbox') box.prepend(...strays());
+  if (!all.length) box.append(el('p', 'empty', busy ? 'Reading your mail.' : { all: 'Nothing needs your attention.', unread: 'No unread mail here.', flagged: 'No flagged mail here. Use the flag beside a message to keep it at hand.', files: 'No mail with files here.', invites: 'No invitations here.' }[sieve]));
+}
+function kinds() {
+  const all = Object.keys(KINDS).filter(k => k === 'people' || k === 'research' || k === page || shown().some(m => m.kind === k)), folded = localStorage.folded === 'yes';
+  const used = folded ? all.filter(k => k === 'people' || k === 'research' || k === page) : all;
+  $('fold').setAttribute('aria-expanded', !folded);
+  $('fold').setAttribute('aria-label', folded ? 'Show all groups' : 'Show only People and Research');
+  $('kinds').replaceChildren(...used.map(k => {
+    const b = el('button');
+    b.append(icon(k), el('em', '', KINDS[k]));
+    b.dataset.go = k;
+    b.append(el('span', '', shown().filter(m => m.kind === k && m.unread).length || ''));
+    b.onclick = () => go(k);
+    return b;
+  }));
+}
+$('fold').onclick = () => { localStorage.folded = localStorage.folded === 'yes' ? 'no' : 'yes'; kinds(); draw(); };
+async function go(p) {
+  if (Papers.doc) await Papers.leave();
+  page = p;
+  sieve = 'all';
+  if (p === 'calendar') { centre = true; picked = null; }
+  $('rows').scrollTop = 0;
+  close();
+  if (p === 'bin') Papers.look();
+  if (['sent', 'junk', 'removed'].includes(p)) fetchFolder(p === 'removed' ? 'trash' : p);
+}
+// Mail in the server's own folders, read when the page is opened.
+const folders = {};
+async function fetchFolder(f) {
+  const got = await Promise.allSettled(view.accounts.map(a => invoke('folder', { acct: a.user, folder: f }).then(l => l.map(m => ({ ...m, acct: a.user, folder: f })))));
+  folders[f] = got.flatMap(g => g.status === 'fulfilled' ? g.value : []).sort((a, b) => b.date - a.date);
+  const bad = got.find(g => g.status === 'rejected');
+  if (bad) say(String(bad.reason), true);
+  draw();
+  if (f === 'sent') ahead_(f, folders[f]);
+}
+// The messages most likely to be opened are read ahead of time.
+function ahead_(folder, list) {
+  for (const a of view.accounts) {
+    const uids = list.filter(m => m.acct === a.user).slice(0, 15).map(m => m.uid);
+    if (uids.length) invoke('preload_from', { acct: a.user, folder, uids }).catch(() => {});
+  }
+}
+// After the computer slept, or when the window comes to the front, the connections are looked after before a message is pressed.
+let woke = 0;
+addEventListener('focus', () => { if (Date.now() - woke > 15000) { woke = Date.now(); invoke('wake').catch(() => {}); } });
+// Mail from the person's own addresses or contacts that the mail service took for junk.
+let looked = 0, lost_mail = [];
+async function look_in_junk() {
+  if (Date.now() - looked < 9e5 || !view.accounts.length) return;
+  looked = Date.now();
+  const got = await Promise.allSettled(view.accounts.map(a => invoke('folder', { acct: a.user, folder: 'junk' }).then(l => l.map(m => ({ ...m, acct: a.user, folder: 'junk' })))));
+  const known = new Set(everybody().map(p => p.addr)), since_ = Date.now() / 1000 - 14 * 86400;
+  lost_mail = got.flatMap(g => g.status === 'fulfilled' ? g.value : []).filter(m => m.date > since_ && (own(m.addr) || known.has(m.addr.toLowerCase())));
+  if (lost_mail.length && page === 'inbox' && !open && !note) draw();
+  ahead_('junk', lost_mail);
+}
+function strays() {
+  const seen = new Set((localStorage.strays || '').split(' '));
+  return lost_mail.filter(m => mine(m) && !seen.has(`${m.acct}:${m.uid}`)).slice(0, 3).map(m => {
+    const n = el('div', 'note stray'), look = el('button', 'soft', 'Read it'), x = el('button', 'plain', 'Dismiss'), r = el('div', 'links');
+    look.onclick = () => read(m);
+    x.onclick = () => { localStorage.strays = [...seen, `${m.acct}:${m.uid}`].slice(-200).join(' '); draw(); };
+    r.append(look, x);
+    n.append(el('span', '', `${mailbox(m.acct).textContent} put “${m.subject}” from ${own(m.addr) ? `your own address ${m.addr}` : m.name} in Junk. To stop that, mark it as not spam on the web page of that mailbox.`), r);
+    return n;
+  });
+}
+function aside(box) {
+  const reasons = new Map();
+  for (const m of view.rows.filter(m => mine(m) && m.place === 'aside')) {
+    const senders = reasons.get(m.reason) || reasons.set(m.reason, new Map()).get(m.reason);
+    const key = m.acct + ' ' + m.addr.toLowerCase();
+    (senders.get(key) || senders.set(key, []).get(key)).push(m);
+  }
+  for (const [reason, senders] of [...reasons].sort((a, b) => b[1].size - a[1].size)) {
+    box.append(el('h2', '', reason));
+    for (const [addr, list] of [...senders].sort((a, b) => b[1].length - a[1].length)) {
+      const g = el('div', 'group'), top = el('div'), t = el('button', 'toggle'), id = reason + addr;
+      t.append(el('b', '', list[0].name), ...tag(list[0]), el('span', '', list.length === 1 ? '1 message' : `${list.length} messages`));
+      t.title = list[0].addr;
+      t.setAttribute('aria-expanded', unfolded.has(id));
+      t.onclick = () => { unfolded.has(id) ? unfolded.delete(id) : unfolded.add(id); draw(); };
+      const show = el('button', 'soft', list[0].rule === 'hide' ? 'Stop hiding' : 'Always show');
+      show.setAttribute('aria-label', `${show.textContent}: ${list[0].name}`);
+      show.onclick = () => rule(list[0], list[0].rule === 'hide' ? null : 'show');
+      top.append(t, show);
+      g.append(top);
+      if (unfolded.has(id)) for (const m of list) {
+        const b = el('button', 'row');
+        b.append(el('div', 'what', m.subject), el('div', 'when', when(m.date)));
+        b.onclick = () => read(m);
+        g.append(b);
+      }
+      box.append(g);
+    }
+  }
+  if (!box.children.length) box.append(el('p', 'empty', 'Nothing has been set aside.'));
+}
+function line(m, label, act) {
+  const item = el('div', 'item'), b = el('button', 'row'), left = el('div'), who = el('div', 'who');
+  left.style.minWidth = 0;
+  who.append(el('b', '', m.name), ...tag(m), ...marks(m));
+  left.append(who, el('div', 'what', m.subject));
+  b.append(el('span', 'dot'), face(m), left, el('div', 'text', m.excerpt || ''), el('div', 'when', when(m.date)));
+  b.onclick = () => read(m);
+  const t = el('div', 'tools');
+  if (label) { const p = el('button', 'soft', label); p.onclick = act; t.append(p); }
+  item.append(b, t);
+  return item;
+}
+function stored(box, f, none) {
+  const l = folders[f]?.filter(mine);
+  if (!l || !l.length) box.append(el('p', 'empty', l ? none : 'Reading this folder.'));
+  else box.append(...l.map(m => line(m)));
+}
+const sent = box => stored(box, 'sent', 'Nothing has been sent yet.'), junk = box => stored(box, 'junk', 'No junk mail.');
+// The last 20 messages the person moved out, then the newest mail in the mailbox's own trash.
+function removed(box) {
+  const list = view.removed.filter(mine).map(r => [r, view.rows.find(m => same(m, r))]).filter(x => x[1]);
+  box.append(el('h2', '', 'Moved out of the inbox by you'));
+  if (!list.length) box.append(el('p', 'empty', 'Nothing yet. Mail you move to Set aside is listed here, up to 20 messages.'));
+  for (const [r, m] of list) box.append(line(m, 'Put back', () => rule(m, r.rule, r.kind)));
+  box.append(el('h2', '', 'Deleted in your mailbox'));
+  stored(box, 'trash', 'The trash is empty.');
+}
+function drafts(box) {
+  for (const d of view.drafts.filter(mine)) box.append(((m, item) => { item.querySelector('.row').onclick = () => write(d); return item; })(null, line({ acct: d.acct, name: d.to ? `To ${d.to}` : 'No address yet', subject: d.subject || '(no subject)', excerpt: d.body.slice(0, 240), date: d.saved }, 'Delete', () => discard(d))));
+  if (!box.children.length) box.append(el('p', 'empty', 'No drafts. They are kept in this app, not in your mailbox.'));
+}
+// Five sizes for the whole window. The page is scaled as one, so rows, icons and spaces keep their proportions.
+const SIZES = [[.9, 'Small'], [1, 'Standard'], [1.1, 'Comfortable'], [1.22, 'Large'], [1.36, 'Largest']];
+function sizes() {
+  const box = el('div'), row = el('div', 'sizes');
+  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('aria-label', 'Text size');
+  for (const [z, name] of SIZES) {
+    const b = el('button'), a = el('span', 'aa', 'Aa');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(Math.abs((prefs.size || 1) - z) < .01));
+    a.style.fontSize = `${Math.round(17 * z * z)}px`;
+    b.append(a, name);
+    b.onclick = () => set_prefs('set_size', { size: z });
+    row.append(b);
+  }
+  box.append(el('h2', '', 'Text size'), row);
+  return box;
+}
+function accounts(box) {
+  box.append(sizes(), el('h2', '', 'Mailboxes'));
+  for (const a of view.accounts) {
+    const r = el('div', 'acc'), t = el('div'), x = el('button', 'soft', 'Remove'), name = el('b');
+    name.append(mailbox(a.user), a.user);
+    t.append(name, state(a));
+    x.setAttribute('aria-label', `Remove ${a.user}`);
+    x.onclick = async () => {
+      if (!await ask(`Remove ${a.user} from this app?`, 'Your mail stays in the mailbox. This app forgets the password, your choices for its senders, and the events it found there.', 'Remove')) return;
+      try { view = await invoke('sign_out', { acct: a.user }); } catch (e) { say(String(e), true); view = await invoke('list'); }
+      if (only === a.user) only = null;
+      for (const f in folders) delete folders[f];
+      if (!view.accounts.length) page = 'inbox';
+      draw();
+    };
+    r.append(t, x);
+    const whole = el('div', 'acc-card');
+    whole.append(r, manner(a));
+    box.append(whole);
+  }
+  const m = el('div'), b = el('button', 'go', 'Add account');
+  m.id = 'more';
+  b.onclick = () => { adding = true; draw(); $('user-in').focus(); };
+  m.append(b);
+  box.append(m, writing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He.`));
+}
+const VERSION = '0.4';
+// The name on tracked changes, and where papers are saved.
+let prefs = { author: '', folder: '', own: false };
+invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
+async function set_prefs(what, args) {
+  try { const was = Papers.me(); prefs = await invoke(what, args); Papers.renamed(was); draw(); return true; } catch (e) { say(String(e), true); }
+}
+function writing() {
+  const f = el('form', 'manner'), l = el('label', '', 'Your name on tracked changes'), n = el('input'), go = el('button', 'go', 'Save'), d = el('div', 'label'), b = el('button', 'soft', 'Change folder'), u = el('button', 'plain', 'Use the usual folder'), r = el('div', 'links');
+  n.value = typed[''] ?? prefs.author;
+  n.placeholder = Papers.me();
+  n.maxLength = 100;
+  go.type = 'submit';
+  go.disabled = typed[''] === undefined;
+  n.oninput = () => { typed[''] = n.value; go.disabled = false; };
+  f.onsubmit = async e => { e.preventDefault(); if (await set_prefs('set_author', { name: n.value })) { delete typed['']; document.activeElement.blur(); draw(); say('Saved.'); } };
+  l.append(n);
+  b.type = u.type = 'button';
+  b.onclick = () => set_prefs('set_folder', { usual: false });
+  u.onclick = () => set_prefs('set_folder', { usual: true });
+  r.append(b, ...(prefs.own ? [u] : []));
+  d.append('Folder for saved papers', el('span', 'path', prefs.folder), el('span', 'small', 'Save in Write puts a Word copy here. The paper itself always stays in the app as well.'), r);
+  f.append(l, go, d);
+  const box = el('div');
+  box.append(el('h2', '', 'Write'), f);
+  return box;
+}
+// The name on mail from an account, and its signature. Half-typed text survives a refresh.
+const typed = {};
+function manner(a) {
+  const f = el('form', 'manner'), now = typed[a.user] || { nick: a.nick || a.name || '', alias: (a.alias || '').split('@')[0], signature: a.signature || '' };
+  const other = el('input'), at = el('div', 'alias'), l3 = el('label', '', 'Your other address, from your mail provider'), test = el('button', 'soft test_', 'Check that it works');
+  const nick = el('input'), sign = el('textarea'), go = el('button', 'go', 'Save'), l1 = el('label', '', 'Name on mail you send'), l2 = el('label', '', 'Signature');
+  nick.value = now.nick;
+  nick.placeholder = short(a.user);
+  nick.maxLength = 100;
+  other.value = now.alias;
+  other.placeholder = 'first.last';
+  other.maxLength = 64;
+  other.spellcheck = false;
+  at.append(other, el('span', '', '@' + a.user.split('@')[1]));
+  test.type = 'button';
+  test.hidden = !a.alias;
+  test.onclick = () => try_alias(a);
+  sign.value = now.signature;
+  sign.rows = 4;
+  sign.placeholder = 'Added to new messages and replies from this account';
+  go.type = 'submit';
+  go.disabled = !typed[a.user];
+  f.oninput = () => { typed[a.user] = { nick: nick.value, alias: other.value, signature: sign.value }; go.disabled = false; };
+  f.onsubmit = async e => {
+    e.preventDefault();
+    try {
+      view = await invoke('set_account', { acct: a.user, nick: nick.value, alias: other.value.split('@')[0], signature: sign.value });
+      delete typed[a.user];
+      go.disabled = true;
+      say('Saved.');
+      document.activeElement.blur();
+      draw();
+    } catch (x) { say(String(x), true); }
+  };
+  l1.append(nick);
+  l2.append(sign);
+  l3.append(at, el('span', 'small', 'Only for an address your school or provider already gave to this mailbox, in its web settings. New mail then goes out from it.'));
+  f.append(l1, l3, test, l2, go);
+  return f;
+}
+// Sends one short message from the other address to itself, and looks if it comes back.
+async function try_alias(a) {
+  if (!await ask('Send a test message?', `One short message goes from ${a.alias} to ${a.alias}. Nobody else gets it.`, 'Send test')) return;
+  const word = 'Scholia address test ' + Math.random().toString(36).slice(2, 8);
+  say('Sending the test.');
+  try { view = (await invoke('send', { draft: { id: crypto.randomUUID(), acct: a.user, from: a.alias, to: a.alias, subject: word, body: 'This address works.' } })).view || view; } catch (e) { return say(`The provider did not accept ${a.alias}. ${e}`, true); }
+  for (let i = 0; i < 6; i++) {
+    await new Promise(go => setTimeout(go, 10000));
+    try { view = await invoke('refresh', { acct: a.user }); } catch {}
+    const m = view.rows.find(m => m.acct === a.user && m.subject === word);
+    if (m) { draw(); return say(m.addr.toLowerCase() === a.alias ? `${a.alias} works. New mail goes out from it.` : `The provider changed the sender back to ${m.addr}. Add ${a.alias} in its web settings first.`, m.addr.toLowerCase() !== a.alias); }
+  }
+  say(`The test was sent but has not come back after a minute. Check that ${a.alias} belongs to this mailbox.`, true);
+}
+const lamp = a => el('span', `lamp${a.live === null ? '' : a.live ? ' on' : ' off'}`);
+const status = a => a.live === null ? 'Connecting' : a.live ? 'Live' : '';
+// The dot, and "Live" or a link to try again.
+function state(a) {
+  const l = el('small');
+  l.append(lamp(a), status(a));
+  if (a.live === false) {
+    const b = el('button', 'retry', 'Try again');
+    b.setAttribute('aria-label', `${a.user} is offline. Try again`);
+    b.onclick = async e => {
+      e.stopPropagation();
+      try { view = await invoke('retry', { acct: a.user }); } catch (x) { say(String(x), true); }
+      draw();
+      refresh();
+    };
+    l.append(b);
+  }
+  return l;
+}
+// ---- Calendar
+const LANDS = { CA: 'Canada', US: 'United States', CN: 'China' };
+let lands = new Set((localStorage.lands ?? 'CA,US,CN').split(',').filter(Boolean)), picked = null, centre = true;
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// Invitations name a time zone; trips and own events are in local time already.
+function here(e) {
+  const local = s => {
+    if (!e.tz || !s || s.length < 16) return s;
+    try {
+      const want = Date.parse(s + 'Z'), f = new Intl.DateTimeFormat('sv', { timeZone: e.tz, dateStyle: 'short', timeStyle: 'short' });
+      let t = want;
+      for (let i = 0; i < 2; i++) t += want - Date.parse(f.format(t).replace(' ', 'T') + 'Z');
+      const d = new Date(t);
+      return `${iso(d)}T${d.toTimeString().slice(0, 5)}`;
+    } catch { return s; }
+  };
+  return { ...e, start: local(e.start), end: local(e.end) };
+}
+function festivals(d) {
+  const y = +d.slice(0, 4);
+  return Object.keys(LANDS).filter(c => lands.has(c)).flatMap(c => HOLIDAYS(y, c).filter(h => h[0] === d).map(h => ({ land: c, name: h[1], sort: h[2] || '', of: h[3] })));
+}
+const hours = e => e.start.length < 16 ? 'All day' : e.start.slice(11) + (e.end && e.end.length >= 16 ? ` to ${e.end.slice(0, 10) === e.start.slice(0, 10) ? '' : dayName(e.end) + ' '}${e.end.slice(11)}` : '');
+const dayName = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
+const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+const WEEKS = 157, BEFORE = 52;
+const firstDay = () => { const n = new Date(); return plus(n, -n.getDay() - BEFORE * 7); };
+// The days an event covers. The last day of a whole-day event is not part of it, as in every calendar file.
+function days(e) {
+  const a = e.start.slice(0, 10), b = (e.end || '').slice(0, 10), out = [a];
+  if (e.start.length < 16 && b > a) for (let d = plus(new Date(a + 'T12:00'), 1); iso(d) < b && out.length < 60; d = plus(d, 1)) out.push(iso(d));
+  return out;
+}
+const pay = e => !!e.kind;
+// "Phone Company bill $48.20", "Cloud Storage ends"
+const label = e => e.kind === 'bill' ? `${e.title} bill${e.amount ? ' ' + e.amount : ''}` : e.kind === 'renews' ? `${e.title} renews${e.amount ? ' ' + e.amount : ''}` : e.kind === 'ends' ? `${e.title} ends` : e.title;
+// The country of an airport, from its code. Other airports are shown by city.
+const AIRPORTS = {
+  Canada: 'YYZ YTZ YUL YVR YYC YOW YEG YHZ YWG YQB YYJ YXE YQR YHM YKF YLW YQM YYT YXU', US: 'IAH HOU JFK LGA EWR BOS PHL DCA IAD BWI ATL MIA MCO FLL TPA CLT RDU ORD MDW DTW MSP STL MSY DFW DAL AUS SAT DEN SLC PHX LAS LAX SFO SJC OAK SAN SEA PDX HNL ANC CLE CMH PIT BNA IND MCI ABQ',
+  China: 'PEK PKX PVG SHA CAN SZX CTU TFU CKG XIY HGH NKG WUH CSX KMG XMN TAO TSN DLC SHE HRB CGO TNA FOC NNG HFE LHW URC INC XNN HAK SYX KWL', 'Hong Kong': 'HKG', Taiwan: 'TPE TSA KHH', Japan: 'NRT HND KIX NGO FUK CTS OKA ITM', Korea: 'ICN GMP PUS CJU', Singapore: 'SIN', Thailand: 'BKK DMK HKT CNX', Malaysia: 'KUL PEN', Indonesia: 'CGK DPS', Vietnam: 'SGN HAN DAD', Philippines: 'MNL CEB', India: 'DEL BOM BLR MAA HYD CCU',
+  UK: 'LHR LGW STN LTN LCY MAN EDI GLA BHX BRS', Ireland: 'DUB', France: 'CDG ORY NCE LYS MRS TLS', Germany: 'FRA MUC BER DUS HAM CGN STR', Austria: 'VIE SZG', Switzerland: 'ZRH GVA BSL', Netherlands: 'AMS', Belgium: 'BRU', Italy: 'FCO MXP LIN VCE NAP BLQ', Spain: 'MAD BCN AGP VLC', Portugal: 'LIS OPO', Denmark: 'CPH', Sweden: 'ARN GOT', Norway: 'OSL BGO', Finland: 'HEL', Iceland: 'KEF', Poland: 'WAW KRK', Czechia: 'PRG', Greece: 'ATH', Turkey: 'IST SAW', UAE: 'DXB AUH', Qatar: 'DOH', Australia: 'SYD MEL BNE PER ADL', 'New Zealand': 'AKL CHC WLG', Mexico: 'MEX CUN GDL', Brazil: 'GRU GIG', Chile: 'SCL', Peru: 'LIM', 'South Africa': 'JNB CPT', Egypt: 'CAI',
+};
+const land = p => { const c = p.match(/\(([A-Z]{3})\)/)?.[1]; return c && Object.keys(AIRPORTS).find(k => AIRPORTS[k].split(' ').includes(c)); };
+// A few words for the small box of a day. The day's list has the rest.
+function brief(e) {
+  const trip = e.title.match(/^[A-Z0-9]{2}\d{2,4} (.+?) to (.+)$/);
+  if (trip) {
+    const [a, b] = [trip[1], trip[2]].map(p => land(p));
+    return a && b && a !== b ? `${a} to ${b}` : `✈ ${trip[2].replace(/\s*\(.*/, '')}`;
+  }
+  return e.kind === 'bill' || e.kind === 'renews' ? `${e.about ? '≈ ' : ''}${e.title}${e.amount ? ' ' + e.amount : ''}` : label(e);
+}
+function chip(e) {
+  const k = el('div', 'ev' + (pay(e) ? e.about ? ' about' : ' pay' : ''));
+  k.append(el('span', '', brief(e)));
+  if (e.start.length >= 16) k.append(el('time', '', e.start.slice(11)));
+  k.title = label(e);
+  return k;
+}
+let every = [];
+function calendar() {
+  every = view.events.filter(mine).map(here).sort((a, b) => a.start < b.start ? -1 : 1);
+  if (!$('c-week').children.length) $('c-week').append(...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => el('div', 'wd', d)));
+  const byDay = new Map(), today = iso(new Date()), start = firstDay(), cells = [];
+  for (const e of every) for (const d of days(e)) (byDay.get(d) || byDay.set(d, []).get(d)).push(e);
+  for (let i = 0; i < WEEKS * 7; i++) {
+    const d = plus(start, i), s = iso(d), now = s === today, fest = festivals(s);
+    const box = el('div', `day${s < today ? ' past' : d.getDay() % 6 ? '' : ' free'}${now ? ' now' : ''}${s === picked ? ' picked' : ''}`), top = el('div', 'top'), things = el('div', 'things');
+    const num = d.getDate() === 1 ? el('span', 'first', d.toLocaleDateString('en', { month: 'short' })) : '';
+    top.append(num, el('b', '', d.getDate()));
+    if (now) top.append(el('em', '', 'Today'));
+    for (const e of byDay.get(s) || []) things.append(chip(e));
+    const names = new Map();
+    for (const f of fest) names.set(f.name, names.get(f.name) || f);
+    for (const f of names.values()) { const h = el('div', `hol ${f.land} ${f.sort}`, f.name); h.title = f.name; things.append(h); }
+    box.dataset.day = s;
+    box.tabIndex = s === (picked || today) ? 0 : -1;
+    box.setAttribute('role', 'button');
+    box.setAttribute('aria-label', `${now ? 'Today, ' : ''}${d.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${things.children.length ? `, ${things.children.length} items` : ''}`);
+    // Three at most. The list of the day has the rest.
+    const many_ = things.children.length;
+    if (many_ > 3) { while (things.children.length > 2) things.lastChild.remove(); things.append(el('div', 'rest_', `+${many_ - 2} more`)); }
+    box.append(top, things);
+    cells.push(box);
+  }
+  const top = $('c-scroll').scrollTop;
+  $('c-grid').replaceChildren(...cells);
+  $('c-scroll').scrollTop = top;
+  if (centre) { centre = false; toDay(today, 'auto'); }
+  heading();
+  side();
+}
+const rowOf = s => Math.floor(Math.round((new Date(s + 'T12:00') - new Date(iso(firstDay()) + 'T12:00')) / 864e5) / 7);
+const high = () => $('c-grid').children[0]?.offsetHeight || 1;
+// Scrolls so that the week of a day is the middle row.
+function toDay(s, how = smooth()) { $('c-scroll').scrollTo({ top: rowOf(s) * high() - ($('c-scroll').clientHeight - high()) / 2, behavior: how }); }
+// The month of the middle row, which the title names.
+function middle() { return plus(firstDay(), Math.floor(($('c-scroll').scrollTop + $('c-scroll').clientHeight / 2) / high()) * 7 + 3); }
+function heading() { $('c-title').textContent = middle().toLocaleDateString('en', { month: 'long', year: 'numeric' }); }
+let goal = null, calm;
+function turn(n) {
+  const m = goal || middle();
+  goal = new Date(m.getFullYear(), m.getMonth() + n, 15);
+  toDay(iso(goal));
+}
+function pick(s) {
+  picked = picked === s ? null : s;
+  document.querySelectorAll('.day.picked').forEach(d => d.classList.remove('picked'));
+  if (picked) document.querySelector(`[data-day="${s}"]`)?.classList.add('picked');
+  side();
+}
+// Which countries' holidays are shown.
+function countries() {
+  const box = el('div');
+  box.id = 'c-lands';
+  box.append(...Object.entries(LANDS).map(([c, n]) => {
+    const l = el('label'), i = el('input');
+    i.type = 'checkbox';
+    i.checked = lands.has(c);
+    i.onchange = () => { i.checked ? lands.add(c) : lands.delete(c); localStorage.lands = [...lands]; draw(); };
+    l.append(i, n);
+    return l;
+  }));
+  return box;
+}
+function side() {
+  const box = $('c-side'), today = iso(new Date()), note = (t, c) => el('p', c || 'small', t);
+  box.replaceChildren();
+  if (picked) {
+    const list = every.filter(e => days(e).includes(picked)), fest = festivals(picked), back = el('button', 'plain back-to', '‹ Coming up');
+    back.onclick = () => pick(picked);
+    box.append(back, el('h1', '', new Date(picked + 'T12:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' }) + (picked === today ? ', today' : '')));
+    box.append(...list.map(e => card(e, true)));
+    for (const f of fest) {
+      const k = el('div', 'card');
+      k.append(el('b', '', f.name), el('div', '', f.sort === 'work' ? `People in China work on this weekend day to make up for the ${f.of} holiday.` : f.sort === 'off' ? 'Public holiday in China. Offices and universities are closed.' : LANDS[f.land]));
+      box.append(k);
+    }
+    if (!list.length && !fest.length) box.append(note('Nothing on this day.'));
+    const add = el('button', 'soft', 'Add an event');
+    add.onclick = () => fresh(picked);
+    box.append(add);
+    return;
+  }
+  const next = every.filter(e => !pay(e) && (e.end || e.start).slice(0, 10) >= today).slice(0, 8);
+  box.append(el('h2', '', 'Coming up'));
+  if (!next.length) box.append(note('Nothing planned. Flights, reservations and invitations in your inbox are added by themselves.'));
+  box.append(...next.map(e => card(e)));
+  // Only the next one of each payment.
+  const seen = new Set(), money = every.filter(e => pay(e) && e.start >= today && !seen.has(e.acct + e.addr + e.title) && seen.add(e.acct + e.addr + e.title)).slice(0, 8);
+  if (money.length) box.append(el('h2', '', 'Next payments'), ...money.map(e => card(e)));
+  const fest = [];
+  for (let i = 0; i < 90 && fest.length < 5; i++) {
+    const s = iso(plus(new Date(), i));
+    for (const f of festivals(s).filter(f => !f.sort)) { const old = fest.find(x => x[0] === s && x[1] === f.name); old ? old[2].push(LANDS[f.land]) : fest.push([s, f.name, [LANDS[f.land]]]); }
+  }
+  box.append(el('h2', '', 'Next holidays'), countries(), ...fest.map(([d, n, c]) => { const k = el('div', 'card'); k.append(el('b', '', n), el('div', '', `${dayName(d)}, ${c.join(', ')}`)); return k; }));
+}
+function source(e) {
+  const m = view.rows.find(m => same(m, e));
+  if (m) read(m);
+}
+function card(e, onDay) {
+  const k = el('div', 'card'), links = el('div', 'links');
+  k.append(el('b', '', label(e)), el('div', '', pay(e) ? (onDay ? e.about ? 'Expected date' : e.kind === 'ends' ? 'No more payments after this' : 'Payment date' : `${e.about ? 'About ' : ''}${dayName(e.start)}`) : onDay ? hours(e) : `${dayName(e.start)}, ${hours(e)}`));
+  if (e.about) k.append(el('div', '', `Worked out from earlier payments. The amount and the day can differ.`));
+  if (e.place && !e.title.includes(e.place)) k.append(el('div', '', e.place));
+  if (view.rows.some(m => same(m, e))) { const b = el('button', 'plain', 'Open message'); b.onclick = () => source(e); links.append(b); }
+  const x = el('button', 'gone_', '×');
+  x.title = 'Remove';
+  x.setAttribute('aria-label', `Remove ${e.title}`);
+  x.onclick = async () => {
+    if (!await ask(`Remove ${label(e)}?`, e.about ? 'All expected payments of this kind are taken off this calendar.' : 'It is taken off this calendar. The message stays where it is.', 'Remove')) return;
+    try { view = await invoke('drop_event', { acct: e.acct, id: e.id }); } catch (y) { say(String(y), true); }
+    draw();
+  };
+  if (links.children.length) k.append(links);
+  k.append(x);
+  return k;
+}
+function draw() {
+  learn();
+  const signedIn = view.accounts.length > 0, form = !signedIn || adding;
+  const part = form ? 'sign-in' : note ? 'write' : open ? 'reader' : page === 'papers' && Papers.doc ? 'paper' : page === 'calendar' ? 'cal' : 'list';
+  $('nav').hidden = !signedIn;
+  for (const p of ['sign-in', 'write', 'reader', 'paper', 'cal', 'list']) $(p).hidden = p !== part;
+  $('in-no').hidden = !signedIn && !joining;
+  $('in-title').textContent = signedIn ? 'Add another mailbox' : 'Connect a mailbox';
+  if (!signedIn) return;
+  $('users').replaceChildren(...view.accounts.map(a => {
+    const many = view.accounts.length > 1, line = el('div', 'user'), b = el('button', 'who-am'), n = el('span', 'short', short(a.user));
+    n.title = a.user;
+    b.append(mailbox(a.user), n);
+    b.disabled = !many;
+    if (many) { b.setAttribute('aria-pressed', only === a.user); b.title = `${a.user}. ${only === a.user ? 'Show all accounts' : 'Show only this account'}`; }
+    if (only === a.user) line.classList.add('on');
+    b.onclick = () => { only = only === a.user ? null : a.user; close(); };
+    line.append(b, state(a));
+    return line;
+  }));
+  $('n-inbox').textContent = shown().filter(m => m.unread).length || '';
+  $('n-drafts').textContent = view.drafts.filter(mine).length || '';
+  $('n-groups').textContent = groups.reduce((n, g) => n + news(g).length, 0) || '';
+  kinds();
+  document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === page && part !== 'write' && !form ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  Papers.nav();
+  if (part === 'cal') return calendar();
+  if (part === 'paper') return;
+  $('p-new').hidden = $('p-open').hidden = page !== 'papers';
+  $('k-new').hidden = page !== 'contacts';
+  const team_ = page === 'groups' ? group : null;
+  $('title').textContent = team_ ? team_.title : NAMES[page] || KINDS[page];
+  $('g-back').hidden = $('g-write').hidden = !team_;
+  $('p-folder').hidden = page !== 'papers';
+  $('g-edit').hidden = !team_?.id;
+  $('g-new').hidden = page !== 'groups' || !!team_;
+  const rows = view.rows.filter(mine), fresh = shown().filter(m => m.unread && (page === 'inbox' || m.kind === page)).length;
+  $('sub').textContent = { search: hunting ? 'Looking in your mailboxes' : wanted ? `${results().length} ${results().length === 1 ? 'message' : 'messages'}` : '', removed: 'The last 20 messages of each kind', aside: `${rows.filter(m => m.place === 'aside').length} of your latest ${rows.length} messages, not counted as unread`, sent: 'The newest 50', junk: 'The newest 50, as sorted by your mail service', drafts: 'Kept in this app', accounts: '', papers: prefs.folder ? `Saved in ${prefs.folder.replace(/^\/Users\/[^/]+(?=\/|$)/, '~').replace(/^[A-Z]:\\Users\\[^\\]+(?=\\|$)/, '~')}` : '', contacts: 'Only people you add yourself', groups: team_ ? (loading.has(team_.id || team_.members[0].addr) ? 'Reading' : team_.id ? 'Private' : '') : 'Only you can see your groups' }[page] ?? (fresh ? `${fresh} unread` : 'All read');
+  $('sub').classList.toggle('way', page === 'papers');
+  $('sub').classList.toggle('quiet', !!team_);
+  $('sub').title = page === 'papers' ? `${prefs.folder}\nPress to open the folder. The papers themselves are also kept in the app.` : team_ ? 'Only you can see this group' : '';
+  $('sub').onclick = page === 'papers' ? () => invoke('show_folder').catch(e => say(String(e), true)) : null;
+  $('refresh').hidden = page === 'drafts' || page === 'accounts' || page === 'groups' || page === 'papers' || page === 'bin' || page === 'contacts' || page === 'search';
+  $('refresh').disabled = busy;
+  $('refresh').textContent = busy ? 'Refreshing' : 'Refresh';
+  sieves();
+  const box = $('rows'), top = box.scrollTop;
+  if (box.contains(document.activeElement) && document.activeElement.matches('.manner input, .manner textarea, .seek')) return;
+  box.replaceChildren();
+  ({ aside, removed, drafts, sent, junk, accounts, groups: team, contacts: people, search: searched, papers: Papers.list, bin: Papers.bin }[page] || inbox)(box);
+  box.scrollTop = top;
+}
+async function refresh() {
+  if (busy) { again = true; return; }
+  busy = true;
+  draw();
+  if (['sent', 'junk', 'removed'].includes(page)) fetchFolder(page === 'removed' ? 'trash' : page);
+  const got = await Promise.allSettled(view.accounts.map(a => invoke('refresh', { acct: a.user })));
+  const bad = got.find(g => g.status === 'rejected');
+  if (bad) say(String(bad.reason), true);
+  view = await invoke('list');
+  if (!bad) view.accounts.forEach(a => invoke('payments', { acct: a.user }).then(v => { if (v) { view = v; draw(); } }, () => {}));
+  view.accounts.forEach(a => invoke('preload', { acct: a.user }).catch(() => {}));
+  busy = false;
+  draw();
+  found_groups();
+  look_in_junk();
+  keep_up();
+  if (again) { again = false; refresh(); }
+}
+async function rule(m, r, kind = null) {
+  try {
+    view = await invoke('set_rule', { acct: m.acct, addr: m.addr, rule: r, kind });
+    draw();
+    say(r === 'hide' ? `Mail from ${m.name} will be set aside.` : kind ? `Mail from ${m.name} goes to ${KINDS[kind]}.` : r === 'show' ? `Mail from ${m.name} will be in the inbox.` : `Mail from ${m.name} is sorted automatically.`);
+    if (r !== 'hide') refresh();
+  } catch (e) { say(String(e), true); }
+}
+const size = n => n < 1024 ? `${n} B` : n < 1048576 ? `${Math.round(n / 1024)} KB` : `${(n / 1048576).toFixed(1)} MB`;
+// Puts a cleaned message on the page. Tracking dots are never loaded, and other pictures only on request.
+function paint(sheet, html, pictures) {
+  const d = new DOMParser().parseFromString(html, 'text/html');
+  const tiny = (i, k) => { const v = parseFloat(i.getAttribute(k) ?? i.style[k]); return v <= 3; };
+  for (const i of d.querySelectorAll('img')) {
+    const own = (i.getAttribute('src') || '').startsWith('data:');
+    if (!i.hasAttribute('src') || tiny(i, 'width') || tiny(i, 'height')) i.remove();
+    else if (!pictures && !own) i.replaceWith(d.createTextNode(i.alt ? ` ${i.alt} ` : ''));
+  }
+  letter.innerHTML = sheet;
+  letter.append(...d.body.childNodes);
+  letter.querySelectorAll('img').forEach(i => i.onerror = () => i.replaceWith(i.alt ? ` ${i.alt} ` : ''));
+  letter.querySelectorAll('a[href]').forEach(a => a.title = a.getAttribute('href'));
+  legible();
+}
+const rgb = s => (s.match(/[\d.]+/g) || []).map(Number);
+const light = c => { const [r, g, b] = c.map(v => (v /= 255) <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4); return .2126 * r + .7152 * g + .0722 * b; };
+// Text the sender meant for a background that is not there, such as white on a missing dark band, gets a readable color.
+function legible() {
+  const fixes = [];
+  for (const e of letter.querySelectorAll('*')) {
+    if (e.tagName === 'STYLE' || ![...e.childNodes].some(n => n.nodeType === 3 && n.data.trim())) continue;
+    let back = [253, 252, 250];
+    for (let p = e; p instanceof Element; p = p.parentNode) {
+      const c = rgb(getComputedStyle(p).backgroundColor);
+      if (c.length === 3 || c[3] > .5) { back = c; break; }
+    }
+    const a = light(rgb(getComputedStyle(e).color).slice(0, 3)), b = light(back.slice(0, 3));
+    if ((Math.max(a, b) + .05) / (Math.min(a, b) + .05) < 4.5) fixes.push([e, b > .18 ? '#26292B' : '#FFFFFF']);
+  }
+  for (const [e, c] of fixes) e.style.setProperty('color', c, 'important');
+}
+// What is needed to find a message again from a paper.
+const letter_ = m => ({ acct: m.acct, uid: m.uid, folder: m.folder || '', name: m.name || m.addr, addr: m.addr, subject: m.subject, date: m.date, place: m.place });
+// Messages opened in this session stay at hand.
+const letters = new Map();
+async function read(m) {
+  if (Papers.doc) await Papers.leave();
+  if (note) keep();
+  note = null;
+  open = m;
+  $('back').textContent = page === 'groups' && group ? group.title : NAMES[page] || KINDS[page];
+  $('r-subject').textContent = m.subject;
+  const by = el('button', 'by'), firm = m.folder === 'sent' ? el('span') : face(m);
+  by.append(firm, m.folder === 'sent' ? m.acct : m.name === m.addr ? m.addr : `${m.name} <${m.addr}>`);
+  by.onclick = () => person(by, m.folder === 'sent' ? m.acct : m.addr, m.name);
+  by.disabled = m.folder === 'sent';
+  $('r-from').replaceChildren(by);
+  $('r-to').textContent = new Date(m.date * 1000).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
+  $('r-tools').replaceChildren(...(m.folder ? [] : [tools(m)]));
+  $('r-files').replaceChildren();
+  $('r-book').replaceChildren();
+  $('r-blocked').hidden = true;
+  const place_ = `${m.acct} ${m.folder || 'inbox'} ${m.uid}`, had = letters.get(place_);
+  if (!had) letter.textContent = m.excerpt ? `${m.excerpt}\n\nOpening the rest.` : 'Opening the message.';
+  if (!had) letter.prepend(Object.assign(el('style'), { textContent: ':host{white-space:pre-wrap;font-size:15px;line-height:1.6;color:#26292B}' }));
+  draw();
+  $('letter').scrollTop = 0;
+  $('reader').focus();
+  const date_ = $('r-to').textContent, ask = whole => invoke('open_message', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', whole }), stay = got => {
+    view = got.view;
+    letters.set(place_, { message: got.message });
+    if (letters.size > 30) letters.delete(letters.keys().next().value);
+  };
+  let shown = '';
+  // `more` says that only the first part of a long message is here yet.
+  const show = (f, more) => {
+    $('r-to').textContent = date_;
+    $('r-files').replaceChildren(...(more ? [el('span', 'small', 'Loading the rest of this message.')] : []));
+    $('r-tools').replaceChildren(...(m.folder ? [] : [tools(m)]));
+    if (f.to) $('r-to').textContent += `, to ${f.to}`;
+    if (f.cc) $('r-to').textContent += `, cc ${f.cc}`;
+    $('r-book').lastFull = f;
+    to_book(m, f);
+    if (m.folder !== 'junk' && m.folder !== 'trash') $('r-tools').prepend(...answers(m, f), ...(m.folder ? [] : [el('i', 'rule')]));
+    // The HTML was cleaned in Rust, and the page's policy blocks scripts and remote files.
+    const sheet = `<style>:host{font-size:15px;line-height:1.6;color:#26292B}a{color:#4F5E64}table{max-width:100%}pre{white-space:pre-wrap}blockquote{margin:12px 0;padding-left:14px;border-left:2px solid #DDD8D0;color:#4A4843}img{max-width:100%}img[height]{height:auto}</style>`;
+    const quiet = m.folder === 'junk' || m.folder === 'trash' || m.place === 'aside';
+    if (f.html !== shown) paint(sheet, f.html, !quiet);
+    shown = f.html;
+    $('r-show').onclick = () => { paint(sheet, f.html, true); $('r-blocked').hidden = true; };
+    $('r-blocked').hidden = !quiet || !/<img[^>]+src=/.test(f.html);
+    f.files.forEach((x, i) => {
+      const c = el('div', 'file-chip'), b = el('button', 'plain', 'Save');
+      b.setAttribute('aria-label', `Save ${x.name}`);
+      c.append(icon('clip'), el('b', '', x.name), el('span', 'small', size(x.size)));
+      b.onclick = async () => {
+        b.disabled = true;
+        try { say(`Saved in Downloads as ${await invoke('save_file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i })}.`); } catch (e) { say(String(e), true); }
+        b.disabled = false;
+      };
+      $('r-files').append(c);
+      if (/\.docx$/i.test(x.name)) {
+        const w = el('button', 'plain', 'Open in Write');
+        w.setAttribute('aria-label', `Open ${x.name} in Write`);
+        w.onclick = async () => {
+          w.disabled = true;
+          try {
+            const p = await invoke('file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i }), g = groups.find(g => g.members.some(q => q.addr === m.addr.toLowerCase()));
+            await Papers.openFile({ name: x.name, data: p.data }, g && { group: g.id, file: stem(x.name) }, letter_(m));
+          } catch (e) { say(String(e), true); }
+          w.disabled = false;
+        };
+        c.append(w);
+      }
+      c.append(b);
+    });
+    draw();
+  };
+  try {
+    const got = had || await ask(false);
+    if (!had) got.more ? view = got.view : stay(got);
+    if (open !== m) return draw();
+    show(got.message, got.more);
+    if (!got.more) return;
+    const all = await ask(true);
+    stay(all);
+    if (open === m) show(all.message); else draw();
+  } catch (e) {
+    if (open !== m) return;
+    if (shown) $('r-files').replaceChildren(el('span', 'small', String(e))); else letter.textContent = String(e);
+  }
+}
+function close() { if (note) keep(); note = null; open = null; adding = false; draw(); }
+
+// ---- Writing
+const own = a => view.accounts.some(x => x.user.toLowerCase() === a.toLowerCase() || (x.alias && x.alias === a.toLowerCase()));
+const split = s => s.split(',').map(x => x.trim()).filter(Boolean);
+// An answer goes out from the address the message came to.
+const reached = (m, f) => { const a = account(m.acct).alias, all = [...split(f.to), ...split(f.cc)].map(x => x.toLowerCase()); return m.folder === 'sent' || !all.includes(m.acct.toLowerCase()) || all.includes(a) ? a || '' : ''; };
+function answers(m, f) {
+  const from = m.acct, base = m.subject.replace(/^((re|fwd?|aw|回复|答复|转发)\s*[:：]\s*)+/i, '');
+  const to = m.folder === 'sent' ? f.to : f.answer, rest = [...split(f.to), ...split(f.cc)].filter(a => !own(a) && !split(to).includes(a));
+  const who = m.folder === 'sent' ? m.acct : m.name;
+  const quote = `\n\n\nOn ${new Date(m.date * 1000).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}, ${who} wrote:\n${f.text.split('\n').map(l => l.startsWith('>') ? '>' + l : '> ' + l).join('\n')}`;
+  const back = { acct: from, to, subject: 'Re: ' + base, body: quote, reply_id: f.id, reply_uid: m.folder ? null : m.uid, from: reached(m, f) };
+  const make = (t, go) => { const b = el('button', 'soft', t); b.onclick = () => go(b); return b; };
+  const out = [make('Reply', () => write(back))];
+  out[0].className = 'go';
+  if (rest.length && m.folder !== 'sent') out.push(make('Reply all', () => write({ ...back, cc: rest.join(', ') })));
+  out.push(make('Forward', async b => {
+    b.disabled = true;
+    try {
+      const files = [];
+      for (let i = 0; i < f.files.length; i++) files.push(await invoke('file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i }));
+      write({ acct: from, subject: 'Fwd: ' + base, body: `\n\n\nForwarded message\nFrom: ${who}${m.folder ? '' : ` <${m.addr}>`}\nDate: ${new Date(m.date * 1000).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}\nSubject: ${m.subject}\nTo: ${f.to}\n\n${f.text}`, files });
+    } catch (e) { say(String(e), true); }
+    b.disabled = false;
+  }));
+  return out;
+}
+let saving, sending = false;
+const account = user => view.accounts.find(a => a.user === user) || {};
+const signature = user => account(user).signature || '';
+const senders = () => view.accounts.flatMap(a => [...(a.alias ? [[a.user + ' ' + a.alias, a.user, a.alias]] : []), [a.user + ' ', a.user, '']]);
+const sender = (user, from) => { const n = account(user).nick || account(user).name; return n && n !== user ? `${n} <${from || user}>` : from || user; };
+// Puts a signature above the quoted text, or replaces the one of another account.
+function signed(body, was, now) {
+  const at = was ? body.indexOf('\n\n' + was) : -1;
+  if (at >= 0) return body.slice(0, at) + (now && '\n\n' + now) + body.slice(at + 2 + was.length);
+  if (!now) return body;
+  const tail = note.tail && body.endsWith(note.tail) ? note.tail : '';
+  return body.slice(0, body.length - tail.length) + '\n\n' + now + tail;
+}
+function write(d = {}) {
+  if (Papers.doc) Papers.leave();
+  if (note) keep();
+  note = { id: crypto.randomUUID(), acct: only || view.accounts[0].user, to: '', cc: '', bcc: '', subject: '', body: '', reply_uid: null, reply_id: '', ...d, files: d.files || [] };
+  if (!view.accounts.some(a => a.user === note.acct)) note.acct = view.accounts[0].user;
+  note.from ??= account(note.acct).alias || '';
+  if (note.from && note.from !== account(note.acct).alias) note.from = '';
+  if (!d.id) {
+    note.html = `${lines_of('')}${sig_of(note.acct)}${lines_of(note.body.replace(/^\n\n/, ''))}`;
+  }
+  $('w-from').textContent = sender(note.acct, note.from);
+  for (const k of ['to', 'cc', 'bcc', 'subject']) $('w-' + k).value = note[k];
+  $('w-text').innerHTML = Papers.clean(note.html || lines_of(note.body));
+  note.font ||= localStorage.mailfont || 'Arial';
+  letterhead();
+  $('w-saved').textContent = '';
+  extra(!!(note.cc || note.bcc));
+  attached();
+  draw();
+  const at = note.to ? $('w-text') : $('w-to');
+  at.focus();
+  const top_ = $('w-text').firstChild;
+  if (top_ && at === $('w-text')) getSelection().collapse(top_, 0);
+  at.scrollTop = 0;
+}
+function extra(on) { $('w-cc-line').hidden = $('w-bcc-line').hidden = !on; $('w-more').hidden = on; }
+function gather() {
+  for (const k of ['to', 'cc', 'bcc', 'subject']) note[k] = $('w-' + k).value;
+  note.html = $('w-text').innerHTML;
+  note.body = words_in($('w-text')).join('\n').replace(/\u00a0/g, ' ').replace(/\s+$/, '');
+  return note;
+}
+const blank = d => !d.invite && !(d.to + d.cc + d.bcc + d.subject + d.body.trim().replace(signature(d.acct).trim(), '')).trim();
+// Saves the draft in this app. Attached files are not part of it.
+async function keep() {
+  clearTimeout(saving);
+  if (sending || !note) return;
+  const d = { ...gather(), files: [] };
+  if (blank(d) || (!note.touched && !view.drafts.some(x => x.id === d.id))) return;
+  try {
+    view = await invoke('save_draft', { draft: d });
+    $('n-drafts').textContent = view.drafts.filter(mine).length || '';
+    if (note?.id === d.id) $('w-saved').textContent = note.files.length ? 'Draft saved without its files' : 'Draft saved';
+    else draw();
+  } catch (e) { say(String(e), true); }
+}
+async function discard(d) {
+  if (!blank(d) && !await ask('Delete this draft?', 'It cannot be brought back.', 'Delete')) return;
+  clearTimeout(saving);
+  if (note?.id === d.id) note = null;
+  try { view = await invoke('drop_draft', { id: d.id }); } catch (e) { say(String(e), true); }
+  draw();
+}
+function attached() {
+  $('w-files').querySelectorAll('.file').forEach(x => x.remove());
+  note.files.forEach((f, i) => {
+    const b = el('button', 'soft file', `${f.name} (${size(f.data.length * .75)})  ×`);
+    b.setAttribute('aria-label', `Remove ${f.name}`);
+    b.onclick = () => { note.files.splice(i, 1); attached(); };
+    $('w-files').append(b);
+  });
+  $('w-files').querySelector('.meet')?.remove();
+  $('w-meet').hidden = !!note.invite;
+  if (note.invite) {
+    const i = note.invite, c = el('div', 'meet'), t = el('div'), a = el('button', 'soft', 'Change'), x = el('button', 'plain', 'Remove');
+    t.append(el('b', '', i.title), el('span', 'small', [meeting(i), i.place].filter(Boolean).join('. ')));
+    a.type = x.type = 'button';
+    a.onclick = invite_;
+    x.onclick = () => { note.invite = null; edited(); };
+    c.append(icon('calendar'), t, a, x);
+    $('w-files').prepend(c);
+  }
+}
+// The day and time of an invitation, as the writer sees them.
+function meeting(i) {
+  const d = new Date(i.start.length > 10 ? i.start : i.start + 'T12:00'), past = new Date(i.start.length > 10 ? i.start : i.start + 'T23:59') < new Date();
+  return `${d.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })}, ${i.start.length > 10 ? `${i.start.slice(11)} to ${i.end.slice(11)}` : 'all day'}${past ? ' (in the past)' : ''}`;
+}
+function edited() { note.touched = true; $('w-saved').textContent = ''; attached(); clearTimeout(saving); saving = setTimeout(keep, 800); }
+function invite_() {
+  const i = note.invite, next = new Date(Date.now() + 864e5);
+  $('i-title').value = i ? i.title : $('w-subject').value.trim();
+  $('i-day').value = i ? i.start.slice(0, 10) : iso(next);
+  $('i-start').value = i ? i.start.slice(11) : '10:00';
+  $('i-end').value = i ? i.end.slice(11) : '11:00';
+  $('i-place').value = i?.place || '';
+  $('i-note').textContent = `Times are in your time zone (${Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, ' ')}); others see their own. Leave them empty for a whole day. Everyone in To and Cc gets it when you send.`;
+  $('inv').showModal();
+  ($('i-title').value ? $('i-day') : $('i-title')).focus();
+}
+$('w-meet').onclick = invite_;
+$('i-no').onclick = () => $('inv').close();
+// The end follows the start, so that the length stays.
+{ let was = ''; $('i-start').onfocus = () => { was = $('i-start').value; };
+  $('i-start').onchange = () => {
+    const m = s => s.slice(0, 2) * 60 + +s.slice(3), a = $('i-start').value, b = $('i-end').value;
+    if (!a) $('i-end').value = '';
+    else { const n = Math.min(m(a) + Math.max(was && b ? m(b) - m(was) : 60, 15), 1439); $('i-end').value = `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; }
+    was = a;
+  }; }
+$('inv').querySelector('form').onsubmit = e => {
+  e.preventDefault();
+  const d = $('i-day').value, a = $('i-start').value, b = $('i-end').value;
+  if (!!a !== !!b || (a && b <= a)) { $('i-note').textContent = 'The end has to be later than the start, on the same day.'; $('i-end').focus(); return; }
+  const utc = t => new Date(`${d}T${t}`).toISOString().replace(/[-:]|\.\d+/g, ''), after = new Date(d + 'T12:00');
+  after.setDate(after.getDate() + 1);
+  note.invite = { id: note.invite?.id || `${crypto.randomUUID()}@scholia`, title: $('i-title').value.trim(), place: $('i-place').value.trim(), start: a ? `${d}T${a}` : d, end: a ? `${d}T${b}` : d, from: a ? utc(a) : d.replace(/-/g, ''), until: a ? utc(b) : iso(after).replace(/-/g, '') };
+  if (!$('w-subject').value.trim()) $('w-subject').value = note.invite.title;
+  $('inv').close();
+  edited();
+};
+async function attach(list) {
+  const d = note;
+  for (const f of list) {
+    if (d.files.reduce((n, x) => n + x.data.length * .75, f.size) > 18e6) { say(`${f.name} was not added: files of more than 18 MB together do not fit in one message.`, true); continue; }
+    try {
+      const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(`${f.name} could not be read.`); r.readAsDataURL(f); });
+      d.files.push({ name: f.name, kind: f.type || 'application/octet-stream', data: url.slice(url.indexOf(',') + 1) });
+    } catch (e) { say(String(e), true); }
+  }
+  if (note === d) attached();
+}
+// ---- The message itself: a few fonts, simple formatting and the signature.
+const MAILFONTS = { Arial: 'Arial, Helvetica, sans-serif', Verdana: 'Verdana, Geneva, sans-serif', Tahoma: 'Tahoma, Geneva, sans-serif', Georgia: 'Georgia, serif' };
+const lines_of = t => t.split('\n').map(l => `<div>${l.replace(/&/g, '&amp;').replace(/</g, '&lt;') || '<br>'}</div>`).join('');
+const sig_of = a => { const s = signature(a).trim(); return s ? `${lines_of('')}<div class="sig">${lines_of(s)}</div>` : ''; };
+// The words of the message, line by line, with marks for lists and the address of links.
+function words_in(box) {
+  const out = [];
+  let now = null;
+  const add = t => { now = (now ?? '') + t; }, end = () => { if (now !== null) out.push(now); now = null; };
+  const walk = n => {
+    if (n.nodeType === 3) return n.data && add(n.data);
+    if (n.nodeType !== 1) return;
+    if (n.tagName === 'BR') { if (now === null) now = ''; return end(); }
+    const block = /^(DIV|P|LI|UL|OL|BLOCKQUOTE|H\d)$/.test(n.tagName);
+    if (block) end();
+    if (n.tagName === 'LI') add(n.parentElement.tagName === 'OL' ? `${[...n.parentElement.children].indexOf(n) + 1}. ` : '- ');
+    n.childNodes.forEach(walk);
+    if (n.tagName === 'A' && /^https?:/.test(n.getAttribute('href') || '') && n.textContent.trim() !== n.getAttribute('href')) add(` (${n.getAttribute('href')})`);
+    if (block) end();
+  };
+  box.childNodes.forEach(walk);
+  end();
+  return out;
+}
+// The signature goes under the person's own words and above the message they answer.
+function after_words(f) {
+  const all = [...$('w-text').children], at = all.find(e => /^On .+ wrote:$|^Forwarded message$/.test(e.textContent.trim()));
+  at ? at.before(f) : $('w-text').append(f);
+}
+function letterhead() {
+  $('w-text').style.fontFamily = MAILFONTS[note.font] || MAILFONTS.Arial;
+  $('w-font').textContent = note.font;
+  $('w-sig').textContent = signature(note.acct).trim() ? 'Signature' : 'Add signature';
+}
+const changed_ = () => $('w-text').dispatchEvent(new Event('input', { bubbles: true }));
+$('w-tools').onmousedown = e => e.preventDefault();
+for (const [id, cmd] of [['w-b', 'bold'], ['w-i', 'italic'], ['w-u', 'underline'], ['w-ul', 'insertUnorderedList'], ['w-ol', 'insertOrderedList']]) $(id).onclick = () => { $('w-text').focus(); document.execCommand('styleWithCSS', false, false); document.execCommand(cmd); };
+$('w-clear').onclick = () => { $('w-text').focus(); if (getSelection().isCollapsed) return say('Select the text first.'); document.execCommand('removeFormat'); document.execCommand('unlink'); };
+$('w-font').onclick = () => menu($('w-font'), 'Font of the message', Object.keys(MAILFONTS).map(f => [f, f]), note.font, f => { note.font = localStorage.mailfont = f; letterhead(); changed_(); });
+let link_at = null;
+$('w-link').onclick = () => { const s = getSelection(); if (!s.rangeCount || !$('w-text').contains(s.anchorNode)) $('w-text').focus(); link_at = getSelection().getRangeAt(0).cloneRange(); $('l-url').value = ''; $('lnk').showModal(); };
+$('l-no').onclick = () => $('lnk').close();
+$('lnk').querySelector('form').onsubmit = e => {
+  e.preventDefault();
+  let u = $('l-url').value.trim();
+  if (!/^(https?:|mailto:)/i.test(u)) u = (/^[^\s\/]+@[^\s\/]+$/.test(u) ? 'mailto:' : 'https://') + u;
+  $('lnk').close();
+  $('w-text').focus();
+  const s = getSelection();
+  s.removeAllRanges();
+  s.addRange(link_at);
+  if (s.isCollapsed) document.execCommand('insertHTML', false, (a => { a.href = u; return a.outerHTML; })(el('a', '', u.replace(/^mailto:/, '')))); else document.execCommand('createLink', false, u);
+};
+// Short messages to start from. Words in square brackets are for the person to fill in.
+const LETTERS = [
+  ['Ask for a meeting', 'Meeting about [topic]', 'Dear [name],\n\nCould we meet for 30 minutes to talk about [topic]? I am free on [day] and [day].\n\nI would like to discuss:\n1. [first point]\n2. [second point]\n\nBest wishes,'],
+  ['Send a draft to co-authors', 'Draft for your comments: [title]', 'Dear all,\n\nPlease find attached the draft of our manuscript “[title]”. I would be grateful for your comments by [date].\n\nPlease use tracked changes in the file. I would especially like your view on [section].\n\nBest wishes,'],
+  ['Ask for data or a paper', 'Request for data: [paper]', 'Dear Dr. [name],\n\nI read your paper “[title]” with great interest. I work on [topic] at [institution].\n\nWould you be able to share [data or paper]? I would use it for [purpose] and cite it accordingly.\n\nThank you and best wishes,'],
+  ['Follow up', 'Following up: [topic]', 'Dear [name],\n\nI am following up on my message of [date] about [topic]. Could you let me know [question] by [date]?\n\nBest wishes,'],
+  ['Ask an editor about a manuscript', 'Status of manuscript [number]', 'Dear Editor,\n\nI am writing to ask about the status of our manuscript [number], “[title]”, which we submitted on [date].\n\nThank you for your time.\n\nSincerely,'],
+];
+$('w-start').onclick = () => menu($('w-start'), 'Start from', LETTERS.map((l, i) => [String(i), l[0]]), '', i => {
+  const [, subject, text] = LETTERS[+i], box = $('w-text'), t = document.createElement('template');
+  if (!$('w-subject').value.trim()) $('w-subject').value = subject;
+  t.innerHTML = lines_of(text);
+  while (box.firstElementChild && !box.firstElementChild.matches('.sig') && !box.firstElementChild.textContent.trim() && box.children.length > 1 && !box.children[1].matches('.sig')) box.firstElementChild.remove();
+  box.prepend(t.content);
+  changed_();
+});
+$('w-sig').onclick = () => { $('s-text').value = signature(note.acct); $('s-who').textContent = `For mail from ${note.acct}`; $('sgn').showModal(); $('s-text').focus(); };
+$('s-no').onclick = () => $('sgn').close();
+$('sgn').querySelector('form').onsubmit = async e => {
+  e.preventDefault();
+  const a = account(note.acct);
+  try { view = await invoke('set_account', { acct: a.user, nick: a.nick || '', alias: (a.alias || '').split('@')[0], signature: $('s-text').value }); } catch (x) { return say(String(x), true); }
+  $('sgn').close();
+  delete typed[a.user];
+  const t = document.createElement('template'), was = $('w-text').querySelector('.sig');
+  t.innerHTML = sig_of(a.user);
+  if (was) was.replaceWith(...(t.content.querySelector('.sig') ? [t.content.querySelector('.sig')] : [])); else after_words(t.content);
+  letterhead();
+  changed_();
+};
+// Pasted text comes without its formatting. Pasted pictures become attachments.
+$('w-text').addEventListener('paste', e => {
+  e.preventDefault();
+  const f = [...e.clipboardData.files], t = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+  if (t) document.execCommand('insertText', false, t); else if (f.length) attach(f);
+});
+$('w-text').addEventListener('drop', e => { e.preventDefault(); if (e.dataTransfer.files.length) attach([...e.dataTransfer.files]); });
+document.addEventListener('selectionchange', () => { if (note && $('w-text').contains(getSelection().anchorNode)) for (const [id, c] of [['w-b', 'bold'], ['w-i', 'italic'], ['w-u', 'underline']]) $(id).setAttribute('aria-pressed', document.queryCommandState(c)); });
+$('compose').onclick = () => write();
+// ---- Side panels: the edge can be dragged, and a press on its arrow folds the panel away.
+function grip(id, panel, side, key, usual, least, most) {
+  const g = $(id), p = $(panel), b = el('button'), left = side === 'left';
+  let width = +localStorage[`w-${key}`] || usual, shut = localStorage[`shut-${key}`] === 'yes', heavy = false;
+  b.type = 'button';
+  b.append(icon('fold'));
+  g.append(b);
+  Object.assign(g, { tabIndex: 0, title: 'Drag to change the width. Double-click for the usual width.' });
+  for (const [k, v] of Object.entries({ role: 'separator', 'aria-orientation': 'vertical', 'aria-label': 'Panel width', 'aria-valuemin': least, 'aria-valuemax': most })) g.setAttribute(k, v);
+  g.classList.add(side);
+  const room = () => Math.max(least, Math.min(most, g.parentElement.clientWidth - 480)), put = keep => {
+    const begun = performance.now();
+    p.style.width = `${width}px`;
+    p.classList.toggle('shut', shut);
+    g.classList.toggle('shut', shut);
+    p.parentElement.style.setProperty('--panel', shut ? '18px' : p.style.width);
+    b.setAttribute('aria-label', b.title = shut ? 'Show the panel' : 'Hide the panel');
+    g.setAttribute('aria-valuenow', shut ? 0 : Math.round(width));
+    if (keep) { localStorage[`w-${key}`] = Math.round(width); localStorage[`shut-${key}`] = shut ? 'yes' : ''; }
+    // A long paper takes a while to lay out. Then only the edge moves until the mouse is let go.
+    else { void p.offsetWidth; $('p-page').offsetHeight; heavy ||= performance.now() - begun > 24; }
+  };
+  const fold = to => { shut = to; if (!shut && width < least) width = usual; put(true); };
+  b.onclick = e => { e.stopPropagation(); fold(!shut); };
+  b.onpointerdown = e => e.stopPropagation();
+  g.ondblclick = e => { if (e.target.closest('button')) return; width = usual; fold(false); };
+  g.onkeydown = e => {
+    if (e.target !== g) return;
+    const d = { ArrowLeft: -16, ArrowRight: 16 }[e.key];
+    if (e.key === 'Enter') { e.preventDefault(); fold(!shut); }
+    if (d && !shut) { e.preventDefault(); width = Math.max(least, Math.min(room(), width + (left ? d : -d))); put(true); }
+  };
+  g.onpointerdown = e => {
+    if (e.button) return;
+    e.preventDefault();
+    const from = e.clientX, was = shut ? 0 : p.offsetWidth;
+    let next = 0, moved = false;
+    heavy = false;
+    try { g.setPointerCapture(e.pointerId); } catch {}
+    document.body.classList.add('dragging');
+    g.classList.add('on');
+    const place = x => { const w = was + (left ? x - from : from - x); shut = w < least * .6; width = Math.max(least, Math.min(room(), w)); };
+    g.onpointermove = e => {
+      if (Math.abs(e.clientX - from) > 3) moved = true;
+      if (!moved) return;
+      place(e.clientX);
+      if (heavy) { g.style.transform = `translateX(${e.clientX - from}px)`; return; }
+      next ||= requestAnimationFrame(() => { next = 0; put(); });
+    };
+    g.onpointerup = g.onpointercancel = () => {
+      cancelAnimationFrame(next);
+      g.onpointermove = g.onpointerup = g.onpointercancel = null;
+      g.style.transform = '';
+      g.classList.remove('on');
+      document.body.classList.remove('dragging');
+      if (moved) put(true);
+    };
+  };
+  put(true);
+  p.style.maxWidth = 'calc(100% - 420px)';
+  if (side === 'right') new ResizeObserver(() => { if (!shut && p.offsetWidth) p.parentElement.style.setProperty('--panel', `${p.offsetWidth}px`); }).observe(p);
+}
+grip('g-nav', 'nav', 'left', 'nav', 212, 190, 340);
+grip('g-side', 'p-side', 'right', 'side', 276, 230, 520);
+grip('g-day', 'c-side', 'right', 'day', 280, 220, 440);
+// ---- The guide. It opens by itself the first time, and after an update with what is new.
+const GUIDE = [
+  ['inbox', 'Inbox', 'Mail worth reading, sorted by kind. The rest waits in Set aside.'],
+  ['groups', 'Network', 'Groups for your projects, with their mail and files. Private to you.'],
+  ['papers', 'Write', 'Journal templates, Word files, Zotero, suggestions and comments.'],
+  ['calendar', 'Calendar', 'Flights, bills and invitations are added from your mail.'],
+  ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
+  ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
+];
+const NEWS = { id: '0.4', items: [
+  ['groups', 'A map for each group', 'See who works with whom. Press a person for their mail and files.'],
+  ['calendar', 'Invitations', 'Press “Calendar invitation” in a new message.'],
+  ['folder', 'Folders for papers', 'Make them in Write and drag papers in. Papers can be renamed too.'],
+  ['papers', 'Earlier versions', 'Press … next to a paper to go back to one.'],
+  ['papers', 'A new file every day', 'Saved Word files carry the date, and older ones stay.'],
+  ['inbox', 'A quieter inbox', 'Point at a message to sort or flag it.'],
+] };
+function guide(all) {
+  $('u-title').textContent = all ? 'What Scholia does' : 'New in this version';
+  $('u-list').replaceChildren(...(all ? GUIDE : NEWS.items).map(([k, t, d]) => {
+    const b = el('button', 'tip'), x = el('span');
+    b.type = 'button';
+    x.append(el('b', '', t), el('span', '', d));
+    b.append(icon(k), x);
+    b.onclick = () => { $('tour').close(); if (k === 'search') return $('find').focus(); group = null; go(k); };
+    return b;
+  }));
+  $('u-all').hidden = all;
+  if (!$('tour').open) $('tour').showModal();
+  $('tour').querySelector('.go').focus();
+  localStorage.guide = NEWS.id;
+}
+$('guide').onclick = () => guide(true);
+$('u-all').onclick = () => guide(true);
+function greet() { if (view?.accounts?.length && localStorage.guide !== NEWS.id && !document.querySelector('dialog[open]')) guide(!localStorage.guide); }
+setTimeout(greet, 1500);
+$('w-from').onclick = () => menu($('w-from'), '', senders().map(([k, u, f]) => [k, sender(u, f)]), `${note.acct} ${note.from}`, k => {
+  const [, a, from] = senders().find(x => x[0] === k);
+  note.from = from;
+  const was = $('w-text').querySelector('.sig'), next = document.createElement('template');
+  next.innerHTML = sig_of(a);
+  if (was) was.replaceWith(next.content); else if (next.content.firstChild) after_words(next.content);
+  note.acct = a;
+  $('w-from').textContent = sender(a, from);
+  letterhead();
+  note.touched = true;
+  keep();
+});
+$('w-back').onclick = close;
+$('w-more').onclick = () => { extra(true); $('w-cc').focus(); };
+$('w-drop').onclick = () => discard(gather());
+$('w-attach').onclick = () => $('w-pick').click();
+$('w-pick').onchange = () => { attach([...$('w-pick').files]); $('w-pick').value = ''; };
+$('write').oninput = e => {
+  if (e.target === $('w-pick')) return;
+  note.touched = true;
+  $('w-saved').textContent = '';
+  clearTimeout(saving);
+  saving = setTimeout(keep, 1500);
+  if (['w-to', 'w-cc', 'w-bcc'].includes(e.target.id)) suggest(e.target);
+};
+// People for the address that is being typed.
+function suggest(i) {
+  const at = i.value.lastIndexOf(',') + 1, start = i.value.slice(0, at), q = i.value.slice(at).trim();
+  offer(i, q ? lookup(q, split(start).map(a => a.toLowerCase())) : [], p => { i.value = start + (start ? ' ' : '') + p.addr + ', '; i.dispatchEvent(new Event('input', { bubbles: true })); });
+}
+// Return in an address field must not send the message.
+$('write').onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); };
+$('write').onsubmit = async e => {
+  e.preventDefault();
+  if (sending) return;
+  const d = gather();
+  if (!d.subject.trim() && !await ask('Send without a subject?', 'The message has no subject yet.', 'Send')) return;
+  clearTimeout(saving);
+  sending = true;
+  $('w-send').disabled = $('w-drop').disabled = $('w-back').disabled = true;
+  $('w-send').textContent = 'Sending';
+  try {
+    const got = await invoke('send', { draft: d });
+    view = got.view;
+    if (note === d) { note = null; open = null; }
+    say(got.note || 'Sent.', !!got.note);
+  } catch (x) { say(String(x), true); }
+  sending = false;
+  $('w-send').disabled = $('w-drop').disabled = $('w-back').disabled = false;
+  $('w-send').textContent = 'Send';
+  draw();
+};
+
+letter.addEventListener('click', e => {
+  const a = e.target.closest('a[href]');
+  if (!a) return;
+  e.preventDefault();
+  const url = a.getAttribute('href');
+  if (/^mailto:/i.test(url)) {
+    const u = new URL(url);
+    let to = u.pathname;
+    try { to = decodeURIComponent(to); } catch {}
+    write({ acct: open?.acct, to, subject: u.searchParams.get('subject') || '' });
+  } else if (/^https?:/i.test(url)) invoke('open_link', { url }).catch(x => say(String(x), true));
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && open && !note) close(); });
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { group = null; $('find').value = wanted = ''; go(b.dataset.go); });
+$('back').onclick = close;
+$('c-prev').onclick = () => turn(-1);
+$('c-next').onclick = () => turn(1);
+$('c-today').onclick = () => { goal = null; toDay(iso(new Date())); };
+$('c-date').onchange = () => {
+  const d = $('c-date').value, end = iso(plus(firstDay(), WEEKS * 7 - 1));
+  if (!d) return;
+  if (d < iso(firstDay()) || d > end) return say('The calendar covers one year back and two years ahead.', true);
+  goal = null;
+  if (picked !== d) pick(d);
+  toDay(d);
+};
+$('c-scroll').onscroll = () => { heading(); clearTimeout(calm); calm = setTimeout(() => goal = null, 160); };
+new ResizeObserver(() => { if (page === 'calendar' && !$('cal').hidden && $('c-grid').children.length) toDay(iso(middle()), 'auto'); }).observe($('c-scroll'));
+$('c-grid').onclick = e => { const d = e.target.closest('.day'); if (d) pick(d.dataset.day); };
+$('c-grid').onkeydown = e => {
+  const d = e.target.closest('.day'), step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(d.dataset.day); }
+  if (!step) return;
+  e.preventDefault();
+  const to = document.querySelector(`[data-day="${iso(plus(new Date(d.dataset.day + 'T12:00'), step))}"]`);
+  if (to) { d.tabIndex = -1; to.tabIndex = 0; to.focus({ preventScroll: true }); toDay(to.dataset.day); }
+};
+// ---- Days and times. The system's own fields look different on each computer.
+// A field with a day keeps it as 2027-01-05. The button in front of it shows it in words and opens a month.
+function day_field(input, name) {
+  const face = el('button', 'daybox'), raw = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+  const show = () => { const v = raw.get.call(input); face.textContent = v ? new Date(v + 'T12:00').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'Choose a day'; };
+  face.type = 'button';
+  face.setAttribute('aria-haspopup', 'dialog');
+  face.setAttribute('aria-label', name);
+  input.hidden = true;
+  Object.defineProperty(input, 'value', { get: () => raw.get.call(input), set: v => { raw.set.call(input, v); show(); } });
+  input.focus = () => face.focus();
+  input.before(face);
+  show();
+  face.onclick = e => { e.preventDefault(); month_of(face, input.value || iso(new Date()), v => { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true })); }); };
+}
+function month_of(from, day, done) {
+  const box = $('days'), at = from.getBoundingClientRect(), today = iso(new Date());
+  let now = new Date(day + 'T12:00');
+  const paint_ = () => {
+    const first = new Date(now.getFullYear(), now.getMonth(), 1, 12), head = el('div', 'd-head'), grid = el('div', 'd-grid'), step = (cls, name, n) => { const b = el('button', `soft step ${cls}`); b.type = 'button'; b.setAttribute('aria-label', name); b.onclick = () => { now = new Date(now.getFullYear(), now.getMonth() + n, 1, 12); paint_(); }; return b; };
+    head.append(el('b', '', first.toLocaleDateString('en', { month: 'long', year: 'numeric' })), step('', 'Previous month', -1), step('next', 'Next month', 1));
+    for (const d of ['S', 'M', 'T', 'W', 'T', 'F', 'S']) grid.append(el('span', '', d));
+    for (let i = 0; i < 42; i++) {
+      const d = plus(first, i - first.getDay()), s = iso(d), b = el('button', d.getMonth() === first.getMonth() ? '' : 'other', d.getDate());
+      b.type = 'button';
+      b.dataset.d = s;
+      b.tabIndex = s === iso(now) ? 0 : -1;
+      if (s === today) b.classList.add('today');
+      if (s === day) b.setAttribute('aria-current', 'date');
+      b.setAttribute('aria-label', d.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }));
+      b.onclick = () => { box.hidePopover(); from.focus(); done(s); };
+      grid.append(b);
+    }
+    box.replaceChildren(head, grid);
+  };
+  const aim = () => box.querySelector(`[data-d="${iso(now)}"]`)?.focus();
+  paint_();
+  // Inside a dialog the month has to belong to it, or it cannot be pressed.
+  (from.closest('dialog') || document.body).append(box);
+  box.showPopover();
+  box.style.left = `${Math.max(8, Math.min(at.left, innerWidth - box.offsetWidth - 12))}px`;
+  box.style.top = `${at.bottom + 4 + box.offsetHeight > innerHeight - 8 ? Math.max(8, at.top - 4 - box.offsetHeight) : at.bottom + 4}px`;
+  aim();
+  box.onkeydown = e => {
+    const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+    if (!n) return;
+    e.preventDefault();
+    now = plus(now, n);
+    paint_();
+    aim();
+  };
+}
+day_field($('c-date'), 'Go to a day');
+day_field($('new-day'), 'Day');
+day_field($('i-day'), 'Day');
+// "2pm", "930" and "9.30" are times too.
+function clock_(s) {
+  const m = s.trim().toLowerCase().match(/^(\d{1,2})(?:[:.h ]?(\d{2}))?\s*([ap])?\.?m?\.?$/);
+  if (!m) return null;
+  let h = +m[1], n = +(m[2] || 0);
+  if (m[3]) { if (h < 1 || h > 12) return null; h = h % 12 + (m[3] === 'p' ? 12 : 0); }
+  return h < 24 && n < 60 ? `${String(h).padStart(2, '0')}:${String(n).padStart(2, '0')}` : null;
+}
+addEventListener('change', e => {
+  if (!e.target.matches?.('.clock')) return;
+  const v = e.target.value.trim(), t = v && clock_(v);
+  e.target.setCustomValidity(t === null ? 'Write the time like 14:00 or 2pm.' : '');
+  if (t === null) { e.stopImmediatePropagation(); e.target.reportValidity(); } else e.target.value = t;
+}, true);
+addEventListener('input', e => { if (e.target.matches?.('.clock')) e.target.setCustomValidity(''); }, true);
+function fresh(day) { $('new-form').reset(); $('new-day').value = day || iso(new Date()); $('new').showModal(); }
+$('c-add').onclick = () => fresh(picked);
+$('new-no').onclick = () => $('new').close();
+$('new-form').onsubmit = async () => {
+  const d = $('new-day').value, a = $('new-start').value, b = $('new-end').value;
+  try { view = await invoke('add_event', { title: $('new-title').value, start: a ? `${d}T${a}` : d, end: a && b > a ? `${d}T${b}` : null }); } catch (y) { say(String(y), true); }
+  draw();
+};
+$('refresh').onclick = refresh;
+// The servers and the kind of password follow from the address.
+let asked = '';
+$('user-in').onchange = async () => {
+  const u = $('user-in').value.trim();
+  if (!u.includes('@') || u === asked) return;
+  asked = u;
+  $('connect').disabled = true;
+  $('in-help').textContent = 'Looking for the servers of this mailbox.';
+  try {
+    const g = await invoke('find_servers', { user: u });
+    if (asked !== u) return;
+    $('imap-in').value = g.imap;
+    $('smtp-in').value = g.smtp;
+    $('in-server').open = !g.sure;
+    $('in-found').textContent = g.sure ? 'Found from your address. Add the port to the sending server if it is not 465, such as :587.' : 'The servers could not be found for certain. Check these names on the help pages of the mail service.';
+    help(g.kind);
+  } catch (e) { if (asked !== u) return; say(String(e), true); help(''); }
+  $('connect').disabled = false;
+};
+function help(kind) {
+  $('in-help').textContent = ({
+    microsoft: 'This mailbox runs on Microsoft 365, which only lets registered apps sign in. It will not work here yet.',
+    china: 'First switch on IMAP/SMTP in the settings of the web mailbox. Then use the client password (客户端专用密码 or 授权码) you get there. If there is none, use your normal password. It is kept in this computer\'s keychain.',
+    gmail: 'Use the 16-letter app password from your Google account, not your normal password. It is kept in this computer\'s keychain.',
+  })[kind] || 'Use an app password if your mail service offers one. It is kept in this computer\'s keychain.';
+}
+let joining = 0, tries = 0;
+$('in-no').onclick = () => {
+  if (joining) invoke('cancel_sign_in');
+  joining = 0;
+  adding = false;
+  asked = '';
+  say();
+  idle();
+  $('sign-in').reset();
+  help('gmail');
+  draw();
+};
+function idle() { $('connect').disabled = false; $('connect').textContent = 'Connect'; }
+$('sign-in').onsubmit = async e => {
+  e.preventDefault();
+  const me = joining = ++tries;
+  $('connect').disabled = true;
+  $('connect').textContent = 'Checking the password';
+  $('in-no').hidden = false;
+  say();
+  try {
+    const v = await invoke('sign_in', { user: $('user-in').value, password: $('pass-in').value, server: { imap: $('imap-in').value, smtp: $('smtp-in').value } });
+    if (joining !== me) { view = v; return draw(); }
+    view = v;
+    $('sign-in').reset();
+    help('gmail');
+    asked = '';
+    adding = false; only = null; page = 'inbox';
+    for (const f in folders) delete folders[f];
+    refresh();
+  } catch (x) {
+    if (joining !== me) return;
+    say(String(x), true);
+  }
+  joining = 0;
+  idle();
+  draw();
+};
+(async () => {
+  help('gmail');
+  await listen('live', e => { const a = view.accounts.find(a => a.user === e.payload.user); if (a) a.live = e.payload.live; draw(); });
+  await listen('changed', () => view.accounts.length && refresh());
+  view = await invoke('list');
+  draw();
+  if (view.accounts.length) refresh();
+})();

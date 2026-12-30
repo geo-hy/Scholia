@@ -1,0 +1,55 @@
+<img src="ui/logo.svg" width="96" alt="">
+
+# Scholia
+
+A small, calm mail and writing app for researchers. It shows the mail worth reading, keeps the rest out of sight and out of the count, and puts flights, meetings and payment dates in a calendar.
+
+Early version, tested on macOS with Gmail and one Chinese university mailbox. Windows builds are planned.
+
+## What it does
+
+- Sorts mail by sender and purpose: people, research, travel, transfers, bills, parcels, security, home
+- Sets newsletters, promotions and other bulk mail aside, with one menu to correct any sender
+- Reads trips, invitations and payment dates from your mail into a calendar, with holidays of Canada, the United States and China
+- Writes, replies and forwards, with drafts kept on your computer. A message can carry a calendar invitation that others accept in their own mail program
+- Network: groups of colleagues with their shared mail, the newest version of every file, and a map of who writes with whom. Groups are private and never send anything
+- Contacts that only you add, with suggestions
+- Searches words, titles and people in all mailboxes
+- Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. Papers go into folders you name, saved files carry the date, and earlier versions are kept
+- Works with several mailboxes over IMAP and SMTP, and finds the servers of many universities from the address
+
+Microsoft 365 mailboxes are not supported yet.
+
+## Privacy
+
+Scholia talks only to your mail servers. To find those of a new mailbox it also looks up the domain's public mail records. There is no Scholia server and no tracking. Mailboxes are opened read-only: nothing is moved, deleted or marked as read. The one thing it adds is a copy of a message you send. Passwords are kept in the system keychain. Recent messages from the inbox are kept on your computer so that they open at once, and removed when you sign out. Citations come from Zotero on the same computer. Pictures in mail that was set aside stay off until you ask for them.
+
+## Build
+
+You need [Rust](https://rustup.rs) and [Node.js](https://nodejs.org).
+
+    npx @tauri-apps/cli@2 build
+
+Tests: `cargo test --lib`
+
+## Code
+
+| File | Purpose |
+| --- | --- |
+| `src/filter.rs` | What reaches the inbox, and why the rest does not |
+| `src/mailbox.rs` | Mail server connection, sync and live updates |
+| `src/message.rs` | Headers, first lines, cleaned HTML, attachments |
+| `src/events.rs`, `src/bills.rs` | Trips, invitations and payment dates |
+| `src/compose.rs` | Building and sending messages |
+| `src/servers.rs` | Finding the servers of an address |
+| `src/store.rs` | What is saved on the computer |
+| `src/papers.rs` | Papers, templates and groups on the computer, and Word files as parts |
+| `src/main.rs` | Window, commands and accounts |
+| `ui/app.js` | Mail, calendar, accounts and the guide |
+| `ui/groups.js`, `ui/contacts.js`, `ui/search.js` | Network, contacts and search |
+| `ui/papers.js`, `ui/templates.js` | The paper editor and the journal templates |
+| `ui/docx.js`, `ui/latex.js` | Reading and writing Word files, writing LaTeX |
+
+## License
+
+© 2026 Yuan He. No license has been chosen yet, so all rights are reserved. Other people's code in this folder keeps its own license: KaTeX (MIT) in `ui/katex.min.js`.

@@ -1,0 +1,237 @@
+//! What the app remembers between runs. Passwords are not in here.
+use crate::events::Event;
+use crate::filter::{kind, place, Kind, Msg, Place, Rule};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, HashSet};
+use std::path::Path;
+
+/// Where an account reads and sends. "host", or "host:587" for sending with STARTTLS, "host:994" for another port.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Server {
+    pub imap: String,
+    pub smtp: String,
+}
+
+impl Default for Server {
+    fn default() -> Self {
+        Server { imap: "imap.gmail.com".into(), smtp: "smtp.gmail.com".into() }
+    }
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct State {
+    pub user: String,
+    /// The name on mail this account sent before.
+    pub name: String,
+    /// The name the person wants on mail from this account.
+    pub nick: String,
+    /// Another address of the same mailbox, which the provider set up. New mail goes out from it.
+    pub alias: String,
+    pub signature: String,
+    pub server: Server,
+    pub validity: Option<u32>,
+    pub messages: Vec<Msg>,
+    /// Sender address to the person's choice.
+    pub rules: BTreeMap<String, Rule>,
+    /// Sender address to the inbox group the person chose.
+    pub kinds: BTreeMap<String, Kind>,
+    /// Messages opened in this app. Gmail itself is not changed.
+    pub opened: HashSet<u32>,
+    /// Messages the person marked as needing no reply.
+    pub settled: HashSet<u32>,
+    /// Flags set or taken off in this app. They win over those in the mailbox.
+    pub flags: BTreeMap<u32, bool>,
+    /// What the person moved out of the inbox, newest first, so that it can be put back.
+    pub removed: Vec<Removed>,
+    pub events: Vec<Event>,
+    /// Events the person took off the calendar.
+    pub dropped: HashSet<String>,
+    pub known: HashSet<String>,
+    pub answered: HashSet<String>,
+    /// People this account wrote to, by address.
+    pub people: BTreeMap<String, Person>,
+    /// Names of everybody on the mail in the inbox, by address.
+    pub names: BTreeMap<String, String>,
+    pub sent_validity: Option<u32>,
+    pub sent_uid: u32,
+    pub synced: i64,
+    /// Which version of the first-lines code made the excerpts.
+    pub excerpts: u32,
+    /// Bills were read up to this message.
+    pub bills: u32,
+}
+
+/// Somebody this account wrote to.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Person {
+    pub name: String,
+    pub sent: u32,
+    pub last: i64,
+}
+
+/// A message that left the inbox by a choice, and the choices for its sender before that.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Removed {
+    pub uid: u32,
+    pub at: i64,
+    pub rule: Option<Rule>,
+    pub kind: Option<Kind>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Row<'a> {
+    #[serde(flatten)]
+    pub place: Place,
+    pub uid: u32,
+    pub name: &'a str,
+    pub addr: &'a str,
+    pub subject: &'a str,
+    pub excerpt: &'a str,
+    pub date: i64,
+    pub unread: bool,
+    pub rule: Option<Rule>,
+    pub kind: Kind,
+    pub chosen: Option<Kind>,
+    pub settled: bool,
+    pub flagged: bool,
+    pub files: &'a [crate::filter::Attached],
+    pub with: &'a [String],
+    pub invite: bool,
+}
+
+impl State {
+    pub fn load(path: &Path) -> State {
+        std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        let new = path.with_extension("new");
+        std::fs::write(&new, serde_json::to_vec(self).map_err(|e| e.to_string())?).and_then(|_| std::fs::rename(&new, path)).map_err(|e| format!("Could not save: {e}"))
+    }
+
+    pub fn place(&self, m: &Msg, now: i64) -> Place {
+        let addr = m.addr.to_lowercase();
+        let known = self.knows(&addr);
+        let m = Msg { answered: m.answered || self.settled.contains(&m.uid) || self.answered.contains(&m.id), ..m.clone() };
+        place(&m, self.rules.get(&addr).copied(), known, now)
+    }
+
+    fn knows(&self, addr: &str) -> bool {
+        addr != self.user.to_lowercase() && self.known.contains(addr)
+    }
+
+    pub fn rows(&self, now: i64) -> Vec<Row<'_>> {
+        self.messages
+            .iter()
+            .map(|m| Row {
+                place: self.place(m, now),
+                uid: m.uid,
+                name: &m.name,
+                addr: &m.addr,
+                subject: &m.subject,
+                excerpt: &m.excerpt,
+                date: m.date,
+                unread: m.unread && !self.opened.contains(&m.uid),
+                rule: self.rules.get(&m.addr.to_lowercase()).copied(),
+                kind: self.kinds.get(&m.addr.to_lowercase()).copied().unwrap_or_else(|| kind(m, self.knows(&m.addr.to_lowercase()))),
+                chosen: self.kinds.get(&m.addr.to_lowercase()).copied(),
+                settled: self.settled.contains(&m.uid),
+                flagged: self.flags.get(&m.uid).copied().unwrap_or(m.flagged),
+                files: &m.files,
+                with: &m.with,
+                invite: m.invite,
+            })
+            .collect()
+    }
+
+    /// What the calendar shows. Mail from a hidden sender adds nothing.
+    pub fn calendar(&self, now: i64) -> Vec<Event> {
+        let ok = |e: &&Event| !e.cancelled && !self.dropped.contains(&e.id) && self.rules.get(&e.addr) != Some(&Rule::Hide);
+        let all: Vec<&Event> = self.events.iter().filter(ok).collect();
+        let today = chrono::DateTime::from_timestamp(now, 0).map(|d| d.with_timezone(&chrono::Local).date_naive()).unwrap_or_default();
+        let next: Vec<Event> = crate::bills::expect(&all, today).into_iter().filter(|e| ok(&e)).collect();
+        // A receipt is only a hint for the next payment. It is not an appointment.
+        all.into_iter().filter(|e| e.kind != "paid").cloned().chain(next).collect()
+    }
+
+    /// The person's choice for a sender.
+    pub fn choose(&mut self, addr: &str, rule: Option<Rule>, kind: Option<Kind>, now: i64) {
+        let addr = addr.to_lowercase();
+        let (rule_was, kind_was) = (self.rules.get(&addr).copied(), self.kinds.get(&addr).copied());
+        let mine: Vec<&Msg> = self.messages.iter().filter(|m| m.addr.to_lowercase() == addr).collect();
+        if rule == Some(Rule::Hide) {
+            let gone: Vec<Removed> = mine.iter().filter(|m| !matches!(self.place(m, now), Place::Aside(_))).map(|m| Removed { uid: m.uid, at: now, rule: rule_was, kind: kind_was }).collect();
+            self.removed.splice(0..0, gone);
+            self.removed.truncate(20);
+        } else {
+            let back: HashSet<u32> = mine.iter().map(|m| m.uid).collect();
+            self.removed.retain(|r| !back.contains(&r.uid));
+        }
+        match rule {
+            Some(r) => self.rules.insert(addr.clone(), r),
+            None => self.rules.remove(&addr),
+        };
+        match kind {
+            Some(k) => self.kinds.insert(addr, k),
+            None => self.kinds.remove(&addr),
+        };
+    }
+
+    /// Unread messages that are worth a number on the app icon.
+    pub fn unread(&self, now: i64) -> i64 {
+        self.rows(now).iter().filter(|r| r.unread && !matches!(r.place, Place::Aside(_))).count() as i64
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_wanted_mail_is_counted() {
+        let m = |uid, addr: &str, unsubscribe| Msg { uid, addr: addr.into(), unsubscribe, unread: true, ..Default::default() };
+        let mut s = State { messages: vec![m(1, "Ann@x.org", false), m(2, "shop@x.org", true), m(3, "bob@x.org", false)], ..Default::default() };
+        assert_eq!(s.unread(0), 2);
+        s.opened.insert(3);
+        assert_eq!(s.unread(0), 1);
+        s.rules.insert("ann@x.org".into(), Rule::Hide);
+        assert_eq!(s.unread(0), 0);
+        s.rules.insert("shop@x.org".into(), Rule::Show);
+        assert_eq!(s.unread(0), 1);
+    }
+
+    #[test]
+    fn a_settled_message_needs_no_reply() {
+        let m = Msg { uid: 1, addr: "ann@x.org".into(), subject: "Could you look?".into(), direct: true, ..Default::default() };
+        let mut s = State { messages: vec![m.clone(), Msg { uid: 2, ..m }], ..Default::default() };
+        s.settled.insert(1);
+        let got: Vec<_> = s.rows(0).iter().map(|r| r.place).collect();
+        assert_eq!(got, [Place::Notice, Place::Reply], "only this message, not the sender");
+    }
+
+    #[test]
+    fn a_removed_sender_can_be_put_back() {
+        let m = |uid, addr: &str| Msg { uid, addr: addr.into(), ..Default::default() };
+        let mut s = State { messages: (1..=25).map(|u| m(u, "ann@x.org")).chain([m(30, "bob@x.org")]).collect(), ..Default::default() };
+        s.choose("Ann@x.org", None, Some(Kind::Travel), 5);
+        s.choose("Ann@x.org", Some(Rule::Hide), None, 9);
+        assert_eq!((s.removed.len(), s.removed[0].kind), (20, Some(Kind::Travel)));
+        s.choose("bob@x.org", Some(Rule::Hide), None, 10);
+        assert_eq!((s.removed.len(), s.removed[0].uid), (20, 30));
+        let r = s.removed[1].clone();
+        s.choose("ann@x.org", r.rule, r.kind, 11);
+        assert!(s.removed.len() == 1 && s.kinds["ann@x.org"] == Kind::Travel && s.rules.get("ann@x.org").is_none());
+    }
+
+    #[test]
+    fn survives_a_restart() {
+        let p = std::env::temp_dir().join(format!("rm-state-{}.json", std::process::id()));
+        let mut s = State { user: "me@x.org".into(), ..Default::default() };
+        s.rules.insert("a@x.org".into(), Rule::Hide);
+        s.save(&p).unwrap();
+        assert_eq!(State::load(&p).rules, s.rules);
+        std::fs::remove_file(p).unwrap();
+    }
+}

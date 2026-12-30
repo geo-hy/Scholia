@@ -1,0 +1,1000 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+use core_mail::{compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, servers, store::{Server, State}};
+use serde_json::{json, Value};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
+
+struct Account {
+    user: String,
+    file: PathBuf,
+    state: Mutex<State>,
+    /// One connection, reused. Locked for the length of a request.
+    link: Mutex<Option<mailbox::Session>>,
+    /// A second connection for opening messages, so that they do not wait for a search or a refresh.
+    quick: Mutex<Option<mailbox::Quick>>,
+    /// For large files, so that they do not hold up the next message.
+    heavy: Mutex<Option<mailbox::Quick>>,
+    /// The server's names for the folders, once known.
+    folders: Mutex<std::collections::HashMap<&'static str, String>>,
+    /// The last messages that were opened and are not kept on disk.
+    recent: Mutex<Vec<(String, Arc<Vec<u8>>)>>,
+    /// Read from the keychain once, so that the system asks at most once.
+    secret: Mutex<Option<String>>,
+    /// Goes up when the account is removed, so that its listener stops.
+    run: AtomicU64,
+    /// None while connecting.
+    live: Mutex<Option<bool>>,
+    /// Set when the person asks to try again now.
+    nudge: (Mutex<bool>, Condvar),
+}
+
+struct App {
+    dir: PathBuf,
+    accounts: Mutex<Vec<Arc<Account>>>,
+    drafts: Mutex<Vec<Draft>>,
+    /// Goes up when a sign-in is given up.
+    attempt: AtomicU64,
+}
+
+/// The imap crate panics on some answers it does not expect. The connection is then of no use, but the app goes on.
+fn guard<T>(f: impl FnOnce() -> Res<T>) -> Res<T> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| Err("The mail server sent an answer the app could not read.".into()))
+}
+
+type Res<T> = Result<T, String>;
+
+/// Writes a file that the app can do without.
+fn put(file: &std::path::Path, raw: &[u8]) {
+    let new = file.with_extension("new");
+    let dir = file.parent().map(std::fs::create_dir_all);
+    if dir.is_some_and(|d| d.is_ok()) && std::fs::write(&new, raw).is_ok() {
+        std::fs::rename(&new, file).ok();
+    }
+}
+
+fn now() -> i64 {
+    chrono::Utc::now().timestamp()
+}
+
+fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn key(user: &str) -> Res<keyring::Entry> {
+    keyring::Entry::new("Scholia", user).map_err(|e| format!("The system keychain is not available: {e}"))
+}
+
+/// The app was called Research-Mail before. Its password and files are taken over once.
+fn old_password(user: &str) -> Option<String> {
+    let p = keyring::Entry::new("Research-Mail Gmail", user).ok()?.get_password().ok()?;
+    key(user).ok()?.set_password(&p).ok();
+    Some(p)
+}
+
+fn take_over(dir: &std::path::Path) {
+    let Some(old) = dir.parent().map(|p| p.join("local.research-mail")) else { return };
+    if !dir.join("mail.json").exists() && old.join("mail.json").exists() {
+        std::fs::copy(old.join("mail.json"), dir.join("mail.json")).ok();
+    }
+}
+
+fn password(user: &str) -> Res<String> {
+    match key(user)?.get_password() {
+        Err(keyring::Error::NoEntry) => old_password(user).ok_or(keyring::Error::NoEntry),
+        x => x,
+    }
+    .map_err(|e| format!("The saved password for {user} could not be read: {e}. Remove the account and add it again."))
+}
+
+impl App {
+    fn account(&self, user: &str) -> Res<Arc<Account>> {
+        lock(&self.accounts).iter().find(|a| a.user == user).cloned().ok_or_else(|| "This account is no longer in the app.".into())
+    }
+
+    fn save_drafts(&self) -> Res<()> {
+        let all = serde_json::to_vec(&*lock(&self.drafts)).map_err(|e| e.to_string())?;
+        let (new, file) = (self.dir.join("drafts.new"), self.dir.join("drafts.json"));
+        std::fs::write(&new, all).and_then(|_| std::fs::rename(&new, file)).map_err(|e| format!("The draft could not be saved: {e}"))
+    }
+}
+
+impl Account {
+    fn new(file: PathBuf, state: State) -> Arc<Account> {
+        Arc::new(Account { user: state.user.clone(), file, state: Mutex::new(state), link: Mutex::new(None), quick: Mutex::new(None), heavy: Mutex::new(None), folders: Default::default(), recent: Default::default(), secret: Mutex::new(None), run: AtomicU64::new(0), live: Mutex::new(None), nudge: Default::default() })
+    }
+
+    fn secret(&self) -> Res<String> {
+        let mut s = lock(&self.secret);
+        if s.is_none() {
+            *s = Some(password(&self.user)?);
+        }
+        Ok(s.clone().unwrap_or_default())
+    }
+
+    fn connect(&self) -> Res<mailbox::Session> {
+        let host = lock(&self.state).server.imap.clone();
+        mailbox::connect(&host, &self.user, &self.secret()?)
+    }
+
+    /// Run `f` on the open connection. A dropped connection is replaced once.
+    fn with<T>(&self, f: impl Fn(&mut mailbox::Session) -> Res<T>) -> Res<T> {
+        let mut link = lock(&self.link);
+        if let Some(s) = link.as_mut() {
+            if guard(|| s.noop().map_err(|e| e.to_string())).is_ok() {
+                let out = guard(|| f(s));
+                if out.is_err() {
+                    *link = None;
+                }
+                return out;
+            }
+        }
+        *link = None;
+        let mut s = guard(|| self.connect())?;
+        let out = guard(|| f(&mut s))?;
+        *link = Some(s);
+        Ok(out)
+    }
+
+    /// Where a message of the inbox is kept, so that it opens at once. Mail that was set aside is not kept.
+    fn kept(&self, uid: u32) -> Option<PathBuf> {
+        let s = lock(&self.state);
+        let m = s.messages.iter().find(|m| m.uid == uid)?;
+        if matches!(s.place(m, now()), Place::Aside(_)) {
+            return None;
+        }
+        Some(self.store()?.join(format!("{}-{uid}.eml", s.validity?)))
+    }
+
+    fn store(&self) -> Option<PathBuf> {
+        Some(self.file.parent()?.join("cache").join(self.file.file_stem()?))
+    }
+
+    fn quick(&self) -> Res<mailbox::Quick> {
+        let host = lock(&self.state).server.imap.clone();
+        mailbox::quick(&host, &self.user, &self.secret()?)
+    }
+
+    fn name(&self, role: Option<&'static str>) -> Res<String> {
+        let Some(role) = role else { return Ok("INBOX".into()) };
+        if let Some(n) = lock(&self.folders).get(role) {
+            return Ok(n.clone());
+        }
+        let n = self.with(|s| mailbox::folder(s, role))?.ok_or("The folder was not found.")?;
+        lock(&self.folders).insert(role, n.clone());
+        Ok(n)
+    }
+
+    /// Where mail outside the inbox is kept, for the few messages that are read ahead of time.
+    fn outside(&self, role: &str, uid: u32) -> Option<PathBuf> {
+        Some(self.store()?.join(format!("{}-{uid}.eml", role.trim_start_matches('\\').to_lowercase())))
+    }
+
+    /// Keeps a connection ready, so that opening a message does not wait for a sign-in.
+    fn warm(&self) {
+        let Ok(mut q) = self.quick.try_lock() else { return };
+        if !q.as_mut().is_some_and(|q| q.alive()) {
+            *q = guard(|| self.quick()).ok();
+            if let Some(q) = q.as_mut() {
+                guard(|| q.enter("INBOX")).ok();
+            }
+        }
+    }
+
+    /// A message, from this computer if it is here. Unless all of it is asked for, a long one may come with only its first part: then the flag is set.
+    fn raw(&self, uid: u32, role: Option<&'static str>, whole: bool) -> Res<(Arc<Vec<u8>>, bool)> {
+        let begun = std::time::Instant::now();
+        let key = format!("{} {uid}", role.unwrap_or_default());
+        let said = |from: &str, n: usize| eprintln!("opened a message of {} KB from {from} in {} ms", n / 1000, begun.elapsed().as_millis());
+        let had = lock(&self.recent).iter().find(|x| x.0 == key).map(|x| x.1.clone());
+        if let Some(b) = had {
+            return Ok((b, false));
+        }
+        let file = if role.is_none() { self.kept(uid) } else { None };
+        let there = file.clone().or_else(|| self.outside(role?, uid));
+        if let Some(b) = there.and_then(|f| std::fs::read(f).ok()) {
+            said("this computer", b.len());
+            return Ok((Arc::new(b), false));
+        }
+        let name = self.name(role)?;
+        let (raw, more) = guard(|| mailbox::raw(&mut lock(if whole { &self.heavy } else { &self.quick }), || self.quick(), &name, uid, whole))?;
+        said(if more { "the server, first part," } else { "the server" }, raw.len());
+        let raw = Arc::new(raw);
+        if !more {
+            match file {
+                Some(f) => put(&f, &raw),
+                None => {
+                    let mut r = lock(&self.recent);
+                    r.insert(0, (key, raw.clone()));
+                    let mut sum = 0;
+                    r.retain(|x| { sum += x.1.len(); sum < 40_000_000 });
+                }
+            }
+        }
+        Ok((raw, more))
+    }
+
+    fn change<T>(&self, f: impl FnOnce(&mut State) -> T) -> Res<T> {
+        let mut state = lock(&self.state);
+        let out = f(&mut state);
+        state.save(&self.file)?;
+        Ok(out)
+    }
+}
+
+fn view(h: &AppHandle) -> Value {
+    let app = h.state::<App>();
+    let accounts = lock(&app.accounts).clone();
+    let mut known = std::collections::BTreeSet::new();
+    let mut people = std::collections::BTreeMap::new();
+    let mut names = std::collections::BTreeMap::new();
+    let (mut unread, mut rows, mut removed, mut events, mut list) = (0, vec![], vec![], vec![], vec![]);
+    for a in &accounts {
+        let s = lock(&a.state);
+        let tag = |v: Value| {
+            let mut v = v;
+            v["acct"] = json!(a.user);
+            v
+        };
+        unread += s.unread(now());
+        known.extend(s.known.iter().cloned());
+        names.extend(s.names.clone());
+        for (addr, p) in &s.people {
+            let e: &mut core_mail::store::Person = people.entry(addr.clone()).or_default();
+            if e.name.is_empty() || p.last > e.last && !p.name.is_empty() {
+                e.name = p.name.clone();
+            }
+            e.sent += p.sent;
+            e.last = e.last.max(p.last);
+        }
+        rows.extend(s.rows(now()).iter().map(|r| tag(json!(r))));
+        removed.extend(s.removed.iter().map(|r| tag(json!(r))));
+        events.extend(s.calendar(now()).iter().map(|e| tag(json!(e))));
+        list.push(json!({ "user": a.user, "nick": s.nick, "alias": s.alias, "name": s.name, "signature": s.signature, "synced": s.synced, "live": *lock(&a.live) }));
+    }
+    rows.sort_by_key(|r| std::cmp::Reverse(r["date"].as_i64()));
+    removed.sort_by_key(|r| std::cmp::Reverse(r["at"].as_i64()));
+    removed.truncate(20);
+    if let Some(w) = h.get_webview_window("main") {
+        w.set_badge_count((unread > 0).then_some(unread)).ok();
+    }
+    json!({ "accounts": list, "unread": unread, "rows": rows, "removed": removed, "events": events, "known": known, "people": people, "names": names, "drafts": *lock(&app.drafts) })
+}
+
+/// Tells the window when the server has news.
+fn listen(h: AppHandle, a: Arc<Account>) {
+    let run = a.run.load(Ordering::SeqCst);
+    let b = a.clone();
+    std::thread::spawn(move || while b.run.load(Ordering::SeqCst) == run {
+        b.warm();
+        std::thread::sleep(Duration::from_secs(90));
+    });
+    std::thread::spawn(move || {
+        let alive = || a.run.load(Ordering::SeqCst) == run;
+        let say = |on: bool| {
+            *lock(&a.live) = Some(on);
+            h.emit("live", json!({ "user": a.user, "live": on })).ok();
+        };
+        while alive() {
+            let ended = guard(|| a.connect().and_then(|mut s| {
+                s.examine("INBOX").map_err(|e| e.to_string())?;
+                say(true);
+                while alive() {
+                    if mailbox::wait(&mut s)? && alive() {
+                        h.emit("changed", &a.user).ok();
+                    }
+                }
+                Ok(())
+            }));
+            if ended.is_err() && alive() {
+                say(false);
+                let mut now = lock(&a.nudge.0);
+                if !*now {
+                    now = a.nudge.1.wait_timeout(now, Duration::from_secs(60)).unwrap_or_else(|e| e.into_inner()).0;
+                }
+                *now = false;
+                drop(now);
+                // Mail may have arrived in the gap.
+                if alive() {
+                    h.emit("changed", &a.user).ok();
+                }
+            }
+        }
+    });
+}
+
+#[tauri::command(async)]
+fn find_servers(user: String) -> servers::Found {
+    servers::find(&user)
+}
+
+/// Tries a lost connection again without waiting.
+#[tauri::command(async)]
+fn retry(h: AppHandle, acct: String) -> Res<Value> {
+    let a = h.state::<App>().account(&acct)?;
+    *lock(&a.live) = None;
+    *lock(&a.nudge.0) = true;
+    a.nudge.1.notify_all();
+    Ok(view(&h))
+}
+
+#[tauri::command(async)]
+fn cancel_sign_in(h: AppHandle) {
+    h.state::<App>().attempt.fetch_add(1, Ordering::SeqCst);
+}
+
+/// Checks the password and keeps the account. The mail is read afterwards.
+#[tauri::command(async)]
+fn sign_in(h: AppHandle, user: String, password: String, server: Server) -> Res<Value> {
+    let app = h.state::<App>();
+    let attempt = app.attempt.load(Ordering::SeqCst);
+    let user = user.trim().to_string();
+    if lock(&app.accounts).iter().any(|a| a.user.eq_ignore_ascii_case(&user)) {
+        return Err("This account is already in the app.".into());
+    }
+    let server = Server { imap: server.imap.trim().into(), smtp: server.smtp.trim().into() };
+    // Google shows its app passwords with spaces that are not part of them.
+    let password = if server.imap == "imap.gmail.com" { password.split_whitespace().collect::<String>() } else { password };
+    let s = guard(|| mailbox::connect(&server.imap, &user, &password))?;
+    if app.attempt.load(Ordering::SeqCst) != attempt {
+        return Err("Cancelled.".into());
+    }
+    let state = State { user: user.clone(), server, ..Default::default() };
+    key(&user)?.set_password(&password).map_err(|e| format!("The password could not be saved in the keychain: {e}"))?;
+    let file = (1..).map(|n| app.dir.join(if n == 1 { "mail.json".into() } else { format!("mail-{n}.json") })).find(|f| !f.exists()).ok_or("No free file name.")?;
+    state.save(&file)?;
+    let a = Account::new(file, state);
+    *lock(&a.link) = Some(s);
+    *lock(&a.secret) = Some(password);
+    lock(&app.accounts).push(a.clone());
+    listen(h.clone(), a);
+    Ok(view(&h))
+}
+
+#[tauri::command(async)]
+fn sign_out(h: AppHandle, acct: String) -> Res<Value> {
+    let app = h.state::<App>();
+    let a = app.account(&acct)?;
+    a.run.fetch_add(1, Ordering::SeqCst);
+    lock(&app.accounts).retain(|x| x.user != acct);
+    // Events the person wrote are not part of a mailbox.
+    let own: Vec<Event> = lock(&a.state).events.iter().filter(|e| e.uid == 0).cloned().collect();
+    let next = lock(&app.accounts).first().cloned();
+    if let Some(next) = next {
+        next.change(|s| s.events.extend(own))?;
+    }
+    *lock(&a.link) = None;
+    *lock(&a.quick) = None;
+    *lock(&a.heavy) = None;
+    if let Some(d) = a.store() {
+        std::fs::remove_dir_all(d).ok();
+    }
+    std::fs::remove_file(&a.file).ok();
+    match key(&acct)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => Ok(view(&h)),
+        Err(e) => Err(format!("The account was removed, but its password is still in the keychain: {e}")),
+    }
+}
+
+#[tauri::command(async)]
+fn list(h: AppHandle) -> Value {
+    view(&h)
+}
+
+#[tauri::command(async)]
+fn refresh(h: AppHandle, acct: String) -> Res<Value> {
+    let a = h.state::<App>().account(&acct)?;
+    let start = lock(&a.state).clone();
+    let got = a.with(|s| {
+        let mut new = start.clone();
+        mailbox::sync(s, &mut new, now())?;
+        Ok(new)
+    })?;
+    if h.state::<App>().account(&acct).is_ok() {
+        a.change(|state| {
+            // Choices made while the mail was loading are kept.
+            let was = std::mem::take(state);
+            let same = was.validity == got.validity;
+            // Events the person added are only in the current state.
+            let events = got.events.iter().filter(|e| e.uid != 0).chain(was.events.iter().filter(|e| e.uid == 0)).cloned().collect();
+            let known = got.known.union(&was.known).cloned().collect();
+            *state = State { events, known, dropped: was.dropped, rules: was.rules, kinds: was.kinds, nick: was.nick, alias: was.alias, signature: was.signature, ..got };
+            if same {
+                (state.opened, state.settled, state.removed, state.flags) = (was.opened, was.settled, was.removed, was.flags);
+            }
+        })?;
+    }
+    Ok(view(&h))
+}
+
+/// Reads payment dates on a connection of its own, because the first time takes a while.
+#[tauri::command(async)]
+fn payments(h: AppHandle, acct: String) -> Res<Option<Value>> {
+    let a = h.state::<App>().account(&acct)?;
+    let (messages, after) = { let s = lock(&a.state); (s.messages.clone(), s.bills) };
+    let newest = messages.iter().map(|m| m.uid).max().unwrap_or(0);
+    if newest <= after {
+        return Ok(None);
+    }
+    let found = guard(|| mailbox::payments(&mut a.connect()?, &messages, after, now()))?;
+    h.state::<App>().account(&acct)?;
+    a.change(|s| {
+        for e in found {
+            core_mail::events::merge(&mut s.events, e);
+        }
+        s.bills = newest;
+    })?;
+    Ok(Some(view(&h)))
+}
+
+/// Reads the newest mail of the inbox ahead of time, on a connection of its own, and drops what left the inbox.
+#[tauri::command(async)]
+fn preload(h: AppHandle, acct: String) -> Res<()> {
+    const COUNT: usize = 80;
+    const MOST: u32 = 4_000_000;
+    const ROOM: u64 = 150_000_000;
+    let a = h.state::<App>().account(&acct)?;
+    let Some(dir) = a.store() else { return Ok(()) };
+    let mut rows: Vec<(i64, u32)> = { let s = lock(&a.state); s.messages.iter().filter(|m| !matches!(s.place(m, now()), Place::Aside(_))).map(|m| (m.date, m.uid)).collect() };
+    rows.sort_unstable_by_key(|r| std::cmp::Reverse(*r));
+    let all: std::collections::HashSet<PathBuf> = rows.iter().filter_map(|r| a.kept(r.1)).collect();
+    let mut used = 0;
+    for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        let outside = f.file_name().to_string_lossy().starts_with(|c: char| c.is_alphabetic());
+        let old = || f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_none_or(|t| t.as_secs() > 14 * 86400);
+        if all.contains(&f.path()) || (outside && !old()) {
+            used += f.metadata().map_or(0, |m| m.len());
+        } else {
+            std::fs::remove_file(f.path()).ok();
+        }
+    }
+    let want: Vec<u32> = rows.iter().take(COUNT).map(|r| r.1).filter(|u| a.kept(*u).is_some_and(|f| !f.exists())).collect();
+    if want.is_empty() || used > ROOM {
+        return Ok(());
+    }
+    guard(|| mailbox::ahead(&mut a.connect()?, "INBOX", &want, MOST, |uid, raw| {
+        if let Some(f) = a.kept(uid) {
+            put(&f, raw);
+            used += raw.len() as u64;
+        }
+        used < ROOM && h.state::<App>().account(&acct).is_ok()
+    }))
+}
+
+/// Reads a few messages of another folder ahead of time: sent mail, and mail that the server took for junk by mistake.
+#[tauri::command(async)]
+fn preload_from(h: AppHandle, acct: String, folder: String, uids: Vec<u32>) -> Res<()> {
+    let a = h.state::<App>().account(&acct)?;
+    let role = role(&folder)?.ok_or("Unknown folder.")?;
+    let want: Vec<u32> = uids.into_iter().take(20).filter(|u| a.outside(role, *u).is_some_and(|f| !f.exists())).collect();
+    if want.is_empty() {
+        return Ok(());
+    }
+    let name = a.name(Some(role))?;
+    guard(|| mailbox::ahead(&mut a.connect()?, &name, &want, 2_000_000, |uid, raw| {
+        if let Some(f) = a.outside(role, uid) {
+            put(&f, raw);
+        }
+        h.state::<App>().account(&acct).is_ok()
+    }))
+}
+
+/// The window is in front again: the connections may have ended while the computer slept.
+#[tauri::command(async)]
+fn wake(h: AppHandle) {
+    let all = lock(&h.state::<App>().accounts).clone();
+    for a in all {
+        std::thread::spawn(move || a.warm());
+    }
+}
+
+/// The server's name for a folder of the app. None is the inbox.
+fn role(folder: &str) -> Res<Option<&'static str>> {
+    match folder {
+        "inbox" => Ok(None),
+        "trash" => Ok(Some("\\Trash")),
+        "sent" => Ok(Some("\\Sent")),
+        "junk" => Ok(Some("\\Junk")),
+        _ => Err("Unknown folder.".into()),
+    }
+}
+
+#[tauri::command(async)]
+fn open_message(h: AppHandle, acct: String, uid: u32, folder: String, whole: bool) -> Res<Value> {
+    let a = h.state::<App>().account(&acct)?;
+    let role = role(&folder)?;
+    let (raw, more) = a.raw(uid, role, whole)?;
+    let full = message::full(&raw)?;
+    if role.is_none() {
+        a.change(|s| s.opened.insert(uid))?;
+    }
+    Ok(json!({ "message": full, "more": more, "view": view(&h) }))
+}
+
+#[tauri::command(async)]
+fn set_rule(h: AppHandle, acct: String, addr: String, rule: Option<Rule>, kind: Option<Kind>) -> Res<Value> {
+    h.state::<App>().account(&acct)?.change(|s| s.choose(&addr, rule, kind, now()))?;
+    Ok(view(&h))
+}
+
+#[tauri::command(async)]
+fn set_settled(h: AppHandle, acct: String, uid: u32, settled: bool) -> Res<Value> {
+    h.state::<App>().account(&acct)?.change(|s| if settled { s.settled.insert(uid) } else { s.settled.remove(&uid) })?;
+    Ok(view(&h))
+}
+
+#[tauri::command(async)]
+fn set_flag(h: AppHandle, acct: String, uid: u32, on: bool) -> Res<Value> {
+    h.state::<App>().account(&acct)?.change(|s| s.flags.insert(uid, on))?;
+    Ok(view(&h))
+}
+
+/// The name on mail from this account, and what is written under it.
+#[tauri::command(async)]
+fn set_account(h: AppHandle, acct: String, nick: String, alias: String, signature: String) -> Res<Value> {
+    let alias = alias.trim().to_lowercase();
+    let (_, domain) = acct.rsplit_once('@').unwrap_or_default();
+    let alias = if alias.is_empty() || format!("{alias}@{domain}").eq_ignore_ascii_case(&acct) { String::new() } else { format!("{alias}@{domain}").to_lowercase() };
+    if !alias.is_empty() && (alias.matches('@').count() != 1 || alias.chars().any(|c| c.is_whitespace() || c.is_control() || "<>,;\"()".contains(c))) {
+        return Err("The other address can have letters, numbers, dots and hyphens before the @.".into());
+    }
+    h.state::<App>().account(&acct)?.change(|s| (s.nick, s.alias, s.signature) = (message::tidy(&nick), alias, signature.trim_end().to_string()))?;
+    Ok(view(&h))
+}
+
+#[tauri::command(async)]
+fn add_event(h: AppHandle, title: String, start: String, end: Option<String>) -> Res<Value> {
+    let a = lock(&h.state::<App>().accounts).first().cloned().ok_or("Add an account first.")?;
+    let id = format!("own {} {start} {title}", now());
+    a.change(|s| s.events.push(Event { id, title: message::tidy(&title), start, end, ..Default::default() }))?;
+    Ok(view(&h))
+}
+
+#[tauri::command(async)]
+fn drop_event(h: AppHandle, acct: String, id: String) -> Res<Value> {
+    h.state::<App>().account(&acct)?.change(|s| {
+        s.events.retain(|e| e.uid != 0 || e.id != id);
+        if id.starts_with("next ") || s.events.iter().any(|e| e.id == id) {
+            s.dropped.insert(id);
+        }
+    })?;
+    Ok(view(&h))
+}
+
+/// The newest messages in a folder other than the inbox.
+#[tauri::command(async)]
+fn folder(h: AppHandle, acct: String, folder: String) -> Res<Vec<Msg>> {
+    let a = h.state::<App>().account(&acct)?;
+    let role = role(&folder)?.ok_or("Unknown folder.")?;
+    let name = match a.name(Some(role)) {
+        Err(e) if e.contains("folder was not found") => return Ok(vec![]),
+        n => n?,
+    };
+    a.with(|s| mailbox::newest(s, &a.user, role, &name, if folder == "trash" { 20 } else { 50 }))
+}
+
+/// Mail with the members of a group, in both directions.
+#[tauri::command(async)]
+fn between(h: AppHandle, acct: String, people: Vec<String>) -> Res<Vec<Value>> {
+    let a = h.state::<App>().account(&acct)?;
+    let all = a.with(|s| mailbox::between(s, &a.user, &people))?;
+    Ok(tagged(all, &a.user))
+}
+
+/// Mail with all of these words, wherever they are.
+#[tauri::command(async)]
+fn search(h: AppHandle, acct: String, words: Vec<String>) -> Res<Vec<Value>> {
+    let a = h.state::<App>().account(&acct)?;
+    Ok(tagged(a.with(|s| mailbox::search(s, &a.user, &words))?, &a.user))
+}
+
+fn tagged(all: Vec<mailbox::Found>, user: &str) -> Vec<Value> {
+    all.into_iter().map(|(sent, m, names)| {
+        let mut v = json!(m);
+        v["names"] = json!(names);
+        v["acct"] = json!(user);
+        v["folder"] = json!(if sent { "sent" } else { "inbox" });
+        v
+    }).collect()
+}
+
+/// A file kept in this app, saved to Downloads.
+#[tauri::command(async)]
+fn put_file(h: AppHandle, name: String, data: String) -> Res<String> {
+    let raw = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data).map_err(|e| e.to_string())?;
+    let dir = h.path().download_dir().map_err(|e| e.to_string())?;
+    Ok(message::keep(&clean_name(&name), &raw, &dir)?.file_name().unwrap_or_default().to_string_lossy().into())
+}
+
+fn clean_name(name: &str) -> String {
+    let name: String = name.chars().filter(|c| !c.is_control() && !"/\\:*?\"<>|".contains(*c)).collect();
+    name.trim_start_matches('.').to_string()
+}
+
+#[tauri::command(async)]
+fn save_file(h: AppHandle, acct: String, uid: u32, folder: String, index: usize) -> Res<String> {
+    let dir = h.path().download_dir().map_err(|e| e.to_string())?;
+    let role = role(&folder)?;
+    let raw = h.state::<App>().account(&acct)?.raw(uid, role, true)?.0;
+    Ok(message::save(&raw, index, &dir)?.file_name().unwrap_or_default().to_string_lossy().into())
+}
+
+fn sort(kind: &str) -> Res<&'static str> {
+    match kind {
+        "papers" => Ok("papers"),
+        "templates" => Ok("templates"),
+        "groups" => Ok("groups"),
+        "files" => Ok("files"),
+        "contacts" => Ok("contacts"),
+        "removed" => Ok("removed"),
+        _ => Err("Unknown document.".into()),
+    }
+}
+
+#[tauri::command(async)]
+fn papers_list(h: AppHandle, kind: String) -> Res<Vec<Value>> {
+    Ok(papers::list(&h.state::<App>().dir, sort(&kind)?))
+}
+
+#[tauri::command(async)]
+fn paper_load(h: AppHandle, kind: String, id: String) -> Res<Value> {
+    papers::load(&h.state::<App>().dir, sort(&kind)?, &id)
+}
+
+#[tauri::command(async)]
+fn paper_save(h: AppHandle, kind: String, doc: Value) -> Res<()> {
+    papers::save(&h.state::<App>().dir, sort(&kind)?, &doc)
+}
+
+#[tauri::command(async)]
+fn paper_drop(h: AppHandle, kind: String, id: String) -> Res<()> {
+    papers::drop(&h.state::<App>().dir, sort(&kind)?, &id)
+}
+
+#[tauri::command(async)]
+fn unpack(data: String) -> Res<Vec<papers::Item>> {
+    papers::unpack(&data)
+}
+
+#[tauri::command(async)]
+fn paper_restore(h: AppHandle, id: String) -> Res<()> {
+    papers::restore(&h.state::<App>().dir, &id)
+}
+
+/// Deletes a paper from the trash. The window asks first.
+#[tauri::command(async)]
+fn paper_erase(h: AppHandle, id: String) -> Res<()> {
+    papers::erase(&h.state::<App>().dir, &id)
+}
+
+/// What the person set for writing: the name on tracked changes and the folder for saved papers.
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+#[serde(default)]
+struct Settings {
+    author: String,
+    folder: Option<PathBuf>,
+    /// How large the window's contents are, 1 being the usual size.
+    size: Option<f64>,
+    /// The folders for papers, in the person's order.
+    folders: Vec<String>,
+    /// The file each paper was last saved to, and its time then.
+    copies: std::collections::BTreeMap<String, (PathBuf, u64)>,
+}
+
+/// Held while the settings are changed.
+static SETTINGS: Mutex<()> = Mutex::new(());
+
+impl Settings {
+    fn load(h: &AppHandle) -> Settings {
+        std::fs::read(h.state::<App>().dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    }
+    fn save(&self, h: &AppHandle) -> Res<()> {
+        let (file, raw) = (h.state::<App>().dir.join("settings.json"), serde_json::to_vec(self).map_err(|e| e.to_string())?);
+        let new = file.with_extension("new");
+        std::fs::write(&new, raw).and_then(|_| std::fs::rename(&new, file)).map_err(|e| format!("The settings could not be saved: {e}"))
+    }
+    fn place(&self, h: &AppHandle) -> Res<PathBuf> {
+        match &self.folder {
+            Some(f) => Ok(f.clone()),
+            None => Ok(h.path().document_dir().map_err(|e| e.to_string())?.join("Scholia")),
+        }
+    }
+    fn shown(&self, h: &AppHandle) -> Res<Value> {
+        Ok(json!({ "author": self.author, "folder": self.place(h)?, "own": self.folder.is_some(), "size": self.size.unwrap_or(1.0), "folders": self.folders }))
+    }
+}
+
+#[tauri::command(async)]
+fn settings(h: AppHandle) -> Res<Value> {
+    Settings::load(&h).shown(&h)
+}
+
+/// Opens the folder of saved papers in Finder or Explorer.
+#[tauri::command(async)]
+fn show_folder(h: AppHandle) -> Res<()> {
+    let dir = Settings::load(&h).place(&h)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("The folder could not be opened: {e}"))?;
+    open::that_detached(dir).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn set_author(h: AppHandle, name: String) -> Res<Value> {
+    let _held = lock(&SETTINGS);
+    let mut s = Settings::load(&h);
+    s.author = message::tidy(&name);
+    s.save(&h)?;
+    s.shown(&h)
+}
+
+/// Shows everything larger or smaller. The least size of the window grows along, so that nothing gets squeezed.
+fn scale(h: &AppHandle, size: f64) {
+    if let Some(w) = h.get_webview_window("main") {
+        w.set_zoom(size).ok();
+        let (x, y) = (860.0 * size.max(1.0), 560.0 * size.max(1.0));
+        w.set_min_size(Some(tauri::LogicalSize::new(x, y))).ok();
+        if let (Ok(now), Ok(f)) = (w.inner_size(), w.scale_factor()) {
+            let now = now.to_logical::<f64>(f);
+            if now.width < x || now.height < y {
+                w.set_size(tauri::LogicalSize::new(now.width.max(x), now.height.max(y))).ok();
+            }
+        }
+    }
+}
+
+#[tauri::command(async)]
+fn set_size(h: AppHandle, size: f64) -> Res<Value> {
+    let _held = lock(&SETTINGS);
+    let size = size.clamp(0.8, 1.5);
+    let mut s = Settings::load(&h);
+    s.size = Some(size);
+    s.save(&h)?;
+    scale(&h, size);
+    s.shown(&h)
+}
+
+/// Lets the person choose the folder for saved papers, or goes back to the usual one.
+#[tauri::command(async)]
+fn set_folder(h: AppHandle, usual: bool) -> Res<Value> {
+    let picked = if usual { None } else {
+        match h.dialog().file().set_title("Folder for saved papers").blocking_pick_folder() {
+            Some(f) => Some(f.into_path().map_err(|e| e.to_string())?),
+            None => return Settings::load(&h).shown(&h),
+        }
+    };
+    let _held = lock(&SETTINGS);
+    let mut s = Settings::load(&h);
+    s.folder = picked;
+    s.save(&h)?;
+    s.shown(&h)
+}
+
+fn time(f: &std::path::Path) -> Option<u64> {
+    Some(f.metadata().ok()?.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?.as_millis() as u64)
+}
+
+/// Saves the paper in the person's folder. An earlier copy made by this app is replaced, unless another app changed it since.
+#[tauri::command(async)]
+fn save_copy(h: AppHandle, files: Vec<papers::Item>, name: String, id: String) -> Res<String> {
+    let raw = papers::pack(&files)?;
+    let _held = lock(&SETTINGS);
+    let mut s = Settings::load(&h);
+    let dir = s.place(&h)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("The folder {} cannot be used: {e}. Choose another one under Settings.", dir.display()))?;
+    papers::keep(&h.state::<App>().dir, &id, true).ok();
+    // A file for each day. Saving again on the same day renews the file of that day, and those of other days stay as they are.
+    let name = dated(&clean_name(&name));
+    let old = s.copies.get(&id).filter(|(f, t)| f.parent() == Some(&dir) && time(f) == Some(*t) && f.file_name().is_some_and(|n| again(&name, &n.to_string_lossy()))).map(|c| c.0.clone());
+    let file = match old {
+        Some(f) => {
+            let new = f.with_extension("scholia-new");
+            std::fs::write(&new, raw).and_then(|_| std::fs::rename(&new, &f)).map_err(|e| format!("The file could not be saved: {e}"))?;
+            f
+        }
+        None => message::keep(&name, &raw, &dir)?,
+    };
+    s.copies.insert(id, (file.clone(), time(&file).unwrap_or(0)));
+    s.save(&h)?;
+    Ok(file.to_string_lossy().into())
+}
+
+/// `Ice.docx` becomes `Ice-2026-12-30.docx`. An earlier date at the end is replaced.
+fn dated(name: &str) -> String {
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, "docx"));
+    let day = |s: &str| s.len() == 11 && s.char_indices().all(|(i, c)| if [0, 5, 8].contains(&i) { c == '-' } else { c.is_ascii_digit() });
+    let cut = stem.len().checked_sub(11).filter(|i| stem.is_char_boundary(*i) && day(&stem[*i..]));
+    format!("{}-{}.{ext}", &stem[..cut.unwrap_or(stem.len())], chrono::Local::now().format("%Y-%m-%d"))
+}
+
+/// Whether a file is this one, or this one with a number because the name was taken.
+fn again(name: &str, file: &str) -> bool {
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
+    file.strip_prefix(stem).and_then(|r| r.strip_suffix(ext)).and_then(|r| r.strip_suffix('.')).is_some_and(|r| r.is_empty() || r.strip_prefix(' ').is_some_and(|n| n.parse::<u16>().is_ok()))
+}
+
+#[tauri::command(async)]
+fn versions(h: AppHandle, id: String) -> Res<Vec<u64>> {
+    papers::versions(&h.state::<App>().dir, &id)
+}
+
+#[tauri::command(async)]
+fn version_back(h: AppHandle, id: String, at: u64) -> Res<()> {
+    papers::back(&h.state::<App>().dir, &id, at)
+}
+
+#[tauri::command(async)]
+fn version_forget(h: AppHandle, id: String, at: u64) -> Res<()> {
+    papers::forget(&h.state::<App>().dir, &id, at)
+}
+
+#[tauri::command(async)]
+fn paper_set(h: AppHandle, id: String, key: String, value: String) -> Res<()> {
+    papers::set(&h.state::<App>().dir, &id, &key, &value)
+}
+
+/// The folders for papers, which may be empty.
+#[tauri::command(async)]
+fn set_folders(h: AppHandle, folders: Vec<String>) -> Res<Value> {
+    let _held = lock(&SETTINGS);
+    let mut s = Settings::load(&h);
+    s.folders = folders;
+    s.save(&h)?;
+    s.shown(&h)
+}
+
+/// Saves a document as a new file in the person's folder. No file is ever replaced.
+#[tauri::command(async)]
+fn save_new(h: AppHandle, files: Vec<papers::Item>, name: String) -> Res<String> {
+    let dir = Settings::load(&h).place(&h)?;
+    std::fs::create_dir_all(&dir).map_err(|e| format!("The folder {} cannot be used: {e}. Choose another one under Settings.", dir.display()))?;
+    Ok(message::keep(&dated(&clean_name(&name)), &papers::pack(&files)?, &dir)?.to_string_lossy().into())
+}
+
+/// Saves a Word document or a zip archive where the person says. Nothing is returned when they change their mind.
+#[tauri::command(async)]
+fn export(h: AppHandle, files: Vec<papers::Item>, name: String) -> Res<Option<String>> {
+    let raw = papers::pack(&files)?;
+    let name = clean_name(&name);
+    let ext = name.rsplit('.').next().unwrap_or("docx").to_string();
+    let mut d = h.dialog().file().set_title("Export").set_file_name(&name).add_filter(if ext == "zip" { "LaTeX project" } else { "Word document" }, &[ext.as_str()]);
+    if let Some(dir) = Settings::load(&h).place(&h).ok().filter(|d| d.is_dir()) {
+        d = d.set_directory(dir);
+    }
+    let Some(f) = d.blocking_save_file() else { return Ok(None) };
+    let f = f.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&f, raw).map_err(|e| format!("The file could not be saved: {e}"))?;
+    Ok(Some(f.to_string_lossy().into()))
+}
+
+/// Makes a Word document or a zip archive, to be attached to a message.
+#[tauri::command(async)]
+fn pack(files: Vec<papers::Item>) -> Res<String> {
+    Ok(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, papers::pack(&files)?))
+}
+
+#[tauri::command(async)]
+fn zotero(query: String) -> Res<String> {
+    papers::zotero(&query)
+}
+
+#[tauri::command]
+fn print(w: tauri::WebviewWindow) -> Res<()> {
+    w.print().map_err(|e| e.to_string())
+}
+
+/// An attachment of a message that is being forwarded.
+#[tauri::command(async)]
+fn file(h: AppHandle, acct: String, uid: u32, folder: String, index: usize) -> Res<compose::Part> {
+    let role = role(&folder)?;
+    message::part(&h.state::<App>().account(&acct)?.raw(uid, role, true)?.0, index)
+}
+
+#[tauri::command(async)]
+fn save_draft(h: AppHandle, draft: Draft) -> Res<Value> {
+    let app = h.state::<App>();
+    {
+        let mut all = lock(&app.drafts);
+        all.retain(|d| d.id != draft.id);
+        all.insert(0, Draft { saved: now(), files: vec![], ..draft });
+    }
+    app.save_drafts()?;
+    Ok(view(&h))
+}
+
+#[tauri::command(async)]
+fn drop_draft(h: AppHandle, id: String) -> Res<Value> {
+    let app = h.state::<App>();
+    lock(&app.drafts).retain(|d| d.id != id);
+    app.save_drafts()?;
+    Ok(view(&h))
+}
+
+/// Sends mail. Only the Send button calls this.
+#[tauri::command(async)]
+fn send(h: AppHandle, draft: Draft) -> Res<Value> {
+    let app = h.state::<App>();
+    let a = app.account(&draft.acct)?;
+    let (name, server) = { let s = lock(&a.state); (if s.nick.is_empty() { s.name.clone() } else { s.nick.clone() }, s.server.clone()) };
+    let mut draft = draft;
+    // Only the account itself or its own second address.
+    if draft.from != lock(&a.state).alias {
+        draft.from.clear();
+    }
+    let m = compose::build(&draft, &name)?;
+    compose::send(&server.smtp, &a.user, &a.secret()?, &m)?;
+    // It is sent. Trouble with the rest must not look like a failed send.
+    let mut note = None;
+    if server.smtp != "smtp.gmail.com" {
+        let raw = m.formatted();
+        if a.with(|s| mailbox::keep_sent(s, &raw)).is_err() {
+            note = Some("The message was sent, but no copy could be put in Sent.");
+        }
+    }
+    let to: Vec<String> = m.envelope().to().iter().map(|t| t.to_string().to_lowercase()).collect();
+    let kept = a.change(|s| {
+        s.known.extend(to);
+        if let Some(u) = draft.reply_uid {
+            s.settled.insert(u);
+        }
+    });
+    if let Some(i) = draft.invite.clone() {
+        // The meeting is in the sender's own calendar as well. Answers have the same id.
+        a.change(|s| {
+            s.events.retain(|e| e.id != i.id);
+            s.events.push(Event { id: i.id, title: message::tidy(&i.title), place: message::tidy(&i.place), start: i.start.clone(), end: (i.end > i.start).then_some(i.end), ..Default::default() })
+        }).ok();
+    }
+    lock(&app.drafts).retain(|d| d.id != draft.id);
+    if kept.and(app.save_drafts()).is_err() {
+        note = Some("The message was sent, but the app could not save that.");
+    }
+    Ok(json!({ "view": view(&h), "note": note }))
+}
+
+#[tauri::command(async)]
+fn open_link(url: String) -> Res<()> {
+    let ok = ["https://", "http://", "mailto:"].iter().any(|p| url.to_lowercase().starts_with(p));
+    if !ok {
+        return Err("This link was not opened because it is not a web address.".into());
+    }
+    open::that_detached(url).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn puts_the_day_in_file_names() {
+        let day = chrono::Local::now().format("%Y-%m-%d").to_string();
+        assert_eq!(super::dated("湖冰.docx"), format!("湖冰-{day}.docx"));
+        assert_eq!(super::dated("Ice-2025-01-02.docx"), format!("Ice-{day}.docx"));
+        assert_eq!(super::dated("v1.2-ab.docx"), format!("v1.2-ab-{day}.docx"));
+        assert!(super::again("Ice-1.docx", "Ice-1 2.docx") && super::again("Ice-1.docx", "Ice-1.docx") && !super::again("Ice-1.docx", "Ice-2.docx"));
+    }
+}
+
+fn main() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(|a| {
+            let dir = a.path().app_data_dir()?;
+            std::fs::create_dir_all(&dir)?;
+            take_over(&dir);
+            let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)?.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "json") && p.file_stem().is_some_and(|n| n.to_string_lossy().starts_with("mail"))).collect();
+            files.sort_by_key(|f| (f.as_os_str().len(), f.clone()));
+            let accounts: Vec<_> = files.into_iter().map(|f| (State::load(&f), f)).filter(|(s, _)| !s.user.is_empty()).map(|(s, f)| Account::new(f, s)).collect();
+            let drafts = std::fs::read(dir.join("drafts.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            a.manage(App { dir, accounts: Mutex::new(accounts.clone()), drafts: Mutex::new(drafts), attempt: AtomicU64::new(0) });
+            let tidy = a.state::<App>().dir.clone();
+            std::thread::spawn(move || papers::tidy(&tidy));
+            scale(a.handle(), Settings::load(a.handle()).size.unwrap_or(1.0));
+            for x in accounts {
+                listen(a.handle().clone(), x);
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_author, set_size, save_new, versions, version_back, version_forget, paper_set, set_folders, set_folder, show_folder, save_copy, export, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, open_link])
+        .run(tauri::generate_context!())
+        .expect("could not start the app");
+}

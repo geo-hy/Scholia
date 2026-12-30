@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Scholia</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<nav aria-label="Main navigation" id="nav" hidden>
+  <div class="mark"><img src="logo.svg" alt="" width="26" height="26">Scholia</div>
+  <button type="button" class="go" id="compose">New message</button>
+  <input type="search" id="find" placeholder="Search" aria-label="Search mail and people" title="Words from the text, a subject, a name or a file" autocomplete="off" spellcheck="false">
+  <div id="top"><button type="button" data-go="inbox">Inbox<span id="n-inbox"></span></button><button type="button" id="fold"></button></div>
+  <div id="kinds"></div>
+  <div id="folders">
+    <button type="button" data-go="drafts">Drafts<span id="n-drafts"></span></button>
+    <button type="button" data-go="sent">Sent</button>
+    <button type="button" data-go="aside">Set aside</button>
+    <button type="button" data-go="junk">Junk</button>
+    <button type="button" data-go="removed">Recently removed</button>
+  </div>
+  <button type="button" data-go="papers">Write</button>
+  <div id="p-recent"></div>
+  <button type="button" data-go="groups">Network<span id="n-groups"></span></button>
+  <button type="button" data-go="contacts">Contacts</button>
+  <button type="button" data-go="calendar">Calendar</button>
+  <div id="account"><div id="users"></div><button type="button" data-go="accounts" class="plain">Settings</button><button type="button" class="plain" id="guide">Guide</button><small id="rights">© 2026 Yuan He</small></div>
+</nav>
+<div class="grip" id="g-nav"></div>
+<main>
+  <form id="sign-in" hidden>
+    <div class="mark"><img src="logo.svg" alt="" width="34" height="34">Scholia</div>
+    <h1 id="in-title">Connect a mailbox</h1>
+    <p>Scholia connects this computer straight to your mailbox. Nothing there is moved, deleted or marked as read. Mail is sent only when you press Send.</p>
+    <label>Mail address<input id="user-in" type="email" autocomplete="off" required></label>
+    <label>App password<input id="pass-in" type="password" autocomplete="off" required></label>
+    <p class="small" id="in-help"></p>
+    <details id="in-server"><summary>Server settings</summary><div class="pair two"><label>Receiving (IMAP)<input id="imap-in" autocomplete="off" spellcheck="false" required></label><label>Sending (SMTP)<input id="smtp-in" autocomplete="off" spellcheck="false" required></label></div><p class="small" id="in-found">Filled in from your address. Add the port to the sending server if it is not 465, such as :587.</p></details>
+    <div class="end"><button class="go" id="connect">Connect</button><button type="button" class="soft" id="in-no">Cancel</button></div>
+  </form>
+  <section id="list" hidden>
+    <header><button type="button" class="back" id="g-back" hidden>Network</button><h1 id="title"></h1><span id="sub"></span><button type="button" class="soft" id="p-folder" hidden>New folder</button><button type="button" class="soft" id="g-edit" hidden>Edit group</button><button type="button" class="go" id="g-write" hidden>Write to group</button><button type="button" class="go" id="g-new" hidden>New group</button><button type="button" class="go" id="k-new" hidden>Add contacts</button><button type="button" class="soft" id="p-open" hidden>Open a Word document</button><button type="button" class="go" id="p-new" hidden>New paper</button><button type="button" id="refresh" class="soft">Refresh</button></header>
+    <div id="sieves" role="group" aria-label="Show"></div>
+    <div id="rows"></div>
+  </section>
+  <section id="cal" hidden>
+    <header><h1 id="c-title"></h1><button type="button" class="soft step" id="c-prev" aria-label="Previous month"></button><button type="button" class="soft" id="c-today">Today</button><button type="button" class="soft step next" id="c-next" aria-label="Next month"></button><label id="c-jump">Go to<input type="date" id="c-date" aria-label="Go to a day"></label><span class="grow"></span><button type="button" class="go" id="c-add">New event</button></header>
+    <div id="c-body"><div id="c-left"><div id="c-week"></div><div id="c-scroll"><div id="c-grid"></div></div></div><div class="grip" id="g-day"></div><aside id="c-side" aria-live="polite"></aside></div>
+  </section>
+  <form id="write" hidden>
+    <header><button type="button" class="back" id="w-back">Close</button><span class="grow"></span><span id="w-saved" class="small"></span><button type="button" class="soft" id="w-drop">Discard</button><button class="go" id="w-send">Send</button></header>
+    <div id="w-body">
+      <div class="line"><span>From</span><button type="button" class="pickone" id="w-from"></button></div>
+      <label class="line"><span>To</span><input id="w-to" autocomplete="off" spellcheck="false"><button type="button" class="plain" id="w-more">Cc and Bcc</button></label>
+      <label class="line" id="w-cc-line"><span>Cc</span><input id="w-cc" autocomplete="off" spellcheck="false"></label>
+      <label class="line" id="w-bcc-line"><span>Bcc</span><input id="w-bcc" autocomplete="off" spellcheck="false"></label>
+      <label class="line"><span>Subject</span><input id="w-subject" autocomplete="off"></label>
+      <div id="w-tools" role="toolbar" aria-label="Formatting"><button type="button" class="drop" id="w-font" aria-haspopup="menu" title="Font"></button><i></i><button type="button" id="w-b" aria-label="Bold" title="Bold"><b>B</b></button><button type="button" id="w-i" aria-label="Italic" title="Italic"><em>I</em></button><button type="button" id="w-u" aria-label="Underline" title="Underline"><u>U</u></button><i></i><button type="button" id="w-ul">List</button><button type="button" id="w-ol">1. List</button><button type="button" id="w-link">Link</button><button type="button" id="w-clear" title="Remove formatting from the selected text">Clear format</button><span class="grow"></span><button type="button" class="drop" id="w-start" aria-haspopup="menu">Templates</button><button type="button" id="w-sig"></button></div>
+      <div id="w-text" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Message"></div>
+      <div id="w-files"><button type="button" class="soft" id="w-attach">Attach files</button><button type="button" class="soft" id="w-meet">Calendar invitation</button><input type="file" id="w-pick" multiple hidden></div>
+    </div>
+  </form>
+  <section id="paper" hidden>
+    <header><button type="button" class="back" id="p-back">Papers</button><button type="button" class="soft" id="p-mail" hidden></button><b id="p-title"></b><span class="grow"></span><span id="p-saved" class="small"></span><button type="button" class="soft drop" id="p-mode" aria-haspopup="menu" title="How your changes are recorded"></button><button type="button" class="soft" id="p-save" title="Save a Word copy in your folder (⌘S)">Save</button><button type="button" class="soft drop" id="p-save-more" aria-label="More ways to save" title="More ways to save" aria-haspopup="menu"></button><button type="button" class="go" id="p-share" aria-haspopup="menu">Share</button></header>
+    <div id="p-bar" role="toolbar" aria-label="Formatting"><button type="button" id="p-undo" aria-label="Undo" title="Undo">↶</button><button type="button" id="p-redo" aria-label="Redo" title="Redo">↷</button><i></i><button type="button" class="drop" id="p-style" aria-haspopup="menu">Text</button><button type="button" class="drop" id="p-font" aria-haspopup="menu"></button><button type="button" class="drop" id="p-size" aria-haspopup="menu"></button><i></i><button type="button" id="p-b" aria-label="Bold" title="Bold"><b>B</b></button><button type="button" id="p-i" aria-label="Italic" title="Italic"><em>I</em></button><button type="button" id="p-sup" aria-label="Superscript" title="Superscript">x²</button><button type="button" id="p-sub" aria-label="Subscript" title="Subscript">x₂</button><i></i><button type="button" id="p-ul" title="Bullets">List</button><button type="button" id="p-ol" title="Numbers">1. List</button><i></i><button type="button" id="p-fig">Figure</button><button type="button" id="p-table">Table</button><button type="button" id="p-eq">Equation</button><button type="button" id="p-cite">Cite</button><button type="button" id="p-note-add" title="Comment on the selected words (⌥⌘M)">Comment</button><button type="button" id="p-marks" aria-label="Show spaces and paragraph marks" title="Show spaces and paragraph marks">¶</button></div>
+    <div id="p-note" role="status" hidden><span id="p-said"></span><button type="button" class="plain" id="p-stop"></button></div>
+    <div id="p-body"><button type="button" id="p-say" hidden>Comment</button><span id="p-size-of"><button type="button" id="p-less" aria-label="Zoom out" title="Zoom out">−</button><button type="button" id="p-zoom" aria-haspopup="menu" aria-label="Zoom"></button><button type="button" id="p-more" aria-label="Zoom in" title="Zoom in">+</button></span><div id="p-scroll"><div id="p-page" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Paper"></div><div id="p-feet" hidden></div></div>
+    <div class="grip" id="g-side"></div><aside id="p-side"><div id="p-tabs"><button type="button" data-side="checks">Checks</button><button type="button" data-side="outline">Outline</button><button type="button" data-side="refs">Zotero</button><button type="button" data-side="changes">Review<span id="p-nchanges"></span></button></div><div id="p-panel"></div><div id="p-who" hidden><button type="button" id="w-fold"></button><label>Your name on changes<input id="w-name" maxlength="100" autocomplete="off" spellcheck="false"></label></div></aside></div>
+  </section>
+  <article id="reader" tabindex="-1" hidden>
+    <header><button type="button" class="back" id="back">Inbox</button><span class="grow"></span><div id="r-tools" class="tools"></div></header>
+    <div id="letter"><h1 id="r-subject"></h1><div id="r-from"></div><div id="r-line"><div id="r-to" class="small"></div><div id="r-book"></div></div><div id="r-files"></div><div id="r-blocked" class="note" hidden><span>Pictures are off for mail that was set aside, so the sender cannot see that you opened it.</span><button type="button" class="soft" id="r-show">Show pictures</button></div><div id="r-body"></div></div>
+  </article>
+</main>
+<div id="days" popover></div><div id="menu" popover role="menu"></div>
+<div id="person" popover></div>
+<dialog id="tour"><form method="dialog"><h1 id="u-title"></h1><div id="u-list"></div><div class="end"><button class="go">Done</button><button type="button" class="soft" id="u-all">Show the whole guide</button></div></form></dialog>
+<dialog id="one"><form><h1 id="o-title"></h1><label><span id="o-label"></span><input id="o-text" required maxlength="120" autocomplete="off"></label><div class="end"><button class="go" id="o-yes">Save</button><button type="button" class="soft" id="o-no">Cancel</button></div></form></dialog>
+<dialog id="vers"><h1 id="v-title"></h1><p class="small">The paper is saved by itself while you write. An earlier version is kept every ten minutes, and each time you press Save.</p><div id="v-list"></div><div class="end"><button type="button" class="soft" id="v-no">Close</button></div></dialog>
+<dialog id="lnk"><form><h2>Add a link</h2><label>Address<input id="l-url" required autocomplete="off" spellcheck="false" placeholder="https://"></label><div class="end"><button class="go">Add</button><button type="button" class="soft" id="l-no">Cancel</button></div></form></dialog>
+<dialog id="sgn"><form><h2>Signature</h2><p class="small" id="s-who"></p><textarea id="s-text" rows="6" aria-label="Signature"></textarea><p class="small">It is put under new messages and replies, and you can change it in each message.</p><div class="end"><button class="go">Save</button><button type="button" class="soft" id="s-no">Cancel</button></div></form></dialog>
+<input type="file" id="g-pick" hidden><input type="file" id="p-pick" hidden>
+<div id="hints" role="listbox" hidden></div>
+<dialog id="ctc"><form><h1 id="k-title"></h1><label>Name<input id="k-name" maxlength="100" autocomplete="off"></label><label>Mail address<input id="k-addr" type="email" required autocomplete="off"></label><div class="end"><button type="button" class="soft" id="k-drop">Remove</button><span class="grow"></span><button type="button" class="soft" id="k-no">Cancel</button><button class="go">Save</button></div></form></dialog>
+<dialog id="many"><form><h1 id="m-title"></h1><label id="m-paste">Paste names and addresses<textarea id="m-text" rows="4" spellcheck="false" placeholder="Ann Example &lt;ann@example.org&gt;, Li, Bo &lt;bo@example.org&gt;"></textarea></label><div id="m-list"></div><div class="end"><button type="button" class="soft" id="m-group">Add and make a group</button><span class="grow"></span><button type="button" class="soft" id="m-no">Cancel</button><button class="go" id="m-ok"></button></div></form></dialog>
+<dialog id="tpl"><div class="tpl-head"><h1>New paper</h1><button type="button" class="soft" id="t-no">Cancel</button></div><div id="t-list"></div></dialog>
+<dialog id="eqn"><form><h1>Equation</h1><p class="small" id="q-note">This equation was written in Word. It stays as it is unless you type a new one here.</p><label>LaTeX<textarea id="q-tex" rows="3" spellcheck="false" placeholder="E = \frac{\rho L}{\Delta t}"></textarea></label><div id="q-show"></div><p class="small" id="q-bad" role="alert"></p><label class="tick"><input type="checkbox" id="q-wide">On a line of its own</label><div class="end"><button type="button" class="soft" id="q-no">Cancel</button><button class="go" id="q-ok">Insert</button></div></form></dialog>
+<dialog id="grp"><form><h1 id="g-title"></h1><label>Name<input id="g-name" required maxlength="80" placeholder="Lake ice paper"></label><div id="g-people"></div><label>Add people<input id="g-add" autocomplete="off" spellcheck="false" placeholder="Name or mail address"></label><div id="g-near"></div><div class="end"><button type="button" class="soft" id="g-drop">Remove group</button><span class="grow"></span><button type="button" class="soft" id="g-no">Cancel</button><button class="go" id="g-save">Save</button></div></form></dialog>
+<dialog id="ask"><h1 id="ask-title"></h1><p id="ask-text"></p><div><button type="button" class="soft" id="ask-no">Cancel</button><button type="button" class="go" id="ask-yes"></button></div></dialog>
+<dialog id="inv"><form><h1>Calendar invitation</h1><label>Title<input id="i-title" required maxlength="200" autocomplete="off"></label><div class="pair"><label>Day<input id="i-day" type="date" required></label><label>Starts<input id="i-start" class="clock" placeholder="14:00" maxlength="8" autocomplete="off" spellcheck="false"></label><label>Ends<input id="i-end" class="clock" placeholder="14:00" maxlength="8" autocomplete="off" spellcheck="false"></label></div><label>Place or link<input id="i-place" maxlength="300" autocomplete="off" spellcheck="false"></label><p class="small" id="i-note"></p><div class="end"><button class="go" id="i-yes">Add to message</button><button type="button" class="soft" id="i-no">Cancel</button></div></form></dialog>
+<dialog id="new"><form method="dialog" id="new-form"><h1>New event</h1><label>Title<input id="new-title" required maxlength="200"></label><div class="pair"><label>Day<input id="new-day" type="date" required></label><label>Starts<input id="new-start" class="clock" placeholder="14:00" maxlength="8" autocomplete="off" spellcheck="false"></label><label>Ends<input id="new-end" class="clock" placeholder="14:00" maxlength="8" autocomplete="off" spellcheck="false"></label></div><p class="small">Leave the times empty for a whole day. The event is kept in this app only.</p><div class="end"><button type="button" class="soft" id="new-no">Cancel</button><button class="go">Add</button></div></form></dialog>
+<div id="status" role="status" hidden></div>
+<script src="holidays.js"></script>
+<script src="app.js"></script>
+<script src="contacts.js"></script>
+<script src="groups.js"></script>
+<script src="search.js"></script>
+<script src="katex.min.js"></script>
+<script src="templates.js"></script>
+<script src="docx.js"></script>
+<script src="latex.js"></script>
+<script src="papers.js"></script>
+</body>
+</html>
