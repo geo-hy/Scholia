@@ -2,7 +2,7 @@
 
 Newest first. The date is the day the version was made.
 
-## 2026-12-30, version 0.5: documents from mail are kept only on Save
+## 2026-12-29, version 0.5: documents from mail are kept only on Save
 
 - A document opened from a message is kept only when you press Save. Leaving it with changes asks first.
 - Papers has a place for documents that are not in a folder yet. It can be renamed, and papers can be dragged from it into a folder.
