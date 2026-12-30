@@ -3,7 +3,7 @@
 // cite: how a citation looks in the text. csl: Zotero styles, the first one that is installed is used.
 const TEMPLATES = (() => {
   // Rows of a paper: [tag, style in the journal's file, what to write there, text that is there already]. A text that ends with ":" or "." is a run-in heading.
-  // `file` is the journal's own Word template in the folder "official". The paper is written into that file, so its styles, margins and line numbers are the journal's.
+  // `file` is the journal's own Word template. It belongs to its publisher and does not come with the app: the app gets it from the publisher when it is first used. The paper is written into that file, so its styles, margins and line numbers are the journal's.
   const nature = { family: 'Nature', page: 'a4', font: 'Times New Roman', size: 12, spacing: 2, lines: true, numbered: false, cite: 'sup', csl: ['nature'], tex: 'springer', centered: true };
   const people = [['h1', '', 'Title'], ['p.authors', '', 'Authors, such as Ann Example¹, Bo Li² & Cam Diaz¹˒²'], ['p.affil', '', '¹Department, University, City, Country'], ['p.affil', '', '²Department, University, City, Country']];
   const natureEnd = [

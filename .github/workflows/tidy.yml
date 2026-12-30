@@ -1,0 +1,25 @@
+# Takes away the installers and build files of old versions that held files of the publishers.
+name: Tidy
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tidy.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  tidy:
+    runs-on: ubuntu-latest
+    steps:
+      - env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', ME: '${{ github.run_id }}' }
+        run: |
+          # Work that is still going on for an old version ends first, so that it publishes nothing.
+          for s in in_progress queued; do for id in $(gh run list -L 200 --status $s --json databaseId,headBranch -q '.[] | select(.headBranch | test("^v0\\.([7-9]|1[0-4])\\.|^v0\\.15\\.0$")) | .databaseId'); do gh run cancel $id || true; done; done
+          sleep 20
+          # Releases without a tag are drafts, so they are found by their id.
+          gh api --paginate "repos/$GH_REPO/releases?per_page=100" -q '.[] | "\(.id) \(.tag_name)"' | while read id tag; do
+            if echo "$tag" | grep -qE '^v0\.([7-9]|1[0-4])\.|^v0\.15\.0$'; then gh api -X DELETE "repos/$GH_REPO/releases/$id" && echo "release $tag"; fi
+          done
+          for id in $(gh run list -L 500 --json databaseId,headBranch -q '.[] | select(.headBranch != "v0.15.1") | .databaseId'); do [ "$id" = "$ME" ] || gh run delete $id || true; done
+          gh api "repos/$GH_REPO/releases?per_page=100" -q '.[].tag_name'

@@ -246,6 +246,32 @@ pub fn zotero(query: &str) -> Res<String> {
     }
 }
 
+/// The publishers' own Word templates. They are not part of the app: each person's app gets them from the publisher.
+const OFFICIAL: &[(&str, &str)] = &[
+    ("agu", "https://www.agu.org/-/media/files/publications/agu_manuscript_word.docx"),
+    ("agu-supp", "https://www.agu.org/-/media/files/publications/agu_suppinfo_word_mar_23.docx"),
+    ("egu", "https://publications.copernicus.org/Copernicus_Word_template.docx"),
+    ("science", "https://www.science.org/cms/asset/a578c4af-ecb2-471f-a8db-32beebc06663/science_manuscript_word_template_december2025.docx"),
+    ("science-supp", "https://www.science.org/cms/asset/838c8a30-62f4-4e32-ba9e-8a5bff08b410/science_supplementary_materials_word_template_december2025.docx"),
+];
+
+/// Gets one of them with the system's own download tool (macOS and Windows have the same one).
+pub fn official(dir: &Path, name: &str) -> Res<String> {
+    let (_, url) = OFFICIAL.iter().find(|x| x.0 == name).ok_or("Unknown template.")?;
+    let to = dir.join(format!("{name}.part"));
+    let mut c = std::process::Command::new("curl");
+    c.args(["-fsSL", "--proto", "=https", "--max-time", "40", "--max-filesize", "8000000", "-o"]).arg(&to).arg(url);
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+    let ok = c.status().is_ok_and(|s| s.success());
+    let got = std::fs::read(&to).unwrap_or_default();
+    std::fs::remove_file(&to).ok();
+    if !ok || !got.starts_with(b"PK") {
+        return Err("The template could not be downloaded.".into());
+    }
+    Ok(B64.encode(got))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -316,5 +342,16 @@ mod tests {
         assert_eq!(list(&dir, "groups")[0]["members"][0]["addr"], "a@x.org");
         assert!(load(&dir, "papers", "../mail").is_err() && save(&dir, "papers", &json!({ "id": "" })).is_err());
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    /// Asks the publishers' sites, so it is only run by hand: cargo test official -- --ignored
+    #[test]
+    #[ignore]
+    fn gets_the_official_templates() {
+        let dir = std::env::temp_dir();
+        for (name, _) in OFFICIAL {
+            assert!(official(&dir, name).is_ok_and(|d| unpack(&d).unwrap().iter().any(|x| x.name == "word/styles.xml")), "{name}");
+        }
+        assert!(official(&dir, "other").is_err());
     }
 }

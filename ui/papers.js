@@ -410,11 +410,28 @@ const Papers = (() => {
     const ppr = !style ? (own === true ? ' data-ppr="&lt;w:pPr>&lt;/w:pPr>"' : '') : ` data-ppr="${safe(style.startsWith('<') ? style : `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>`)}"`;
     return `<${name}${cls ? ` class="${cls}"` : ''}${ppr}${part ? ` data-part="${part}"` : ''}${hint ? ` data-hint="${safe(hint)}"` : ''}${run && /[:.]$/.test(text) ? ` data-lead="${safe(text)}"` : ''}>${run ? `<b>${safe(text)}</b> ` : text ? safe(text) : '<br>'}</${name}>`;
   }
+  // The journal's own file, from its publisher. It is kept on this computer after the first time.
+  const FROM = { AGU: 'https://www.agu.org/publications/authors/journals/submission-checklists', EGU: 'https://publications.copernicus.org/for_authors/manuscript_preparation.html', Science: 'https://www.science.org/content/page/instructions-preparing-initial-manuscript' };
+  const styles_in = async (data, t) => { try { const css = DOCX.text((await invoke('unpack', { data })).find(x => x.name === 'word/styles.xml').data); return Object.values(t.map).filter(Boolean).every(s => css.includes(`w:styleId="${s}"`)); } catch { return false; } };
+  async function own_file(t) {
+    const had = await invoke('paper_load', { kind: 'official', id: t.file }).catch(() => null);
+    if (had?.data) return had.data;
+    say(`Getting the template from ${t.family === 'EGU' ? 'Copernicus' : t.family}. This happens once.`);
+    let data = await invoke('official', { name: t.file }).catch(() => null);
+    if (!data || !await styles_in(data, t)) {
+      const how = await ask(`Get the ${t.family} template`, `Scholia could not download it. Open the page of the publisher, save the Word template for ${t.supp ? 'supplementary material' : 'manuscripts'}, and then choose that file here. This is needed once.`, 'Choose the file', 'Open the page');
+      if (how === 'other') { await invoke('open_link', { url: FROM[t.family] }); if (!await ask(`Get the ${t.family} template`, 'When the Word template is saved, choose it here.', 'Choose the file')) throw 'No template was chosen.'; } else if (!how) throw 'No template was chosen.';
+      const f = await new Promise((done, no) => { const i = el('input'); i.type = 'file'; i.accept = '.docx,.dotx'; i.onchange = () => i.files[0] ? done(i.files[0]) : no('No template was chosen.'); i.oncancel = () => no('No template was chosen.'); i.click(); });
+      data = await read64(f);
+      if (!await styles_in(data, t)) throw `${f.name} is not the ${t.family} template for ${t.supp ? 'supplementary material' : 'manuscripts'}. It can still be used with Upload a template.`;
+    }
+    await invoke('paper_save', { kind: 'official', doc: { id: t.file, title: t.name, changed: now(), data } });
+    return data;
+  }
   // A paper in the journal's own Word file.
   async function official(t) {
-    const got = await fetch(`official/${t.file}.docx`);
-    if (!got.ok) throw `The template of ${t.name} is only in the Scholia app.`;
-    const data = await read64(await got.blob()), d = await imported({ name: `${t.name}.docx`, data });
+    if (WEB) throw `The template of ${t.name} is only in the Scholia app.`;
+    const data = await own_file(t), d = await imported({ name: `${t.name}.docx`, data });
     return { ...d, name: undefined, info: undefined, template: t.id, map: t.map, title: '', refs: {}, look: { ...look(t), numbered: t.numbered, by: d.sheet.lines?.by || 1 }, html: t.rows.map(r => row_of(r, true)).join('') };
   }
   async function fromJournal(t) {
@@ -1086,7 +1103,7 @@ const Papers = (() => {
     if (last) beside(last);
   }
   // The journal's own file for supplements, where there is one.
-  async function own_supp() { const t = TEMPLATES.find(t => t.supp && t.family === doc.look.family); return t ? { ...await official(t), title: 'Supplementary materials' } : {}; }
+  async function own_supp() { const t = TEMPLATES.find(t => t.supp && t.family === doc.look.family); if (!t || WEB) return {}; try { return { ...await official(t), title: 'Supplementary materials' }; } catch (e) { say(String(e), true); return {}; } }
   function supp_menu() {
     if (loose_) return say('Save this document first. Then it can have a supplement.');
     const l = (doc.supp || []).map(id => list.find(p => p.id === id)).filter(Boolean);

@@ -2,6 +2,15 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.15.1: small windows that stay in sight, a steady sidebar, and templates from the publishers
+
+- The bubble of an event, menus and other small windows always open as a whole inside the window, and move along when it gets smaller.
+- The name at the top of the sidebar and the mailboxes at its bottom stay in place. Only the list between them scrolls.
+- Set aside, Junk and Recently removed are one entry with three tabs.
+- The Word templates of AGU, EGU and Science are no longer part of the app. It gets them from the publisher when you first use one.
+- Buttons above a file and in the calendar fit narrow windows and large text.
+- How to read Microsoft 365 mail through Gmail is in the README.
+
 ## 2026-12-30, version 0.15.0: a clearer agenda, meeting links, Tab in Write, and calmer narrow panes
 
 - Agenda of a group: a cancelled meeting has a "Cancelled" tag. An invitation, its answers, its reminders and the entry in your calendar are one line.

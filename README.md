@@ -24,7 +24,7 @@ The newest version for Mac and Windows is under [Releases](https://github.com/ge
 - Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. A document opened from mail is kept only when you save it. Papers go into folders you name, saved files carry the date, and earlier versions are kept
 - Works with several mailboxes over IMAP and SMTP, and finds the servers of many universities from the address
 
-Microsoft 365 mailboxes are not supported yet: see [Connect a mailbox](#connect-a-mailbox).
+Microsoft 365 mailboxes cannot be connected directly. Their mail can be read through Gmail: see [Connect a mailbox](#connect-a-mailbox).
 
 ## Sharing
 
@@ -45,7 +45,21 @@ Type your address in Scholia first. It finds the servers of most mailboxes by it
 | **QQ Mail, 163, 126** | In the settings of the web mailbox, switch on IMAP/SMTP and get an authorization code (授权码) | The authorization code |
 | **iCloud** | Make an [app-specific password](https://support.apple.com/102654) | The app-specific password |
 | **Other universities** | Look for "IMAP" on the help pages of your IT department | An app password if they offer one, else your normal password |
-| **Microsoft 365, Outlook.com, Hotmail** | Not supported yet. Microsoft accepts only its own sign-in page for mail programs | |
+| **Microsoft 365** of a university or company, **Outlook.com**, **Hotmail** | Recommended: [forward the mail to Gmail](#microsoft-365-forward-to-gmail-recommended). Scholia cannot sign in to these mailboxes itself, as Microsoft accepts only its own sign-in page | As for Gmail |
+
+### Microsoft 365: forward to Gmail (recommended)
+
+1. Open [Outlook on the web](https://outlook.office.com/mail/options/mail/forwarding) with your university or company account: Settings, Mail, Forwarding.
+2. Switch on forwarding, enter your Gmail address, choose to keep a copy of forwarded messages, and save.
+3. Connect that Gmail mailbox in Scholia as described above, and send yourself a test message.
+
+Good to know:
+
+- Only new mail is forwarded. Older mail stays in Outlook.
+- Replies go out from your Gmail address.
+- Some universities switch off forwarding to outside addresses, or have rules against it. If the setting is missing or nothing arrives, ask your IT department, and check their rules before you forward work mail.
+
+### Servers
 
 If the servers are not found, open "Server settings" in the sign-in window and type the names from the help pages of your mail service. Port 993 is used for reading and 465 for sending; add another port to the name, such as `smtp.example.edu:587`.
 
@@ -94,7 +108,7 @@ To publish a version, add it at the top of `CHANGELOG.md`, set the number in `Ca
 
 ## Templates of journals
 
-The files in `ui/official` are the Word templates that Copernicus (EGU), AGU and Science offer to authors on their sites. They belong to their publishers and are included so that papers can be written in them. The rules of a journal can change: check its pages before you submit.
+The Word templates of Copernicus (EGU), AGU and Science belong to their publishers and are not part of Scholia. When you start a paper in one of them for the first time, the app gets the file from the publisher's own site and keeps it on your computer. If the site does not answer, Scholia asks you to choose the file you downloaded there. The rules of a journal can change: check its pages before you submit.
 
 ## Credits
 

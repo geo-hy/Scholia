@@ -31,7 +31,7 @@ function emblem(addr, name) {
 function person(at, addr, name) {
   addr = addr.toLowerCase();
   if (own(addr)) return;
-  const box = $('person'), where = at.getBoundingClientRect(), head = el('div', 'who-is'), t = el('div'), inside = groups.filter(g => g.members.some(p => p.addr === addr)), from = open && $('reader').contains(at) ? { m: open, page, group } : null;
+  const box = $('person'), head = el('div', 'who-is'), t = el('div'), inside = groups.filter(g => g.members.some(p => p.addr === addr)), from = open && $('reader').contains(at) ? { m: open, page, group } : null;
   t.append(el('b', '', name || nameOf(addr)), el('span', 'small', addr));
   head.append(emblem(addr), t);
   const list = el('div', 'their');
@@ -64,8 +64,7 @@ function person(at, addr, name) {
   later2();
   box.replaceChildren(head, list, acts);
   box.showPopover();
-  box.style.left = `${Math.max(8, Math.min(where.left, innerWidth - box.offsetWidth - 12))}px`;
-  box.style.top = `${where.bottom + 6 + box.offsetHeight > innerHeight - 8 ? Math.max(8, where.top - 6 - box.offsetHeight) : where.bottom + 6}px`;
+  place_at(box, at);
 }
 function faces(g) {
   const f = el('span', 'faces');

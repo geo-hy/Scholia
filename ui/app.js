@@ -59,7 +59,7 @@ function icon(name) {
   g.append(p);
   return g;
 }
-document.querySelectorAll('nav > button[data-go], #folders > button, #top > [data-go]').forEach(b => b.prepend(icon(b.dataset.go)));
+document.querySelectorAll('#mid > button[data-go], #folders > button, #top > [data-go]').forEach(b => b.prepend(icon(b.dataset.go)));
 document.querySelectorAll('#p-bar [data-icon]').forEach(b => { b.setAttribute('aria-label', b.textContent); b.replaceChildren(icon(b.dataset.icon), el('span', 'w', b.textContent)); });
 const NAMES = { inbox: 'Inbox', search: 'Search', aside: 'Set aside', papers: 'Papers', bin: 'Trash', groups: 'Network', contacts: 'Contacts', calendar: 'Calendar', drafts: 'Drafts', sent: 'Sent', junk: 'Junk', removed: 'Recently removed', accounts: 'Settings' };
 const unfolded = new Set();
@@ -183,8 +183,35 @@ function tools(m) {
   return box;
 }
 // A short list of choices under a button. The system's own list would use another font.
+// Puts a small window beside what was pressed, always as a whole inside the window. It stays so when it grows, or when the window gets smaller.
+// `way` is where it goes when there is room: 'below' or 'right'.
+let placed_ = null;
+const room_ = new ResizeObserver(() => put_()), edge_ = el('div', 'edge__');
+document.body.append(edge_);
+function place_at(box, at, way = 'below') {
+  placed_ = { box, way, at, rect: at.getBoundingClientRect ? at.getBoundingClientRect() : at };
+  room_.disconnect();
+  room_.observe(box);
+  put_();
+}
+function put_() {
+  if (!placed_) return;
+  const { box, way, at } = placed_;
+  if (!box.isConnected || box.popover && !box.matches(':popover-open')) { placed_ = null; return room_.disconnect(); }
+  // What was pressed may have moved with the window, or been drawn anew.
+  if (at.isConnected && at.getClientRects().length) placed_.rect = at.getBoundingClientRect();
+  const r = placed_.rect, W = edge_.offsetWidth, H = edge_.offsetHeight, G = 8;
+  box.style.maxWidth = `${W - 2 * G}px`;
+  box.style.maxHeight = `${H - 2 * G}px`;
+  const w = box.offsetWidth, h = box.offsetHeight;
+  let x = r.left, y = r.bottom + 4;
+  if (way === 'right') { x = r.right + 10 + w <= W - G ? r.right + 10 : r.left - w - 10; y = r.top - 20; } else if (y + h > H - G) y = r.top - 4 - h;
+  box.style.left = `${Math.max(G, Math.min(x, W - G - w))}px`;
+  box.style.top = `${Math.max(G, Math.min(y, H - G - h))}px`;
+}
+addEventListener('resize', put_);
 function menu(from, title, items, now, pick) {
-  const box = $('menu'), at = from.getBoundingClientRect();
+  const box = $('menu');
   box.replaceChildren(...(title ? [el('p', '', title)] : []), ...items.map(i => {
     if (!i) return el('hr');
     const b = el('button');
@@ -196,8 +223,7 @@ function menu(from, title, items, now, pick) {
     return b;
   }));
   box.showPopover();
-  box.style.left = `${Math.max(8, Math.min(at.left, innerWidth - box.offsetWidth - 12))}px`;
-  box.style.top = `${at.bottom + 4 + box.offsetHeight > innerHeight - 8 ? Math.max(8, at.top - 4 - box.offsetHeight) : at.bottom + 4}px`;
+  place_at(box, from);
   const all = [...box.querySelectorAll('button')];
   (all.find(b => b.getAttribute('aria-checked') === 'true') || all[0])?.focus();
   box.onkeydown = e => {
@@ -249,7 +275,7 @@ async function move(m, to) {
   const mail = n > 1 ? `all ${n} messages` : 'the message', name = to === 'hide' ? 'Set aside' : KINDS[to];
   const ok = await (to === 'auto'
     ? ask(`Sort mail from ${m.name} automatically?`, 'Your earlier choice for this sender is forgotten.', 'Sort automatically')
-    : ask(`Move ${mail} from ${m.name} to ${name}?`, `New mail from ${m.addr} will go there too. Nothing is deleted from your mailbox.${to === 'hide' ? ' You can put it back from Recently removed.' : ''}`, 'Move'));
+    : ask(`Move ${mail} from ${m.name} to ${name}?`, `New mail from ${m.addr} will go there too. Nothing is deleted from your mailbox.${to === 'hide' ? ' You can put it back from Set aside, under Recently removed.' : ''}`, 'Move'));
   if (!ok) return draw();
   if (m.place === 'reply' && to !== 'auto') await settle(m, true, true);
   // Mail that is set aside needs "show" as well, or the choice of a group would have no effect.
@@ -262,10 +288,17 @@ const shown = () => view.rows.filter(m => mine(m) && m.place !== 'aside');
 // What a list can be narrowed to.
 const SIEVES = { all: ['All', () => true], unread: ['Unread', m => m.unread], flagged: ['Flagged', m => m.flagged], files: ['With files', m => m.files?.length], invites: ['Invitations', m => m.invite] };
 let sieve = 'all';
+// What is not in the inbox: put there by the app, by the mail service, or by the person.
+const AWAY = { aside: 'Set aside', junk: 'Junk', removed: 'Recently removed' };
 function sieves() {
   const all = page === 'inbox' || KINDS[page], boxes = view.accounts.length > 1 && (all || ['search', 'aside', 'drafts', 'sent', 'junk', 'removed'].includes(page));
-  $('sieves').hidden = !all && !boxes;
-  $('sieves').replaceChildren(...Object.entries(all ? SIEVES : {}).map(([k, [name]]) => {
+  $('sieves').hidden = !all && !boxes && !AWAY[page];
+  $('sieves').replaceChildren(...Object.entries(AWAY[page] ? AWAY : {}).map(([k, name]) => {
+    const b = el('button', '', name);
+    b.setAttribute('aria-pressed', page === k);
+    b.onclick = async () => { await go(k); $('sieves').querySelector('[aria-pressed=true]')?.focus(); };
+    return b;
+  }), ...Object.entries(all ? SIEVES : {}).map(([k, [name]]) => {
     const b = el('button', '', name);
     b.setAttribute('aria-pressed', sieve === k);
     b.onclick = () => { sieve = k; draw(); $('rows').scrollTop = 0; $('sieves').querySelector('[aria-pressed=true]').focus(); };
@@ -360,7 +393,7 @@ function strays() {
     look.onclick = () => read(m);
     x.onclick = () => { localStorage.strays = [...seen, `${m.acct}:${m.uid}`].slice(-200).join(' '); draw(); };
     r.append(look, x);
-    n.append(el('span', '', `${mailbox(m.acct).textContent} put “${m.subject}” from ${own(m.addr) ? `your own address ${m.addr}` : m.name} in Junk. To stop that, mark it as not spam on the web page of that mailbox.`), r);
+    n.append(el('span', '', `${mailbox(m.acct).textContent} put “${m.subject}” from ${own(m.addr) ? `your own address ${m.addr}` : m.name} in Junk, which is under Set aside. To stop that, mark it as not spam on the web page of that mailbox.`), r);
     return n;
   });
 }
@@ -823,11 +856,9 @@ const join_ = l => invoke('open_link', { url: l }).catch(x => say(String(x), tru
 const where_ = e => (e.place || '').replace(/https?:\/\/[^\s"'<>]+/gi, '').replace(/^[\s,;()|-]+|[\s,;()|-]+$/g, '');
 // The bubble of an event: when and where it is, and the message it comes from.
 function beside(at) {
-  const box = $('bubble'), a = at.getBoundingClientRect();
+  const box = $('bubble');
   if (!box.matches(':popover-open')) box.showPopover();
-  const w = box.offsetWidth, h = box.offsetHeight, right = a.right + 10 + w < innerWidth - 8;
-  box.style.left = `${right ? a.right + 10 : Math.max(8, a.left - w - 10)}px`;
-  box.style.top = `${Math.max(8, Math.min(innerHeight - h - 8, a.top - 20))}px`;
+  place_at(box, at, 'right');
 }
 function day_bubble(at, day) {
   const box = $('bubble');
@@ -871,7 +902,6 @@ async function bubble(at, e) {
     }
     words.textContent = got.message.text.trim() || 'This message has no text.';
   } catch (x) { if (!m?.excerpt) words.textContent = 'The message could not be opened. It may have left the inbox.'; }
-  if (bubble_of === e && box.matches(':popover-open') && at.isConnected) beside(at);
 }
 function card(e, onDay) {
   const k = el('div', 'card'), links = el('div', 'links'), name_ = el('button', 'opens_', label(e));
@@ -918,7 +948,7 @@ function draw() {
   $('n-drafts').textContent = view.drafts.filter(mine).length || '';
   { const n = groups.reduce((n, g) => n + news(g).length, 0), b = $('n-groups'); b.className = n ? 'dot-new' : ''; b.textContent = ''; b.title = n ? `${n} new ${n === 1 ? 'file' : 'files'} in your groups` : ''; b.setAttribute('aria-label', b.title); }
   kinds();
-  document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === page && part !== 'write' && !form ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === (AWAY[page] ? 'aside' : page) && part !== 'write' && !form ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   Papers.nav();
   if (part === 'cal') return calendar();
   if (part === 'paper') return;
@@ -1594,7 +1624,7 @@ $('c-grid').onclick = e => {
   if (!d) return;
   // An event opens its bubble. The day stays chosen, so that the list beside it does not jump away.
   if (picked !== d.dataset.day || !one && !more) pick(d.dataset.day);
-  if (one) bubble(one, one.event);
+  if (one) bubble(one.isConnected ? one : [...$('c-grid').querySelectorAll('.ev')].find(x => x.event?.id === one.event.id) || one, one.event);
   else if (more) day_bubble(more, d.dataset.day);
 };
 $('c-grid').onkeydown = e => {
@@ -1645,8 +1675,7 @@ function month_of(from, day, done) {
   // Inside a dialog the month has to belong to it, or it cannot be pressed.
   (from.closest('dialog') || document.body).append(box);
   box.showPopover();
-  box.style.left = `${Math.max(8, Math.min(at.left, innerWidth - box.offsetWidth - 12))}px`;
-  box.style.top = `${at.bottom + 4 + box.offsetHeight > innerHeight - 8 ? Math.max(8, at.top - 4 - box.offsetHeight) : at.bottom + 4}px`;
+  place_at(box, from);
   aim();
   box.onkeydown = e => {
     const n = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
@@ -1706,7 +1735,7 @@ $('user-in').onchange = async () => {
 };
 function help(kind) {
   $('in-help').textContent = ({
-    microsoft: 'This mailbox runs on Microsoft 365, which only lets registered apps sign in. It will not work here yet.',
+    microsoft: 'This mailbox runs on Microsoft 365, which only lets registered apps sign in, so it cannot be connected here. Forward its mail to Gmail in the settings of Outlook on the web, and connect that Gmail mailbox instead.',
     china: 'First switch on IMAP/SMTP in the settings of the web mailbox. Then use the client password (客户端专用密码 or 授权码) you get there. If there is none, use your normal password. It is kept in this computer\'s keychain.',
     gmail: 'Use the 16-letter app password from your Google account, not your normal password. It is kept in this computer\'s keychain.',
   })[kind] || 'Use an app password if your mail service offers one. It is kept in this computer\'s keychain.';
