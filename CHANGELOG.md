@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.10.0: read PDF files beside your mail
+
+- A PDF in a message or a group has "Read". It opens in a pane on the right, which stays while you go on in your mail, answer, or write. The line between the panes can be dragged.
+- Page number, zoom (buttons, two fingers, Command and plus or minus), selecting and copying text, links, and PDF files with a password.
+- Settings has the mailbox for new messages.
+- Uses pdf.js by Mozilla. The app is about 4 MB larger.
+
 ## 2026-12-30, version 0.9.3: name a document at the top
 
 - The name of an open document has a small pencil. Click it to change the name, which is also the name of saved files.

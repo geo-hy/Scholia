@@ -450,11 +450,11 @@ function accounts(box) {
   m.id = 'more';
   b.onclick = () => { adding = true; draw(); $('user-in').focus(); };
   m.append(b);
-  box.append(m, writing(), sharing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
+  box.append(m, ...(view.accounts.length > 1 ? [sends_from()] : []), writing(), sharing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.9.3';
+const VERSION = '0.10';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -491,6 +491,18 @@ async function give_code() {
   if (!yes) return;
   const code = SHARE.code(), name = $('c-name').value.trim();
   if (await desk({ do: 'add', name, most: +$('c-most').value, hash: await SHARE.print(code) })) { const p = SHARE.pass(prefs.share[0], code); if (await ask_name(`The code for ${name}`, 'Send it to them yourself. It is shown only this once.', p, 'Copy')) navigator.clipboard.writeText(p).then(() => say('The code is copied.'), () => {}); }
+}
+// The mailbox for new messages. Answers always go out from the mailbox that got the message.
+const usual_ = () => (view.accounts.find(a => a.user === localStorage.sendFrom) || view.accounts[0]).user;
+function sends_from() {
+  const box_ = el('div'), c = el('div', 'manner'), l = el('label', '', 'Send new messages from'), s = el('select');
+  s.append(...view.accounts.map(a => new Option(`${box(a.user)}: ${a.alias || a.user}`, a.user)));
+  s.value = usual_();
+  s.onchange = () => { localStorage.sendFrom = s.value; say('Saved.'); };
+  l.append(s);
+  c.append(l, el('p', 'small', 'You can still change it in each message. A reply goes out from the mailbox that got the message, and while you look at one mailbox only, new messages go out from that one.'));
+  box_.append(el('h2', '', 'Sending'), c);
+  return box_;
 }
 function sharing() {
   const box = el('div'), c = el('div', 'manner'), b = el('button', 'soft', prefs.share ? 'Change the code' : 'Enter a code');
@@ -779,6 +791,7 @@ function card(e, onDay) {
   return k;
 }
 function draw() {
+  if (document.readyState === 'loading') return;
   learn();
   const signedIn = view.accounts.length > 0, form = !signedIn || adding;
   const part = form ? 'sign-in' : note ? 'write' : open ? 'reader' : page === 'papers' && Papers.doc ? 'paper' : page === 'calendar' ? 'cal' : 'list';
@@ -950,6 +963,17 @@ async function read(m) {
         b.disabled = false;
       };
       $('r-files').append(c);
+      if (/\.pdf$/i.test(x.name)) {
+        const w = el('button', 'plain', 'Read');
+        w.setAttribute('aria-label', `Read ${x.name}`);
+        w.onclick = async () => {
+          w.disabled = true;
+          const from = { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i };
+          try { await Viewer.open({ name: x.name, data: (await invoke('file', from)).data }, () => invoke('save_file', from)); } catch (e) { say(String(e), true); }
+          w.disabled = false;
+        };
+        c.append(w);
+      }
       if (/\.docx$/i.test(x.name)) {
         const w = el('button', 'plain', 'Open in Write');
         w.setAttribute('aria-label', `Open ${x.name} in Write`);
@@ -1025,8 +1049,8 @@ function signed(body, was, now) {
 function write(d = {}) {
   if (Papers.doc) { Papers.leave().then(left => left !== false && write(d)); return; }
   if (note) keep();
-  note = { id: crypto.randomUUID(), acct: only || view.accounts[0].user, to: '', cc: '', bcc: '', subject: '', body: '', reply_uid: null, reply_id: '', ...d, files: d.files || [] };
-  if (!view.accounts.some(a => a.user === note.acct)) note.acct = view.accounts[0].user;
+  note = { id: crypto.randomUUID(), acct: only || usual_(), to: '', cc: '', bcc: '', subject: '', body: '', reply_uid: null, reply_id: '', ...d, files: d.files || [] };
+  if (!view.accounts.some(a => a.user === note.acct)) note.acct = usual_();
   note.from ??= account(note.acct).alias || '';
   if (note.from && note.from !== account(note.acct).alias) note.from = '';
   if (!d.id) {
@@ -1258,7 +1282,7 @@ function grip(id, panel, side, key, usual, least, most) {
     // A long paper takes a while to lay out. Then only the edge moves until the mouse is let go.
     else { void p.offsetWidth; $('p-page').offsetHeight; heavy ||= performance.now() - begun > 24; }
   };
-  const fold = to => { shut = to; if (!shut && width < least) width = usual; put(true); };
+  const fold = g.fold = to => { shut = to; if (!shut && width < least) width = usual; put(true); };
   b.onclick = e => { e.stopPropagation(); fold(!shut); };
   b.onpointerdown = e => e.stopPropagation();
   g.ondblclick = e => { if (e.target.closest('button')) return; width = usual; fold(false); };
@@ -1301,6 +1325,7 @@ function grip(id, panel, side, key, usual, least, most) {
 grip('g-nav', 'nav', 'left', 'nav', 212, 190, 340);
 grip('g-side', 'p-side', 'right', 'side', 276, 230, 520);
 if (!BESIDE_ID) grip('g-beside', 'p-beside', 'right', 'beside', 480, 300, 1400);
+if (!BESIDE_ID) grip('g-pdf', 'pdf', 'right', 'pdf', 560, 320, 1600);
 grip('g-day', 'c-side', 'right', 'day', 280, 220, 440);
 // ---- The guide. It opens by itself the first time, and after an update with what is new.
 const GUIDE = [
@@ -1311,7 +1336,8 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.9', items: [
+const NEWS = { id: '0.10', items: [
+  ['clip', 'Read a PDF beside your mail', 'Press Read at a PDF. It opens on the right, and the line between the two can be dragged.'],
   ['folder', 'Share a paper or a folder', 'Press Share, choose from the list, and send the link. Whoever has it can write along, in a browser or in Scholia.'],
   ['papers', 'Attach from Write', 'Attach files in a message can take papers straight from Write, as Word documents.'],
   ['people', 'Needs your reply', 'Only mail addressed to you is there. Mail with you in copy is marked Cc and has its own part of the inbox.'],
@@ -1416,14 +1442,16 @@ letter.addEventListener('click', e => {
   const a = e.target.closest('a[href]');
   if (!a) return;
   e.preventDefault();
-  const url = a.getAttribute('href');
+  follow(a.getAttribute('href'));
+});
+function follow(url) {
   if (/^mailto:/i.test(url)) {
     const u = new URL(url);
     let to = u.pathname;
     try { to = decodeURIComponent(to); } catch {}
     write({ acct: open?.acct, to, subject: u.searchParams.get('subject') || '' });
   } else if (/^https?:/i.test(url)) invoke('open_link', { url }).catch(x => say(String(x), true));
-});
+}
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && open && !note) close(); });
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { group = null; $('find').value = wanted = ''; go(b.dataset.go); });
 $('back').onclick = close;
@@ -1593,15 +1621,16 @@ $('sign-in').onsubmit = async e => {
   draw();
 };
 (async () => {
+  // The other parts of the app are loaded first.
+  if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));
   if (BESIDE_ID) {
-    if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }));
     [view, prefs] = await Promise.all([invoke('list'), invoke('settings')]);
     await Papers.openId(BESIDE_ID);
     $('b-close').onclick = () => parent.Papers.close();
     return parent.beside_ready?.();
   }
   // Command W closes the document in front. With nothing to close, the window is put away and the app goes on.
-  listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) return d.close(); if (await Papers.shut()) return; invoke('put_away'); });
+  listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) return d.close(); if ($('pdf').contains(document.activeElement)) return Viewer.close(); if (await Papers.shut()) return; invoke('put_away'); });
   if (!/Mac/.test(navigator.platform)) addEventListener('keydown', async e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'w') { e.preventDefault(); const d = document.querySelector('dialog[open]'); if (d) return d.close(); await Papers.shut(); } });
   help('gmail');
   await listen('live', e => { const a = view.accounts.find(a => a.user === e.payload.user); if (a) a.live = e.payload.live; draw(); });

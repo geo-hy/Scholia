@@ -1,0 +1,130 @@
+'use strict';
+// Reads a PDF beside whatever is open: a message, the list or a paper. Mozilla's pdf.js draws the pages; nothing inside a PDF is run.
+const Viewer = (() => {
+  const box = $('pdf'), pages = $('v-pages'), GAP = 14;
+  let lib, job = null, pdf = null, now = null, zoom = 0, sheets = [], seen, wait, turn = 0;
+  const load = async () => {
+    if (lib) return lib;
+    lib = await import('./pdf/pdf.js');
+    lib.GlobalWorkerOptions.workerSrc = 'pdf/worker.js';
+    return lib;
+  };
+  // zoom 0 means as wide as the pane.
+  const scale_ = s => zoom || Math.max(.2, (pages.clientWidth - 2 * GAP) / s.w);
+  const top_ = () => sheets.findLast(s => s.box.offsetTop <= pages.scrollTop + pages.clientHeight / 3) || sheets[0];
+  function count() {
+    const s = top_();
+    if (!s) return;
+    if (document.activeElement !== $('v-at')) $('v-at').value = s.n;
+    $('v-size').textContent = `${Math.round(scale_(s) * 100)}%`;
+  }
+  // The place in the text stays when the size changes.
+  function lay() {
+    const s = top_(), at = s ? (pages.scrollTop - s.box.offsetTop) / s.box.offsetHeight : 0;
+    for (const x of sheets) { const k = scale_(x); x.box.style.width = `${Math.floor(x.w * k)}px`; x.box.style.height = `${Math.floor(x.h * k)}px`; }
+    if (s) pages.scrollTop = s.box.offsetTop + at * s.box.offsetHeight;
+    count();
+    clearTimeout(wait);
+    wait = setTimeout(() => { for (const x of sheets) if (x.near) draw_(x); }, 120);
+  }
+  async function draw_(s) {
+    const k = scale_(s), dpr = Math.min(devicePixelRatio || 1, 3), mark = `${k.toFixed(3)} ${dpr}`;
+    if (s.drawn === mark) return;
+    s.drawn = mark;
+    s.task?.cancel();
+    const page = s.page ||= await pdf.getPage(s.n);
+    if (s.drawn !== mark) return;
+    const v = page.getViewport({ scale: k }), c = document.createElement('canvas');
+    // Very large sheets are drawn a little coarser, as a canvas has a limit.
+    const fine = Math.min(dpr, Math.sqrt(16e6 / (v.width * v.height)));
+    c.width = Math.floor(v.width * fine); c.height = Math.floor(v.height * fine);
+    const t = s.task = page.render({ canvasContext: c.getContext('2d'), viewport: v, transform: fine === 1 ? null : [fine, 0, 0, fine, 0, 0] });
+    try { await t.promise; } catch (e) { if (e?.name !== 'RenderingCancelledException') { s.drawn = ''; say(`Page ${s.n} could not be drawn.`, true); } return; }
+    if (s.drawn !== mark) return;
+    const words = el('div', 'words'), links = el('div', 'links_');
+    words.style.setProperty('--scale-factor', k);
+    s.box.replaceChildren(c, words, links);
+    try { await new lib.TextLayer({ textContentSource: page.streamTextContent(), container: words, viewport: v }).render(); } catch {}
+    for (const a of await page.getAnnotations().catch(() => [])) {
+      if (a.subtype !== 'Link' || !(a.url || a.dest)) continue;
+      const [x1, y1, x2, y2] = v.convertToViewportRectangle(a.rect), l = el('a');
+      Object.assign(l.style, { left: `${Math.min(x1, x2)}px`, top: `${Math.min(y1, y2)}px`, width: `${Math.abs(x2 - x1)}px`, height: `${Math.abs(y2 - y1)}px` });
+      l.href = '#'; l.title = a.url || 'Go to this place';
+      l.onclick = e => { e.preventDefault(); a.url ? /^(https?|mailto):/i.test(a.url) && follow(a.url) : jump(a.dest); };
+      links.append(l);
+    }
+  }
+  const drop = s => { s.task?.cancel(); s.drawn = ''; s.page?.cleanup(); s.box.replaceChildren(); };
+  async function jump(dest) {
+    try {
+      const d = typeof dest === 'string' ? await pdf.getDestination(dest) : dest, n = typeof d[0] === 'object' ? await pdf.getPageIndex(d[0]) : d[0], s = sheets[n], y = d[1]?.name === 'XYZ' ? d[3] : d[1]?.name === 'FitH' ? d[2] : null;
+      s.page ||= await pdf.getPage(n + 1);
+      pages.scrollTop = s.box.offsetTop + (y == null ? 0 : s.page.getViewport({ scale: scale_(s) }).convertToViewportPoint(0, y)[1] - 20);
+    } catch {}
+  }
+  // `f` has the name and the data in base64. `keep` saves the file.
+  async function open(f, keep) {
+    const me = ++turn;
+    clear();
+    now = { ...f, keep };
+    $('v-name').textContent = $('v-name').title = f.name;
+    box.hidden = $('g-pdf').hidden = false;
+    $('g-pdf').fold?.(false);
+    pages.replaceChildren(el('p', 'empty', 'Opening the document.'));
+    try {
+      const l = await load();
+      if (me !== turn) return;
+      const raw = atob(f.data), data = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) data[i] = raw.charCodeAt(i);
+      job = l.getDocument({ data, cMapUrl: 'pdf/cmaps/', cMapPacked: true, standardFontDataUrl: 'pdf/standard_fonts/', isEvalSupported: false, useWorkerFetch: false, enableXfa: false });
+      job.onPassword = async (give, why) => { const p = await ask_name('This PDF has a password', why === 2 ? 'That was not right. Password' : 'Password', '', 'Open'); if (p) give(p); else close(); };
+      const got = await job.promise;
+      if (me !== turn) return got.destroy();
+      pdf = got;
+      const first = await pdf.getPage(1), v = first.getViewport({ scale: 1 });
+      if (me !== turn) return;
+      sheets = Array.from({ length: pdf.numPages }, (_, i) => ({ n: i + 1, w: v.width, h: v.height, box: el('div', 'sheet_') }));
+      sheets[0].page = first;
+      pages.replaceChildren(...sheets.map(s => s.box));
+      $('v-of').textContent = `of ${pdf.numPages}`;
+      $('v-at').disabled = false;
+      zoom = 0; pages.scrollTop = 0;
+      lay();
+      seen = new IntersectionObserver(l => { for (const e of l) { const s = sheets.find(s => s.box === e.target); if (!s) continue; s.near = e.isIntersecting; s.near ? draw_(s).catch(() => {}) : drop(s); } }, { root: pages, rootMargin: '900px 0px' });
+      sheets.forEach(s => seen.observe(s.box));
+      pages.focus({ preventScroll: true });
+      // Pages of another size get their own shape, without holding up the first one.
+      for (const s of sheets.slice(1)) {
+        s.page ||= await pdf.getPage(s.n);
+        if (me !== turn) return;
+        const v = s.page.getViewport({ scale: 1 });
+        if (Math.abs(v.width - s.w) > 1 || Math.abs(v.height - s.h) > 1) { s.w = v.width; s.h = v.height; s.drawn = ''; lay(); }
+      }
+    } catch (e) {
+      if (me !== turn) return;
+      pages.replaceChildren(el('p', 'empty', e?.name === 'InvalidPDFException' ? 'This file is damaged or is not a PDF. You can still save it.' : `This PDF could not be shown. You can still save it. ${e?.message || e}`));
+    }
+  }
+  function clear() {
+    clearTimeout(wait); seen?.disconnect();
+    sheets.forEach(s => s.task?.cancel());
+    sheets = []; job?.destroy(); job = pdf = null;
+    pages.replaceChildren(); $('v-of').textContent = ''; $('v-at').value = ''; $('v-at').disabled = true; $('v-size').textContent = '';
+  }
+  function close() { turn++; clear(); now = null; box.hidden = $('g-pdf').hidden = true; }
+  const STEPS = [.25, .33, .5, .67, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+  const step = d => { const s = top_(); if (!s) return; const k = scale_(s); zoom = d > 0 ? STEPS.find(z => z > k + .01) || 4 : STEPS.findLast(z => z < k - .01) || .25; lay(); };
+  $('v-less').onclick = () => step(-1);
+  $('v-plus').onclick = () => step(1);
+  $('v-size').onclick = () => { zoom = 0; lay(); };
+  $('v-close').onclick = close;
+  $('v-save').onclick = async () => { const b = $('v-save'); b.disabled = true; try { say(`Saved in Downloads as ${await now.keep()}.`); } catch (e) { say(String(e), true); } b.disabled = false; };
+  $('v-at').onchange = () => { const s = sheets[Math.max(1, Math.min(sheets.length, parseInt($('v-at').value) || 1)) - 1]; if (s) pages.scrollTop = s.box.offsetTop - GAP; $('v-at').blur(); count(); };
+  pages.addEventListener('scroll', count, { passive: true });
+  // Two fingers apart, or Command and the wheel.
+  pages.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); const s = top_(); if (s) { zoom = Math.max(.25, Math.min(4, scale_(s) * Math.exp(-e.deltaY / 150))); lay(); } }, { passive: false });
+  box.addEventListener('keydown', e => { if (e.target === $('v-at')) return; if (e.key === 'Escape') { e.stopPropagation(); close(); } if ((e.metaKey || e.ctrlKey) && ['=', '+', '-', '0'].includes(e.key)) { e.preventDefault(); e.stopPropagation(); e.key === '0' ? $('v-size').click() : step(e.key === '-' ? -1 : 1); } });
+  let wide = 0;
+  new ResizeObserver(() => { if (pages.clientWidth !== wide) { wide = pages.clientWidth; if (!zoom && wide) lay(); } }).observe(pages);
+  return { open, close, get on() { return !!now; } };
+})();

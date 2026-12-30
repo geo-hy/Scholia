@@ -68,6 +68,12 @@
     <header><button type="button" class="back" id="back">Inbox</button><span class="grow"></span><div id="r-tools" class="tools"></div></header>
     <div id="letter"><h1 id="r-subject"></h1><div id="r-from"></div><div id="r-line"><div id="r-to" class="small"></div><div id="r-book"></div></div><div id="r-files"></div><div id="r-blocked" class="note" hidden><span>Pictures are off for mail that was set aside, so the sender cannot see that you opened it.</span><button type="button" class="soft" id="r-show">Show pictures</button></div><div id="r-body"></div></div>
   </article>
+  <div class="grip" id="g-pdf" hidden></div>
+  <aside id="pdf" aria-label="PDF" hidden>
+    <header><b id="v-name"></b><button type="button" class="soft" id="v-save">Save</button><button type="button" class="soft x-pdf" id="v-close" aria-label="Close the PDF" title="Close">×</button></header>
+    <div id="v-bar"><label><input id="v-at" inputmode="numeric" aria-label="Page" autocomplete="off" disabled><span id="v-of"></span></label><span class="grow"></span><button type="button" id="v-less" aria-label="Smaller" title="Smaller">−</button><button type="button" id="v-size" title="As wide as the pane"></button><button type="button" id="v-plus" aria-label="Larger" title="Larger">+</button></div>
+    <div id="v-pages" tabindex="0"></div>
+  </aside>
 </main>
 <div id="days" popover></div><div id="menu" popover role="menu"></div>
 <div id="person" popover></div>
@@ -102,5 +108,6 @@
 <script src="numbers.js"></script>
 <script src="shared.js"></script>
 <script src="papers.js"></script>
+<script src="viewer.js"></script>
 </body>
 </html>
