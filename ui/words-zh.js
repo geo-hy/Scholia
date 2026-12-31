@@ -1557,4 +1557,15 @@ Align left ⇒ 左对齐
 Align right ⇒ 右对齐
 Align the selected paragraphs ⇒ 对齐选中的段落
 Align left, center, right ⇒ 左对齐、居中、右对齐
+
+Highlight ⇒ 高亮
+Highlight: {} ⇒ 高亮：{}
+Highlight: {} ({}) ⇒ 高亮：{}（{}）
+Choose a highlight ⇒ 选择高亮颜色
+No highlight ⇒ 无高亮
+Yellow ⇒ 黄色
+Green ⇒ 绿色
+Blue ⇒ 蓝色
+This color is dark. The words on it may be hard to read. ⇒ 这个颜色偏深，上面的文字可能不好认。
+Rest the pointer on the small keyboard at the bottom right of a paper to see them all. ⇒ 把鼠标放到文稿右下角的小键盘图标上，就能看到全部快捷键。
 `;

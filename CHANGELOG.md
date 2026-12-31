@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.26.0: highlights, and a list of shortcuts at hand
+
+- Write: a highlighter in the toolbar, with yellow, green, blue and colors of your own (⇧⌘H, Ctrl+Shift+H on Windows). "No highlight" takes it away, also from text that was highlighted in Word. It is kept in the Word file.
+- Write: resting the pointer on the small keyboard at the bottom right shows all shortcuts, with the keys of a Mac or of Windows.
+
 ## 2026-12-31, version 0.25.4: align and justify paragraphs, and line breaks in comments
 
 - Write: a button in the toolbar aligns the selected paragraphs to the left, the center, the right or both margins (⌘L, ⌘E, ⌘R, ⌘J; Ctrl on Windows). It is kept in the Word file.

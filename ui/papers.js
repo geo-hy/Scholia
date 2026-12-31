@@ -2380,6 +2380,65 @@ const Papers = (() => {
     if (made.length) { const s = getSelection(), q = document.createRange(); q.setStartBefore(made[0]); q.setEndAfter(made.at(-1)); s.removeAllRanges(); s.addRange(q); }
     touched();
   }
+  // ---- Highlights: a color behind the words. Word has names for its own few; any other color goes into its file as the shade of the words.
+  const GLOWS = { yellow: ['Yellow', '#FFF2A8'], green: ['Green', '#CBEFC4'], cyan: ['Blue', '#C5EEF2'] };
+  const glow_hex = c => GLOWS[c]?.[1] || '#' + c.slice(1).toUpperCase(), is_glow = c => !!GLOWS[c] || /^x[0-9a-f]{6}$/.test(c || '');
+  const last_glow = () => is_glow(localStorage.glow) ? localStorage.glow : 'yellow';
+  const own_glows = () => { try { return JSON.parse(localStorage.glows || '[]').filter(c => /^x[0-9a-f]{6}$/.test(c)); } catch { return []; } };
+  function glow_pen() {
+    const c = last_glow(), b = $('p-glow');
+    b.style.setProperty('--glow', glow_hex(c));
+    b.title = `Highlight: ${GLOWS[c]?.[0] || glow_hex(c)} (${keyed('⇧⌘H')})`;
+    b.setAttribute('aria-label', b.title);
+  }
+  // What gives a piece of text its highlight, here or in its Word file, from the inside out.
+  function lit_by(x) {
+    const out = [];
+    for (let e = x.nodeType === 1 ? x : x.parentElement; e && e !== page_ && !e.matches('p,li,td,th,h1,h2,h3,h4,figcaption'); e = e.parentElement) if (e.matches('span') && !e.matches('.cite,.raw,.num,.eq') && (e.style.backgroundColor || /<w:(highlight|shd)\b/.test(e.dataset.rpr || ''))) out.push(e);
+    return out;
+  }
+  function glow_(c) {
+    back_();
+    if (final_) return;
+    if (!chosen_ink()) return say('Select the text first.');
+    const r = getSelection().getRangeAt(0).cloneRange(), [a, i, b, j] = [r.startContainer, r.startOffset, r.endContainer, r.endOffset], all = [], made = [], w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n) && !n.parentElement.closest('.raw,.num,.eq,.refs') && (n === b ? j : n.length) > (n === a ? i : 0) && (n.data.trim() || n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,figcaption'))) all.push(n);
+    if (!all.length) return;
+    // The same color once more takes it away.
+    const rgb = x => { const t = el('i'); t.style.color = x; return t.style.color; };
+    if (c && all.every(n => { const l = lit_by(n)[0]; return l && l.style.backgroundColor === rgb(glow_hex(c)); })) c = '';
+    mark(true);
+    for (let n of all) {
+      const to = n === b ? j : n.length, from = n === a ? i : 0;
+      let x = n.parentElement.closest('.cite');
+      if (x && made.includes(x)) continue;
+      if (!x) { if (to < n.length) n.splitText(to); if (from) n = n.splitText(from); x = n; }
+      const lit = lit_by(x), top = lit.at(-1);
+      // The piece is parted from the rest of what lights it, so that the words beside it keep their color.
+      if (top) for (let k = x; k !== top; k = k.parentNode) {
+        const p = k.parentNode, q = p.cloneNode(false), t = p.cloneNode(false);
+        while (k.previousSibling) q.prepend(k.previousSibling);
+        while (k.nextSibling) t.append(k.nextSibling);
+        if (q.firstChild) p.before(q);
+        if (t.firstChild) p.after(t);
+      }
+      for (const e of lit) {
+        if (e.matches('.glow_')) { e.replaceWith(...e.childNodes); continue; }
+        e.style.background = ''; if (!e.style.cssText) e.removeAttribute('style');
+        if (e.dataset.rpr) e.dataset.rpr = e.dataset.rpr.replace(/<w:(highlight|shd)\b[^>]*?(\/>|><\/w:\1>)/g, '');
+      }
+      if (c) {
+        const e = el('span', 'glow_');
+        e.dataset.rpr = `<w:rPr>${GLOWS[c] ? `<w:highlight w:val="${c}"/>` : `<w:shd w:val="clear" w:color="auto" w:fill="${glow_hex(c).slice(1)}"/>`}</w:rPr>`;
+        e.style.backgroundColor = glow_hex(c);
+        x.replaceWith(e); e.append(x);
+      }
+      made.push(x);
+    }
+    const s = getSelection(), q = document.createRange(), z = made.at(-1);
+    q.setStartBefore(made[0]); q.setEndAfter(z); s.removeAllRanges(); s.addRange(q);
+    touched();
+  }
   // ---- The few fonts that papers and slides are written in. Words that are chosen get the font, or else the whole paper.
   const FACES = [['Times New Roman', 'Papers'], ['Georgia', 'Papers and books'], [['Cambria', 'Palatino'].find(f => installed.includes(f)), 'Papers and reports'], ['Arial', 'Figures, posters and slides'], [['Calibri', 'Helvetica Neue'].find(f => installed.includes(f)), 'Slides and reports']].filter(([f]) => installed.includes(f));
   const first_ = s => (s || '').split(',')[0].replace(/["']/g, '').replace(/^Spaces of /, '').trim();
@@ -2553,6 +2612,7 @@ const Papers = (() => {
     }
     if (c === 'Period' && !e.shiftKey) return go_(() => act('superscript'));
     if (c === 'Comma' && !e.shiftKey) return go_(() => act('subscript'));
+    if (e.shiftKey && c === 'KeyH') return go_(() => glow_(last_glow()));
     if (e.shiftKey && (c === 'Digit7' || c === 'Digit8')) return go_(() => list_(c === 'Digit7' ? 'ol' : 'ul'));
     const to = !e.shiftKey && SIDES.find(x => x[2] === '⌘' + k.toUpperCase());
     if (to) return go_(() => align_(to[0]));
@@ -3725,6 +3785,17 @@ const Papers = (() => {
     if (!picked && doc.track) return say('Select the text first. What you write in Suggesting is marked with your name instead.');
     use_ink(last_ink(), picked);
   };
+  $('p-glow').onmousedown = $('p-glow-more').onmousedown = e => e.preventDefault();
+  $('p-glow').onclick = () => glow_(last_glow());
+  $('p-glow-more').onclick = () => {
+    const l = own_glows(), picked = chosen_ink(), use = c => { localStorage.glow = c; glow_pen(); if (picked) glow_(c); };
+    menu($('p-glow-more'), 'Highlight', [...Object.entries(GLOWS).map(([k, [t, x]]) => [k, t, '', x]), ...l.map(c => [c, glow_hex(c), '', glow_hex(c)]), ['dye-add', 'Add a color…', '', 'add'], ...(l.length ? [['dye-less', 'Remove an added color…', '', 'bare']] : []), null, ['no-glow', 'No highlight', '', 'bare']], '', k => {
+      if (k === 'no-glow') return glow_('');
+      if (k === 'dye-add') return palette_(picked, use, true);
+      if (k === 'dye-less') return setTimeout(() => menu($('p-glow-more'), 'Remove an added color', l.map(c => [c, glow_hex(c), '', glow_hex(c)]), '', c => { localStorage.glows = JSON.stringify(own_glows().filter(x => x !== c)); if (localStorage.glow === c) { delete localStorage.glow; glow_pen(); } say('Removed from the list. Text in this color keeps it.'); }));
+      use(k);
+    });
+  };
   $('p-ink-more').onclick = () => {
     const picked = chosen_ink(), blue = localStorage.blue !== 'no';
     menu($('p-ink-more'), picked ? 'Color of the selected text' : 'Color of what you write', [['ink-red', 'Dark red', picked ? '' : 'For your revisions', hex_('red')], ['ink-blue', 'Royal blue', '', hex_('blue')], ['ink-black', 'Black', '', '#1D2022'], ...own_inks().map(c => ['ink-' + c, hex_(c), '', hex_(c)]), ['dye-add', 'Add a color…', '', 'add'], ...(own_inks().length ? [['dye-less', 'Remove an added color…', '', 'bare']] : []), null, ['blue', blue ? 'Citations and figure names in black' : 'Citations and figure names in blue'], ['word', doc.look.blue ? 'Keep them black in the Word file' : 'Make them blue in the Word file too'], ...(page_.querySelector('.rev') ? [null, ['none', 'Make all revisions black', 'When a round of revision is done']] : [])], picked || doc.track ? '' : `ink-${doc.pen || 'black'}`, k => {
@@ -3745,7 +3816,11 @@ const Papers = (() => {
     const [r, g, b] = [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16) / 255), v = Math.max(r, g, b), d = v - Math.min(r, g, b);
     return [d ? (60 * (v === r ? (g - b) / d : v === g ? 2 + (b - r) / d : 4 + (r - g) / d) + 360) % 360 : hsv_[0], v ? d / v : 0, v];
   }
-  function palette_(picked, use) {
+  let pale_ = [48, .35, 1];
+  function palette_(picked, use, glow) {
+    const deep = hsv_;
+    if (glow) hsv_ = pale_;
+    $('inkd').onclose = () => { if (glow) { pale_ = hsv_; hsv_ = deep; } };
     const field = $('ink-field'), bar = $('ink-hue'), text = $('ink-code');
     const contrast = c => { const [r, g, b] = rgb_(c).map(x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return 1.05 / (.2126 * r + .7152 * g + .0722 * b + .05); };
     const show_ = typed => {
@@ -3754,10 +3829,10 @@ const Papers = (() => {
       field.firstElementChild.style.cssText = `left:${s * 100}%;top:${(1 - v) * 100}%;background:${c}`;
       field.setAttribute('aria-valuetext', c);
       bar.value = h;
-      $('ink-try').style.color = c;
+      $('ink-try').style.cssText = glow ? `background:${c};padding:3px 6px;border-radius:4px` : `color:${c}`;
       if (!typed) text.value = c;
       text.setCustomValidity('');
-      $('ink-pale').textContent = contrast(hsv_) < 4.5 ? 'This color is pale and may be hard to read on paper.' : '';
+      $('ink-pale').textContent = glow ? contrast(hsv_) > 3 ? 'This color is dark. The words on it may be hard to read.' : '' : contrast(hsv_) < 4.5 ? 'This color is pale and may be hard to read on paper.' : '';
     };
     const at = e => { const r = field.getBoundingClientRect(), in_ = x => Math.max(0, Math.min(1, x)); hsv_ = [hsv_[0], in_((e.clientX - r.left) / r.width), 1 - in_((e.clientY - r.top) / r.height)]; show_(); };
     field.onpointerdown = e => { if (e.button) return; e.preventDefault(); field.focus(); try { field.setPointerCapture(e.pointerId); } catch {} at(e); field.onpointermove = at; };
@@ -3771,30 +3846,53 @@ const Papers = (() => {
     $('ink-no').onclick = () => { $('inkd').close(); back_(); };
     $('ink-form').onsubmit = e => {
       e.preventDefault();
-      const c = 'x' + code_(hsv_).slice(1).toLowerCase(), old = Object.keys(INKS).find(k => k !== 'black' && INKS[k][1].toLowerCase() === '#' + c.slice(1));
+      const c = 'x' + code_(hsv_).slice(1).toLowerCase();
+      if (glow) { const had = Object.keys(GLOWS).find(k => glow_hex(k).toLowerCase() === '#' + c.slice(1)); if (!had) localStorage.glows = JSON.stringify([...own_glows().filter(x => x !== c), c].slice(-8)); $('inkd').close(); back_(); return use(had || c); }
+      const old = Object.keys(INKS).find(k => k !== 'black' && INKS[k][1].toLowerCase() === '#' + c.slice(1));
       if (!old) localStorage.inks = JSON.stringify([...own_inks().filter(x => x !== c), c].slice(-8));
       $('inkd').close();
       use(old || c);
     };
-    $('ink-yes').textContent = picked ? 'Add and use on the selected text' : 'Add and write in it';
+    $('ink-yes').textContent = picked ? 'Add and use on the selected text' : glow ? 'Add' : 'Add and write in it';
     show_();
     $('inkd').showModal();
   }
   $('p-stop').onclick = () => mode(final_ && doc.track ? 'track' : doc.pen ? 'rev' : 'edit');
   // The shortcuts: what they do, the keys, and the button that does the same. Windows has Ctrl for Command and Alt for Option.
   const KEYS = [
-    ['Text'], ['Bold', '⌘B', 'p-b'], ['Italic', '⌘I', 'p-i'], ['Superscript', '⌘.', 'p-sup'], ['Subscript', '⌘,', 'p-sub'], ['Copy the format', '⌥⌘C'], ['Put the format on other text', '⌥⌘V'],
+    ['Text'], ['Bold', '⌘B', 'p-b'], ['Italic', '⌘I', 'p-i'], ['Superscript', '⌘.', 'p-sup'], ['Subscript', '⌘,', 'p-sub'], ['Highlight', '⇧⌘H'], ['Copy the format', '⌥⌘C'], ['Put the format on other text', '⌥⌘V'],
     ['Paragraphs'], ['Text', '⌥⌘0'], ['Heading 1, 2, 3', '⌥⌘1, 2, 3'], ['Numbered list', '⇧⌘7'], ['Bullets', '⇧⌘8'], ['Align left, center, right', '⌘L, ⌘E, ⌘R'], ['Justify', '⌘J'], ['Indent, or take it back', 'Tab, ⇧Tab'], ['Page break', '⌘↩'], ['Blank page', '⇧⌘↩'],
     ['Paper'], ['Equation', '⌥⌘E', 'p-eq'], ['Cite a work from Zotero', '⌥⌘R', 'p-cite'], ['Comment', '⌥⌘M'], ['Suggesting on or off', '⇧⌘E'], ['Find and replace', '⌘F'],
     ['App'], ['Undo', '⌘Z', 'p-undo'], ['Redo', '⇧⌘Z', 'p-redo'], ['Save', '⌘S'], ['Save as', '⇧⌘S'], ['Zoom in, zoom out, 100%', '⌘+, ⌘−, ⌘0'], ['Close what is in front', '⌘W'], ['This list', '⌘/'],
   ];
   const keyed = k => MAC ? k : k.replace('⇧⌘Z', 'Ctrl+Y').replace(/⌥/g, 'Alt+').replace(/⇧/g, 'Shift+').replace(/((?:Alt\+|Shift\+)*)⌘/g, 'Ctrl+$1').replace(/↩/g, 'Enter');
+  $('p-glow').firstElementChild.append(icon('glow'));
+  glow_pen();
   for (const [t, k, id] of KEYS) if (id) $(id).title = `${t} (${keyed(k)})`;
   function keys_() {
     $('key-list').replaceChildren(...KEYS.flatMap(([t, k]) => k ? [el('dt', '', t), el('dd', '', keyed(k))] : [el('h2', '', t)]));
     if (!$('keys').open) $('keys').showModal();
   }
   $('key-no').onclick = () => $('keys').close();
+  // The same list beside the pointer, while it rests on the small keyboard in the corner.
+  const tip_ = $('key-tip'), corner_ = $('p-keys');
+  let tip_at = 0;
+  corner_.append(icon('keys'));
+  const tip_on = () => {
+    clearTimeout(tip_at);
+    if (tip_.matches(':popover-open')) return;
+    const l = [];
+    for (const [t, k] of KEYS) if (!k) l.push(el('dl')), l.at(-1).append(el('h2', '', t)); else l.at(-1).append(el('dt', '', t), el('dd', '', keyed(k)));
+    tip_.replaceChildren(...l);
+    tip_.showPopover();
+    const r = in_window(corner_.getBoundingClientRect()), w = tip_.offsetWidth;
+    tip_.style.left = `${Math.max(8, Math.min(r.right - w + 30, innerWidth - w - 8))}px`;
+    tip_.style.top = `${Math.max(8, r.top - tip_.offsetHeight - 8)}px`;
+  };
+  const tip_off = now_ => { clearTimeout(tip_at); tip_at = setTimeout(() => tip_.matches(':popover-open') && tip_.hidePopover(), now_ === true ? 0 : 200); };
+  for (const x of [corner_, tip_]) { x.addEventListener('pointerenter', e => { if (e.pointerType !== 'touch') { clearTimeout(tip_at); tip_at = setTimeout(tip_on, x === corner_ ? 120 : 0); } }); x.addEventListener('pointerleave', tip_off); }
+  addEventListener('keydown', () => tip_off(true), true);
+  corner_.onclick = () => { tip_off(true); keys_(); };
   $('p-less').onclick = () => bigger(-1);
   $('p-more').onclick = () => bigger(1);
   $('p-zoom').onclick = () => menu($('p-zoom'), '', [['0', 'Fit the window'], ...[.75, 1, 1.25, 1.5, 2].map(z => [String(z), `${z * 100}%`])], String(scale), z => zoom(+z));

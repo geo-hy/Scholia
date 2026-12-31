@@ -61,6 +61,8 @@ const ICONS = {
   figure: 'M3.500 4h6v5h-6zM13.500 11.200a2.600 2.600 0 1 0 .001 0M9.500 6.500h4v4.700',
   papers: 'M5.500 3h6l3.500 3.500V17h-9.500zM11.500 3v3.500H15M7.800 10h4.600M7.800 13h4.600',
   junk: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M5.100 5.100l9.800 9.800',
+  glow: 'M12.200 3.800l4 4-6.700 6.700H6.300l-1-1v-2.800zM9.500 6.500l4 4M3.500 17h13',
+  keys: 'M3.500 5.500h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM5.500 8.500h.01M8.500 8.500h.01M11.500 8.500h.01M14.500 8.500h.01M7 11.500h6',
   align: 'M3.500 5h13M3.500 8.500h13M3.500 12h13M3.500 15.500h13',
   list: 'M7.500 5.500h9M7.500 10h9M7.500 14.500h9M4 5.500h.01M4 10h.01M4 14.500h.01',
   figure: 'M3.500 4.500h13v11h-13zM3.500 13l3.700-3.700 3 3 2.300-2.300 4 4M12.800 7.700h.01',
@@ -1712,7 +1714,7 @@ const GUIDE = [
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
 const NEWS = { id: '0.25', items: [
-  ['papers', 'Keyboard shortcuts', 'In a paper, Command and / shows all of them, such as Command and . for superscript. On Windows use Ctrl.'],
+  ['papers', 'Keyboard shortcuts', 'Rest the pointer on the small keyboard at the bottom right of a paper to see them all.'],
   ['folder', 'Keep PDFs and slides with your papers', 'Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right.'],
   ['accounts', 'Updates inside the app', 'When a newer version is out, it says so at the bottom left. Press it to see what changed and to update.'],
   ['accounts', 'App in Chinese', 'Choose English or 中文 under Settings, Language. Papers and mail stay in their own language.'],
