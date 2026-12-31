@@ -32,7 +32,7 @@ All names, messages and data in these pictures are invented.
 - Network: groups of colleagues with their shared mail, the newest version of every file, an agenda of their meetings and deadlines, a map of who writes with whom, and a search over all of it. Groups are private and never send anything
 - Contacts that only you add, with suggestions
 - Searches words, titles and people in all mailboxes
-- Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. A document opened from mail is kept only when you save it. Papers go into folders you name, saved files carry the date, and earlier versions are kept
+- Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, moves a paper to another journal's template, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. A document opened from mail is kept only when you save it. Papers go into folders you name, saved files carry the date, and earlier versions are kept
 - Draws the concept figures of a paper: shapes, lines that hold on to them, and formulas, in the widths of the journals. A PowerPoint slide can be brought in and changed. Exports PDF, SVG and PNG
 - Works with several mailboxes over IMAP and SMTP, and finds the servers of many universities from the address
 
@@ -114,7 +114,7 @@ To publish a version, add it at the top of `CHANGELOG.md`, set the number in `Ca
 | `src/main.rs` | Window, commands and accounts |
 | `ui/app.js` | Mail, calendar, accounts and the guide |
 | `ui/groups.js`, `ui/contacts.js`, `ui/search.js` | Network, contacts and search |
-| `ui/papers.js`, `ui/templates.js` | The paper editor and the journal templates |
+| `ui/papers.js`, `ui/templates.js`, `ui/journal.js` | The paper editor and the journal templates |
 | `ui/holidays.js` | Holidays in the calendar |
 | `ui/docx.js`, `ui/latex.js` | Reading and writing Word files, writing LaTeX |
 

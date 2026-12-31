@@ -2,6 +2,16 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.21.0: another journal, newer pictures, and the format brush
+
+- A paper can move to another journal: Page, then Change the template. Sections are matched and put in the order of the new journal, and styles, citations, line numbers, limits and checks follow it. A section without a place in the new template is kept and named. You can change the paper or a copy, and Undo brings the old template back.
+- This also holds for Word documents and for templates of your own. Footnotes, pictures and numbering of a Word document are kept.
+- A picture in a paper can be replaced by a newer one: right-click it, press Replace on it, or choose it and paste. Number, caption, width and every mention of it stay.
+- New format brush beside Undo: it copies the format of the chosen text to other text. Press it twice to use it more than once.
+- A click to the left of a line selects the whole line. Pull for more lines, click twice for the paragraph.
+- After a picture is deleted, its place becomes a normal line with the cursor at the left. Empty places left by earlier deletions are repaired when a paper is opened.
+- Citations show names in journals that ask for names, also when Zotero is not open.
+
 ## 2026-12-31, version 0.20.5: a calm page under the arrow keys
 
 - In a paper, the arrow keys no longer make the page jump. When the caret reached the edge of the window, the page moved by half a window at once. Now it moves by one line, together with the caret. This holds for all four keys, with and without Shift, at every zoom.

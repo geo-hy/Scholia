@@ -63,6 +63,7 @@ const ICONS = {
   list: 'M7.500 5.500h9M7.500 10h9M7.500 14.500h9M4 5.500h.01M4 10h.01M4 14.500h.01',
   figure: 'M3.500 4.500h13v11h-13zM3.500 13l3.700-3.700 3 3 2.300-2.300 4 4M12.800 7.700h.01',
   table: 'M3.500 4.500h13v11h-13zM3.500 8.200h13M3.500 11.900h13M8 4.500v11M12.300 4.500v11',
+  brush: 'M4 3.500h10v4H4zM14 5.500h2.500v4.500H9.500v2.500M8 12.500h3v5H8z',
   equation: 'M15 4.500H6l5 5.500-5 5.500h9',
   name: 'M8.700 11.300a2.900 2.900 0 0 0 4.100 0l2.300-2.300A2.900 2.900 0 0 0 11 4.900l-.9.900M11.300 8.700a2.900 2.900 0 0 0-4.100 0L4.900 11A2.900 2.900 0 0 0 9 15.100l.9-.9',
   font: 'M2.500 15.500 7 4.500l4.500 11M4 12h6M17.500 9v6.500M17.500 12.200a2.500 3.200 0 1 1-5 0 2.500 3.200 0 1 1 5 0',
@@ -81,6 +82,7 @@ function icon(name) {
   return g;
 }
 document.querySelectorAll('#mid > button[data-go], #folders > button, #top > [data-go]').forEach(b => b.prepend(icon(b.dataset.go)));
+$('p-brush').append(icon('brush'));
 document.querySelectorAll('#p-bar [data-icon]').forEach(b => { b.setAttribute('aria-label', b.textContent); b.replaceChildren(icon(b.dataset.icon), el('span', 'w', b.textContent)); });
 const NAMES = { inbox: 'Inbox', search: 'Search', aside: 'Set aside', papers: window.SCHOLIA_WEB ? 'Papers' : 'Write & Draw', bin: 'Trash', groups: 'Network', contacts: 'Contacts', calendar: 'Calendar', drafts: 'Drafts', sent: 'Sent', junk: 'Junk', removed: 'Recently removed', accounts: 'Settings' };
 const unfolded = new Set();
@@ -587,7 +589,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.20';
+const VERSION = '0.21';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -1586,7 +1588,11 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.20', items: [
+const NEWS = { id: '0.21', items: [
+  ['papers', 'Change the journal', 'Under Page, press Change the template. Sections, styles, citations and limits follow the new journal, and your words stay.'],
+  ['papers', 'Replace a picture', 'Right-click a picture in a paper, or press Replace on it. Its number, caption and width stay.'],
+  ['papers', 'Copy the format', 'Press the brush beside Undo and then choose other text. Press it twice to use it more than once.'],
+  ['papers', 'Choose whole lines', 'Click to the left of a line. Pull down for more lines, or click twice for the paragraph.'],
   ['folder', 'Figures in folders', 'Drag a figure to the folder of its paper, or press Move to in its menu. A folder can also start a new figure.'],
   ['papers', 'Write is now Write & Draw', 'Open figures stand in the same row of tabs as papers. Drag the tabs to change their order.'],
   ['papers', 'Temporary holds figures too', 'New figures wait there, at the foot of the page, until you put them in a paper, in a folder or in Figures.'],

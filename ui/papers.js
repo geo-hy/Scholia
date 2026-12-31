@@ -441,8 +441,11 @@ const Papers = (() => {
     menu(from, 'Open a Word document in', [['=', area()], ...folders_().map(f => ['=' + f, f, shared_folder(f)]), null, ['new', 'New folder…']], '', k => k === 'new' ? add_folder(f => { into_ = f; choose_word('word'); }) : (into_ = k.slice(1), choose_word('word')));
   }
   function start_in(folder) { into_ = folder; choose_(); }
-  function choose_() {
+  // With `pick` the paper on the page moves to another template.
+  function choose_(pick) {
     where_();
+    $('t-h').textContent = pick ? 'Change the template' : 'New paper';
+    $('t-where').hidden = !!pick;
     const box = $('t-list');
     box.replaceChildren();
     const card_ = (t, sub, go, src) => {
@@ -460,18 +463,18 @@ const Papers = (() => {
       x.type = 'button';
       x.setAttribute('aria-label', `Remove ${t.title}`);
       x.onclick = async () => { await invoke('paper_drop', { kind: 'templates', id: t.id }).catch(e => say(String(e), true)); await lists(); choose_(); };
-      return card_(t.title, t.kind === 'tex' ? 'Your LaTeX template' : 'Your Word template', () => fromOwn(t.id), x);
+      return card_(t.title, t.kind === 'tex' ? 'Your LaTeX template' : 'Your Word template', () => pick ? pick(t, true) : fromOwn(t.id), pick ? null : x);
     });
     const up = card_('Upload a template', '.docx, .dotx, .tex or .zip', () => { place = 'template'; $('p-pick').accept = '.docx,.dotx,.tex,.zip'; $('p-pick').click(); });
     up.classList.add('up');
-    const families = [...new Set(TEMPLATES.map(t => t.family))].map(f => () => group_(f, TEMPLATES.filter(t => t.family === f).map(t => {
+    const families = [...new Set(TEMPLATES.map(t => t.family))].map(f => () => group_(f, TEMPLATES.filter(t => t.family === f && (!pick || fits_(t))).map(t => {
       const a = t.source ? el('button', 'plain', 'Journal rules') : null;
       if (a) { a.type = 'button'; a.onclick = () => invoke('open_link', { url: t.source }); }
-      return card_(t.name, t.note || t.about || t.limits.filter(l => l[0] !== 'refs').slice(0, 3).map(l => `${{ title: 'Title', main: 'Text', all: 'Text', points: 'Key point', figures: 'Up to', units: 'Up to' }[l[0]] || l[0]} ${l[1].toLocaleString('en')} ${l[2]}`).join(', ') || (t.id === 'plain' ? 'Free form' : 'Numbered sections, author and year'), () => fromJournal(t), a);
+      return card_(t.name, t.note || t.about || t.limits.filter(l => l[0] !== 'refs').slice(0, 3).map(l => `${{ title: 'Title', main: 'Text', all: 'Text', points: 'Key point', figures: 'Up to', units: 'Up to' }[l[0]] || l[0]} ${l[1].toLocaleString('en')} ${l[2]}`).join(', ') || (t.id === 'plain' ? 'Free form' : 'Numbered sections, author and year'), () => pick ? pick(t) : fromJournal(t), a);
     })));
     // The plain page comes first, so that Return starts it.
     families[0]();
-    group_('Your templates', [...mine_, up]);
+    if (!pick || mine_.length) group_('Your templates', pick ? mine_ : [...mine_, up]);
     families.slice(1).forEach(f => f());
     if (!$('tpl').open) $('tpl').showModal();
     box.querySelector('.tcard button').focus();
@@ -525,6 +528,85 @@ const Papers = (() => {
       if (t.kind === 'word') return await begin(await imported({ name: t.title + '.docx', data: t.data }, { template: id, title: '' }));
       begin({ template: id, look: { ...look(TEMPLATES.at(-1)), tex: 'own' }, title: '', html: start(t.heads.map(([l, h]) => `<h${l + 1}${BACK.test(h) ? ' class="plain"' : ''}>${safe(h)}</h${l + 1}><p data-hint="Text"><br></p>`).join('') + '<h2 class="plain">References</h2><div class="refs" contenteditable="false"></div>') });
     } catch (e) { say(String(e), true); }
+  }
+  // ---- Another journal. The parts of the paper go to the places of the new template, and get its look, limits and citations.
+  const fits_ = t => t.id !== 'cover' && t.id !== 'reply' && !!t.supp === !!(doc.main || template(doc)?.supp) || t.family === 'Basic' && /^(word|plain)$/.test(t.id);
+  const rows_ = t => t.rows || (t.body?.length ? [['h1', '', 'Title'], ['p.authors', '', 'Authors, such as Ann Example¹, Bo Li²'], ['p.affil', '', '1 Department, University, City, Country'], ...t.body.flatMap(([l, h, hint, role]) => [[`h${l + 1}${BACK.test(h) ? '.plain' : ''}`, '', '', h], role === 'refs' ? ['refs'] : ['p', '', hint || 'Text']])] : null);
+  function change_() { if (doc) choose_((t, own) => move_to(t, own).catch(e => say(String(e), true))); }
+  async function move_to(t, own) {
+    $('tpl').close();
+    const d = doc, name = own ? t.title : t.name;
+    let files = null, map = null, rows, look_;
+    if (own) {
+      const o = await invoke('paper_load', { kind: 'templates', id: t.id });
+      if (o.kind === 'word') {
+        files = await invoke('unpack', { data: o.data });
+        const got = DOCX.read(files);
+        map = JOURNAL.map_of(files);
+        look_ = { ...(await imported({ name: t.title + '.docx', data: o.data })).look, tex: 'article' };
+        const heads = [...got.box.querySelectorAll('h2,h3')].map(h => [h.tagName.toLowerCase(), h.textContent.trim().replace(/^\d+(\.\d+)*\.?\s+/, '')]).filter(h => h[1]);
+        rows = heads.some(h => JOURNAL.key(h[1])) ? [['h1', map.h1, 'Title'], ...heads.filter(h => h[0] === 'h2' || JOURNAL.key(h[1])).flatMap(([l, h]) => [[l + (BACK.test(h) ? '.plain' : ''), map[l], '', h], /^references/i.test(h) ? ['refs'] : ['p', map.text, 'Text']])] : null;
+      } else {
+        look_ = { ...look(TEMPLATES.at(-1)), tex: 'own' };
+        rows = o.heads?.length ? [['h1', '', 'Title'], ...o.heads.map(([l, h]) => [`h${l + 1}${BACK.test(h) ? '.plain' : ''}`, '', '', h]).flatMap(h => [h, ['p', '', 'Text']]), ['h2.plain', '', '', 'References'], ['refs']] : null;
+      }
+    } else {
+      look_ = look(t); rows = rows_(t);
+      if (t.file) { files = await invoke('unpack', { data: await own_file(t) }); map = t.map; }
+    }
+    if (doc !== d) return;
+    const kids = () => { lazy_(false); return [...page_.children]; }, hold = !!d.base && JOURNAL.depends(kids());
+    lazy_(true);
+    let extra;
+    if (hold && !files) {
+      // The Word file of the paper stays, so the styles of the template are put into it.
+      files = DOCX.write(el('div'), { ...look_, numbered: false, refs: {}, field });
+      map = { h1: 'Title', h2: 'Heading1', h3: 'Heading2', h4: 'Heading3', text: '', caption: 'Caption', ref: 'Bibliography' };
+      extra = { authors: 'Authors', affil: 'Affiliations', lead: 'Summary' };
+    }
+    const o = { map, own: !!files, extra, order: rows && !t.supp ? undefined : false, guess: !doc.main && !t.supp, row: r => row_of(r, !!files) }, plan = JOURNAL.build(kids().map(e => e.cloneNode(true)), rows || [], o).note;
+    lazy_(true);
+    const l = [`The sections, headings, styles, citations and limits will follow ${name}. The words of your text stay as they are.`], say_ = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0];
+    if (plan.left.length) l.push(`Kept, although this template has no place for ${plan.left.length > 1 ? 'them' : 'it'}: ${say_(plan.left)}.`);
+    if (plan.ends.length) l.push(`Moved to the end, as this template does not ask for ${plan.ends.length > 1 ? 'them' : 'it'}: ${say_(plan.ends)}.`);
+    if (plan.fresh.length) l.push(`New places to fill in: ${say_(plan.fresh)}.`);
+    if (plan.also.length) l.push(`This template also has: ${say_(plan.also)}.`);
+    const how = await ask(`Change to ${name}`, l.join('\n\n'), 'Change this paper', loose_ ? '' : 'Change a copy');
+    if (!how || doc !== d) return;
+    if (how === 'other') {
+      await save();
+      const c = JSON.parse(JSON.stringify(await invoke('paper_load', { kind: 'papers', id: d.id })));
+      for (const k of ['shared', 'order', 'link']) delete c[k];
+      if (share_of(c.folder)) delete c.folder;
+      if (await show({ ...c, id: crypto.randomUUID(), label: `${named_(d)} (${name})`, changed: now() }) === false) return;
+    }
+    mark(true);
+    let base, sheet, feet = doc.feet;
+    if (files) {
+      if (hold) files = JOURNAL.adapt(await invoke('unpack', { data: (await invoke('paper_load', { kind: 'files', id: doc.base })).data }), files); else feet = undefined;
+      base = crypto.randomUUID();
+      await invoke('paper_save', { kind: 'files', doc: { id: base, title: `${name}.docx`, changed: now(), data: await invoke('pack', { files }) } });
+      sheet = WORDLOOK.sheet(files);
+    } else feet = undefined;
+    const blue = doc.look.blue;
+    const set = { template: t.id, kind: files ? 'word' : 'paper', base, sheet, map: map || undefined, feet, look: { ...look_, ...(blue === undefined ? {} : { blue }), ...(files && (own || t.file) ? { by: sheet.lines?.by || 1 } : {}) } };
+    for (const k of SET_) if (set[k] === undefined) delete doc[k]; else doc[k] = set[k];
+    page_.replaceChildren(...JOURNAL.build(kids(), rows || [], o).list);
+    if (sheet) WORDLOOK.dress(page_, sheet);
+    caret = null;
+    dress(); marks(); touched(); renumber(true); lazy_(true);
+    $('p-scroll').scrollTop = 0;
+    side = 'checks';
+    renew_();
+    say(`The paper follows ${name} now. ⌘Z brings the old template back.`);
+  }
+  // Citations and the list of references in the style of the journal.
+  async function renew_() {
+    const d = doc;
+    format(); panel();
+    if (!Object.keys(d.refs || {}).length) return;
+    await fetchRefs(true);
+    if (doc === d) { format(); panel(); touched(); }
   }
   async function begin(d) {
     $('tpl').close();
@@ -622,6 +704,7 @@ const Papers = (() => {
     if (d.sheet) WORDLOOK.dress(page_, d.sheet);
     for (const e of page_.querySelectorAll('.raw.seen[data-xml*="w:type=\\"page\\""]:not(.brk)')) e.classList.add('brk');
     join_(page_);
+    bare_();
     known_ = []; lost_ = []; moved_ = [];
     hues = [];
     [past, ahead] = steps_.get(d.id) || [[], []];
@@ -1019,7 +1102,9 @@ const Papers = (() => {
   // The app keeps its own history, because tracked changes edit the page behind the browser's back.
   const path = (n, o) => { const p = []; for (; n && n !== page_; n = n.parentNode) p.unshift([...n.parentNode.childNodes].indexOf(n)); return n ? [p, o] : null; };
   const find = p => { let n = page_; for (const i of p[0]) n = n.childNodes[i] || n; return [n, Math.min(p[1], n.nodeType === 3 ? n.length : n.childNodes.length)]; };
-  const shot = () => { const s = getSelection(); return { list: pieces() || [whole()], at: s.rangeCount && page_.contains(s.anchorNode) ? path(s.anchorNode, s.anchorOffset) : null, font: doc.look.font, face: !!doc.look.face }; };
+  // The template of a paper comes back with undo as well.
+  const SET_ = ['template', 'look', 'sheet', 'map', 'base', 'feet', 'kind'];
+  const shot = () => { const s = getSelection(); return { list: pieces() || [whole()], at: s.rangeCount && page_.contains(s.anchorNode) ? path(s.anchorNode, s.anchorOffset) : null, font: doc.look.font, face: !!doc.look.face, set: Object.fromEntries(SET_.map(k => [k, doc[k]])) }; };
   // Only the paragraphs that differ are put back.
   function restore(list) {
     const now_ = pieces();
@@ -1044,6 +1129,7 @@ const Papers = (() => {
     to.push(shot());
     const s = from.pop();
     restore(s.list);
+    if (s.set && (s.set.template !== doc.template || s.set.base !== doc.base)) { for (const k of SET_) if (s.set[k] === undefined) delete doc[k]; else doc[k] = s.set[k]; dress(); marks(); renew_(); }
     if (s.font !== doc.look.font || s.face !== !!doc.look.face) { Object.assign(doc.look, { font: s.font, face: s.face }); dress(); marks(); }
     if (s.at) { const [n, o] = find(s.at); getSelection().collapse(n, o); }
     stamp = 0;
@@ -1057,6 +1143,7 @@ const Papers = (() => {
   let sending_ = 0;
   function touched() {
     dirty = changedNow = true;
+    if (!composing) bare_();
     refind_();
     $('p-saved').textContent = loose_ ? 'Not saved' : '';
     tidy();
@@ -2134,6 +2221,7 @@ const Papers = (() => {
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
     if (e.inputType === 'historyRedo') { e.preventDefault(); return step(ahead, past); }
     mark(!/^insertText|^insertComp|^deleteContentBackward/.test(e.inputType));
+    pic_in = /^delete/.test(e.inputType) && getSelection().rangeCount && !!blockAt()?.querySelector('img');
     if (!(doc.track || doc.pen) || e.isComposing || composing) return;
     if (doc.track && /^delete/.test(e.inputType) && !/Composition/.test(e.inputType)) { if (erase(e)) { e.preventDefault(); touched(); } return; }
     if (/^insert(Text|ReplacementText)$/.test(e.inputType)) {
@@ -2146,7 +2234,11 @@ const Papers = (() => {
   page_.addEventListener('compositionstart', () => { composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) document.execCommand('delete'); intoInk(doc.pen); } });
   page_.addEventListener('compositionend', () => { composing = false; });
   // What is written in a place has the look of the template there: no leftovers of other text, and text after a heading is text.
+  // A line that was centered for its picture is a normal line when the picture is gone.
+  let pic_in = false;
   function neat(kind) {
+    if (pic_in && /^delete/.test(kind || '')) { const b = blockAt(); if (b?.matches('p') && !b.textContent.replace(/\u200b/g, '').trim() && !b.querySelector('img,.eq,.raw')) { if (b.dataset.ppr) b.dataset.ppr = b.dataset.ppr.replace(/<w:jc\b[^>]*\/>|<w:keepNext\s*\/>/g, ''); b.style.textAlign = ''; if (!b.querySelector('br')) b.append(el('br')); getSelection().collapse(b, 0); } }
+    pic_in = false;
     if (!/^(insertParagraph|delete|insertFromDrop)/.test(kind || '') || composing) return;
     const s = getSelection(), n = s.anchorNode, o = s.anchorOffset;
     if (!n || !page_.contains(n)) return;
@@ -2220,7 +2312,7 @@ const Papers = (() => {
   page_.addEventListener('paste', e => {
     e.preventDefault();
     const pic = [...e.clipboardData.files].find(f => f.type.startsWith('image/'));
-    if (pic) return figure(pic);
+    if (pic) { const old = pic_chosen(); return old ? swap_(old, pic) : figure(pic); }
     const html = e.clipboardData.getData('text/html'), plain = e.clipboardData.getData('text/plain');
     let out = safe(plain).split(/\n{2,}/).map(p => p.replace(/\n/g, ' '));
     if (html) {
@@ -2311,6 +2403,152 @@ const Papers = (() => {
     touched();
   }
 
+  // A figure of which the picture was deleted would leave an empty place in the middle of the page, with the cursor in it. It becomes a normal line again.
+  function bare_() {
+    let did = 0;
+    const s = getSelection(), n = s.rangeCount ? s.anchorNode : null;
+    for (const f of page_.querySelectorAll('figure')) {
+      if (f.querySelector('img,table,svg,.raw,.eq')) continue;
+      const in_ = n && f.contains(n), cap = f.querySelector('figcaption'), said_ = cap && !/^\W*(describe the (figure|table|picture)\W*)?$/i.test([...cap.childNodes].filter(c => !(c.nodeType === 1 && (c.matches('.num') || c.querySelector('.num')))).map(c => c.textContent).join('').replace(/\u200b/g, ''));
+      const loose_text = [...f.childNodes].filter(c => c !== cap && c.textContent.replace(/\u200b/g, '').trim());
+      const p = el('p');
+      if (loose_text.length) p.append(...loose_text); else p.innerHTML = '<br>';
+      if (!said_) f.replaceWith(p);
+      else if (loose_text.length) f.before(p);
+      else if ([...f.childNodes].some(c => c !== cap)) { [...f.childNodes].forEach(c => c !== cap && c.remove()); if (in_ && !cap.contains(n)) { const t = [...cap.childNodes].find(c => c.nodeType === 3); s.collapse(t || cap, 0); } did++; continue; }
+      else continue;
+      did++;
+      if (in_) p.contains(n) && n.nodeType === 3 ? 0 : s.collapse(p, loose_text.length ? p.childNodes.length : 0);
+    }
+    return did;
+  }
+  // A click beside a line selects the line, as in Word. Pulling down takes more lines, and two clicks take the paragraph.
+  let row_at = null;
+  const beside_line = e => { const r = in_window(page_.getBoundingClientRect()), z = +getComputedStyle(page_).zoom || 1; return e.target === page_ && e.clientX > r.left && e.clientX < r.left + parseFloat(page_.style.paddingLeft) * z - 3; };
+  function row_of_(y) {
+    const l = [...page_.children].filter(b => b.offsetHeight), at = b => in_window(b.getBoundingClientRect());
+    let b = l.find(b => at(b).bottom >= y) || l.at(-1);
+    if (!b) return null;
+    const i = l.indexOf(b), r = at(b);
+    if (y < r.top && i && r.top - y > y - at(l[i - 1]).bottom) b = l[i - 1];
+    const q = document.createRange(), all = document.createRange(), c = at(b);
+    all.selectNodeContents(b);
+    if (b.matches('figure,table,.refs') || !b.textContent.trim()) { q.selectNodeContents(b); if (b.matches('p,h1,h2,h3,h4') && b.nextElementSibling && !b.querySelector('img')) q.setEnd(b.nextElementSibling, 0); return [q, b]; }
+    // The line is found by the places of its letters.
+    const ys = Math.min(Math.max(y, c.top + 1), c.bottom - 1), w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
+    let first = null, last = null, best = null;
+    const lines = [];
+    for (const x of [...all.getClientRects()].map(in_window)) if (x.height > 2) { const z = lines.at(-1); if (z && (x.top + x.bottom) / 2 < z[1] && (x.top + x.bottom) / 2 > z[0]) { z[0] = Math.min(z[0], x.top); z[1] = Math.max(z[1], x.bottom); } else if (z && x.bottom <= z[1]) continue; else lines.push([x.top, x.bottom]); }
+    best = lines.reduce((m, z) => !m || Math.abs((z[0] + z[1]) / 2 - ys) < Math.abs((m[0] + m[1]) / 2 - ys) ? z : m, null);
+    if (!best) return [all, b];
+    const spot = (n, i) => { q.setStart(n, i); q.setEnd(n, Math.min(n.length, i + 1)); const l = [...q.getClientRects()].at(-1); if (!l) return 0; const m = in_window(l), v = (m.top + m.bottom) / 2; return v < best[0] ? -1 : v > best[1] ? 1 : 0; };
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+      if (!n.length || !n.parentElement.getClientRects().length) continue;
+      let a = 0, z = n.length;
+      while (a < z) { const m = (a + z) >> 1; spot(n, m) < 0 ? a = m + 1 : z = m; }
+      let f = a; z = n.length;
+      while (a < z) { const m = (a + z) >> 1; spot(n, m) <= 0 ? a = m + 1 : z = m; }
+      if (a > f) { first ||= [n, f]; last = [n, a]; }
+    }
+    if (!first) return [all, b];
+    q.setStart(...first); q.setEnd(...last);
+    return [q, b];
+  }
+  const take_ = (a, b) => { const s = getSelection(), up = b.compareBoundaryPoints(Range.START_TO_START, a) < 0; up ? s.setBaseAndExtent(a.endContainer, a.endOffset, b.startContainer, b.startOffset) : s.setBaseAndExtent(a.startContainer, a.startOffset, b.endContainer, b.endOffset); };
+  page_.addEventListener('mousedown', e => {
+    if (e.button || e.ctrlKey || e.metaKey || !beside_line(e)) return;
+    const l = row_of_(e.clientY);
+    if (!l) return;
+    e.preventDefault();
+    page_.focus({ preventScroll: true });
+    let r = l[0];
+    if (e.detail === 2) r.selectNodeContents(l[1]);
+    if (e.detail > 2) r.selectNodeContents(page_);
+    if (e.shiftKey && getSelection().rangeCount && page_.contains(getSelection().anchorNode)) { const s = getSelection(), a = document.createRange(); a.setStart(s.anchorNode, s.anchorOffset); take_(a, r); return; }
+    take_(r, r);
+    row_at = r.cloneRange();
+    const go = m => { if (!row_at) return; const x = row_of_(m.clientY); if (x && e.detail < 3) take_(row_at, x[0]); }, end = () => { row_at = null; removeEventListener('mousemove', go); removeEventListener('mouseup', end); };
+    addEventListener('mousemove', go); addEventListener('mouseup', end);
+  });
+  page_.addEventListener('pointermove', e => { if (!e.buttons) page_.classList.toggle('margin_', beside_line(e)); });
+  // ---- The format of one piece of text for another.
+  let brush_ = null, brushing = 0;
+  const DRESS = 'b,strong,i,em,u,s,strike,sup,sub,font,span.rev,span.face_,span[data-rpr]:not(.raw,.cite,.eq,.num,.remark)', SORT_ = 'p,h1,h2,h3,h4';
+  const covers_ = (r, b) => { const q = document.createRange(); q.selectNodeContents(b); if (r.compareBoundaryPoints(Range.START_TO_START, q) > 0) q.setStart(r.startContainer, r.startOffset); if (r.compareBoundaryPoints(Range.END_TO_END, q) < 0) q.setEnd(r.endContainer, r.endOffset); return q.toString().trim() === b.textContent.trim(); };
+  function brush_take() {
+    back_();
+    const s = getSelection(), r = s.getRangeAt(0), w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT);
+    let n = null;
+    if (r.collapsed) n = r.startContainer.nodeType === 3 ? r.startContainer : r.startContainer.childNodes[r.startOffset] || r.startContainer;
+    else for (let x = w.nextNode(); x; x = w.nextNode()) if (r.intersectsNode(x) && x.data.trim() && !(x === r.startContainer && r.startOffset === x.length)) { n = x; break; }
+    if (!n) return false;
+    const b = block_(n), marks_on = [];
+    for (let e = n.nodeType === 1 ? n : n.parentElement; e && e !== b; e = e.parentElement) if (e.matches(DRESS)) { const c = e.cloneNode(false); c.removeAttribute('id'); marks_on.unshift(c); }
+    brush_ = { marks: marks_on, block: b.matches(SORT_) && !b.matches('.caption') && (r.collapsed || covers_(r, b)) ? { tag: b.tagName.toLowerCase(), ppr: (b.dataset.ppr || '').replace(/<w:sectPr[\s\S]*<\/w:sectPr>/, ''), css: b.style.cssText, plain: b.matches('.plain') } : null, all: !r.collapsed };
+    return true;
+  }
+  function brush_put() {
+    const s = getSelection();
+    if (!brush_ || !s.rangeCount || !page_.contains(s.anchorNode) || final_) return;
+    const click = s.isCollapsed, whole_ = click && brush_.block;
+    if (click && !whole_) { s.modify('move', 'backward', 'word'); s.modify('extend', 'forward', 'word'); }
+    let r = s.getRangeAt(0).cloneRange();
+    const blocks = [...page_.children].filter(b => r.intersectsNode(b));
+    mark(true);
+    const all = [], made = [], [a, i, z, j] = [r.startContainer, r.startOffset, r.endContainer, r.endOffset];
+    if (whole_ ? brush_.marks.length && brush_.all : true) {
+      const w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) if ((whole_ ? blocks[0].contains(n) : r.intersectsNode(n)) && !n.parentElement.closest('.raw,.num,.eq,.refs,.remark')) all.push(n);
+    }
+    for (let n of all) {
+      const to = !whole_ && n === z ? j : n.length, from = !whole_ && n === a ? i : 0;
+      if (from >= to || !n.isConnected) continue;
+      let x = n.parentElement.closest('.cite');
+      if (x && made.includes(x)) continue;
+      if (!x) { if (to < n.length) n.splitText(to); if (from) n = n.splitText(from); x = n; }
+      // The piece leaves what it was dressed in, and the text around it keeps that.
+      for (let p = x.parentElement; p && p !== page_ && p.matches(DRESS); p = x.parentElement) {
+        const [q, t] = [p.cloneNode(false), p.cloneNode(false)];
+        while (x.previousSibling) q.prepend(x.previousSibling);
+        while (x.nextSibling) t.append(x.nextSibling);
+        p.replaceWith(...(q.firstChild ? [q] : []), x, ...(t.firstChild ? [t] : []));
+      }
+      made.push(x);
+      let out = x;
+      for (const m of [...brush_.marks].reverse()) { const c = m.cloneNode(false); out.replaceWith(c); c.append(out); out = c; }
+    }
+    let last = null;
+    if (brush_.block) for (const b of blocks) {
+      if (!b.matches(SORT_) || b.matches('.caption') || !click && !covers_(made.length ? (() => { const q = document.createRange(); q.setStartBefore(made[0]); q.setEndAfter(made.at(-1)); return q; })() : r, b)) continue;
+      const k = brush_.block, n = b.tagName.toLowerCase() === k.tag ? b : el(k.tag);
+      if (n !== b) { n.append(...b.childNodes); b.replaceWith(n); }
+      n.style.cssText = k.css; if (!k.css) n.removeAttribute('style');
+      if (k.ppr) n.dataset.ppr = k.ppr; else delete n.dataset.ppr;
+      n.classList.toggle('plain', k.plain); if (!n.className) n.removeAttribute('class');
+      last = n;
+    }
+    const q = document.createRange();
+    if (made.length && !click) { q.setStartBefore(made[0]); q.setEndAfter(made.at(-1)); s.removeAllRanges(); s.addRange(q); } else if (last) s.collapse(last, last.childNodes.length);
+    marks(); touched(); renumber();
+    if (brushing < 2) brush_off();
+  }
+  function brush_off() { brushing = 0; $('p-brush').setAttribute('aria-pressed', 'false'); page_.classList.remove('brush_'); }
+  $('p-brush').onclick = e => {
+    if (e.detail > 1 && brushing) { brushing = 2; return; }
+    if (brushing) return brush_off();
+    if (final_ || !brush_take()) return;
+    brushing = 1;
+    $('p-brush').setAttribute('aria-pressed', 'true');
+    page_.classList.add('brush_');
+  };
+  document.addEventListener('mouseup', e => { if (brushing && page_.contains(e.target)) setTimeout(brush_put); });
+  document.addEventListener('keydown', e => {
+    if (!doc || $('paper').hidden) return;
+    if (brushing && e.key === 'Escape') { e.preventDefault(); brush_off(); }
+    if ((e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyC' && chosen_ink()) { e.preventDefault(); brush_take(); say('The format is copied. Choose other text and press ⌥⌘V.'); }
+    if ((e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyV' && brush_ && page_.contains(document.activeElement)) { e.preventDefault(); brush_put(); }
+  });
+
   // ---- Figures, tables and equations
   function insertBlock(html) {
     back_();
@@ -2327,15 +2565,18 @@ const Papers = (() => {
     return n;
   }
   const caption = (kind, hint, series) => `<figcaption><b><span class="num" contenteditable="false" data-kind="${kind}"${series === undefined ? '' : ` data-series="${safe(series).replace(/"/g, '&quot;')}"`}></span></b>${hint}</figcaption>`;
-  async function figure(f, series) {
-    try {
+  // The data of a picture file, as Word and LaTeX take it.
+  async function picture_(f) {
       let src = `data:${f.type};base64,${await read64(f)}`;
       const i = new Image();
       await new Promise((ok, no) => { i.onload = ok; i.onerror = () => no(`${f.name || 'The picture'} cannot be shown. Use PNG, JPEG or SVG.`); i.src = src; });
       // Word and LaTeX take PNG and JPEG. Anything else is redrawn at three times its size.
       if (!/png|jpeg/.test(f.type)) { const c = document.createElement('canvas'), k = Math.min(3, 4000 / i.naturalWidth); c.width = i.naturalWidth * k; c.height = i.naturalHeight * k; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(i, 0, 0, c.width, c.height); src = c.toDataURL('image/png'); }
-      src = await keepPicture(src);
-      const n = insertBlock(`<figure><img alt="">${caption('figure', 'Describe the figure.', series)}</figure>`);
+      return keepPicture(src);
+  }
+  async function figure(f, series) {
+    try {
+      const src = await picture_(f), n = insertBlock(`<figure><img alt="">${caption('figure', 'Describe the figure.', series)}</figure>`);
       n.querySelector('img').src = src;
     } catch (e) { say(String(e), true); }
   }
@@ -2357,13 +2598,13 @@ const Papers = (() => {
     touched();
   }
   const PAGE = {
-    break: () => new_page(), empty: () => new_page(true),
+    journal: () => change_(), break: () => new_page(), empty: () => new_page(true),
     lines: () => { const by = every_() ? 0 : doc.sheet?.lines?.by || 1; Object.assign(doc.look, { by, lines: !!by }); lines_(); dirty = true; save(); },
     five: () => { doc.look.by = every_() === 5 ? 1 : 5; doc.look.lines = true; lines_(); dirty = true; save(); },
     marks: () => { marks_ = !marks_; localStorage.marks = marks_ ? 'yes' : 'no'; marks(); },
     size: () => menu($('p-page-new'), 'Size and spacing', [...[10, 11, 12, 14].map(n => ['s' + n, `${n} pt`]), null, ...[[1, 'Single'], [1.5, 'One and a half'], [2, 'Double']].map(([n, t]) => ['l' + n, `${t} line spacing`])], 's' + doc.look.size, k => { doc.look[k[0] === 's' ? 'size' : 'spacing'] = +k.slice(1); dress(); touched(); }),
   };
-  $('p-page-new').onclick = () => { const by = every_(); menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page'], null, ['lines', by ? 'Hide line numbers' : 'Show line numbers'], ...(by ? [['five', by === 5 ? 'Number every line' : 'Number every fifth line']] : []), ['marks', marks_ ? 'Hide spaces and paragraph marks' : 'Show spaces and paragraph marks'], ...(doc.map ? [] : [null, ['size', 'Size and spacing…', `${doc.look.size} pt`]])], '', k => k === 'size' ? setTimeout(PAGE[k]) : PAGE[k]()); };
+  $('p-page-new').onclick = () => { const by = every_(); menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page'], null, ['lines', by ? 'Hide line numbers' : 'Show line numbers'], ...(by ? [['five', by === 5 ? 'Number every line' : 'Number every fifth line']] : []), ['marks', marks_ ? 'Hide spaces and paragraph marks' : 'Show spaces and paragraph marks'], null, ...(WEB ? [] : [['journal', 'Change the template…', sort_(doc)]]), ...(doc.map ? [] : [['size', 'Size and spacing…', `${doc.look.size} pt`]])], '', k => k === 'size' || k === 'journal' ? setTimeout(PAGE[k]) : PAGE[k]()); };
   $('p-font').onclick = () => { const some = chosen_ink(), n = caret?.startContainer, at = some && n ? first_(getComputedStyle(n.nodeType === 3 ? n.parentElement : n).fontFamily) : doc.look.font; menu($('p-font'), some ? 'Font of the selected text' : 'Font of the whole paper', [...FACES.map(([f, t]) => [f, f, t]), ...(FACES.some(([f]) => f === at) ? [] : [[at, at, 'Used now']])], some || !doc.sheet || doc.look.face ? at : '', face_); for (const b of $('menu').querySelectorAll('button')) b.style.fontFamily = `"${b.querySelector('.two').firstChild.data}", sans-serif`; };
   $('p-list').onclick = () => menu($('p-list'), '', [['ul', 'Bullets'], ['ol', 'Numbers']], '', list_);
   // ---- The table under the cursor can grow and shrink. A small bar above it holds the numbers of rows and columns.
@@ -2572,7 +2813,8 @@ const Papers = (() => {
   const strip = h => { const d = new DOMParser().parseFromString(h || '', 'text/html'); return d.body; };
   // With hundreds of citations the same few texts come back again and again.
   const seen_ = new Map(), once = (k, f) => { if (!seen_.has(k)) { if (seen_.size > 5000) seen_.clear(); seen_.set(k, f()); } return seen_.get(k); };
-  const short_ = k => { const h = doc.refs[k].cite || plainCite(base(doc.refs[k])); return once('c' + h, () => strip(h).textContent.trim().replace(/^\((.*)\)$/, '$1')); };
+  // A number from a style with numbers says nothing where names are asked for, as when Zotero is not open while the template changes.
+  const short_ = k => { const r = doc.refs[k], h = r.cite && (/\p{L}/u.test(strip(r.cite).textContent) || !r.csl) ? r.cite : plainCite(base(r)); return once('c' + h, () => strip(h).textContent.trim().replace(/^\((.*)\)$/, '$1')); };
   function entry(r) {
     if (!r.html) return plainRef(base(r));
     return once('e' + r.html, () => entry_(r));
@@ -2720,6 +2962,7 @@ const Papers = (() => {
       if (missing.length) { box.append(el('h2', '', 'Named, but not in the paper')); for (const t of missing) box.append(el('p', 'todo', t)); }
       if (quiet.length) { box.append(el('h2', '', 'Not named in the text')); for (const t of quiet) box.append(el('p', 'todo', t)); }
       if (c.empty.length) { box.append(el('h2', '', 'Still empty')); for (const e of new Set(c.empty)) box.append(el('p', 'todo', e)); }
+      if (!WEB && !final_ && doc.look.csl) { const b = el('button', 'plain', 'Change the template…'); b.onclick = change_; box.append(b); }
       if (c.t?.source) { const b = el('button', 'plain', `Rules of ${c.t.name}`); b.onclick = () => invoke('open_link', { url: c.t.source }); box.append(b, el('p', 'small', 'Read on the journal’s pages in December 2026. Check them again before you submit.')); }
     }
     if (side === 'outline') {
@@ -3244,6 +3487,7 @@ const Papers = (() => {
     try {
       if (place === 'template') await takeTemplate(f);
       else if (place === 'figure') { to_spot(); await figure(f, series_); }
+      else if (place === 'swap') { if (swap_of?.isConnected) await swap_(swap_of, f); swap_of = null; }
       else if (place === 'supp') await add_supp(all);
       else { const to = into_; into_ = ''; for (const x of all) { const had = new Set(list.map(p => p.id)); await openFile({ name: x.name, data: await read64(x) }); if (doc && !had.has(doc.id)) await settle_in(to); } }
     } catch (e) { say(String(e), true); }
@@ -3286,6 +3530,64 @@ const Papers = (() => {
   const drawn_in = id => page_.querySelector(`img[data-figure="${CSS.escape(id)}"]`)?.dataset.at;
   page_.addEventListener('dblclick', e => { const i = e.target.closest('img[data-figure]'); if (i && !WEB) { e.preventDefault(); Figures.open(i.dataset.figure); } });
   const figure_ = s => { series_ = s; place = 'figure'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
+  // A newer picture takes the place of one in the paper. Its number, caption, width and every mention of it stay.
+  let swap_of = null, over_pic = null;
+  const pic_ = e => { const i = e.target.closest?.('#p-page img'); return i && !final_ && !i.closest('.raw,.eq') ? i : null; };
+  // The one picture that is chosen, with or without its caption.
+  function pic_chosen() {
+    const s = getSelection();
+    if (!s.rangeCount || s.isCollapsed) return null;
+    const r = s.getRangeAt(0), all = [...page_.querySelectorAll('img')].filter(i => r.intersectsNode(i)), c = document.createElement('div');
+    if (all.length !== 1) return null;
+    c.append(r.cloneContents());
+    c.querySelectorAll('figcaption').forEach(x => x.remove());
+    const cap = all[0].closest('figure')?.querySelector('figcaption')?.textContent || '', rest = c.textContent.replace(/\u200b/g, '').trim();
+    return !rest || cap.includes(rest) ? all[0] : null;
+  }
+  async function swap_(i, f) {
+    try {
+      const src = await picture_(f), wide = i.offsetWidth;
+      mark(true);
+      if (wide) i.style.width = `${wide}px`;
+      i.style.height = '';
+      for (const k of ['height', 'width']) i.removeAttribute(k);
+      for (const k of ['figure', 'at', 'xml']) delete i.dataset[k];
+      i.src = src;
+      await i.decode?.().catch(() => {});
+      touched(); count_();
+      say('The picture is replaced. Its number, caption and width stayed. ⌘Z brings the old one back.');
+    } catch (e) { say(String(e), true); }
+  }
+  const swap_pick = i => { swap_of = i; place = 'swap'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
+  const choose_pic = i => { page_.focus({ preventScroll: true }); const r = document.createRange(); r.selectNode(i); const s = getSelection(); s.removeAllRanges(); s.addRange(r); caret = r.cloneRange(); };
+  page_.addEventListener('contextmenu', e => {
+    const i = pic_(e);
+    if (!i) return;
+    e.preventDefault();
+    $('p-swap').hidden = true;
+    choose_pic(i);
+    const at = { getBoundingClientRect: () => new DOMRect(e.clientX, e.clientY, 1, 1), closest: () => null, focus: () => page_.focus({ preventScroll: true }), dataset: {} };
+    menu(at, '', [['swap', 'Replace the picture…', 'Number, caption and width stay'], ...(i.dataset.figure && !WEB ? [['draw', 'Edit the drawing']] : []), null, ['copy_', 'Copy'], ['gone', 'Delete']], '', k => setTimeout(() => {
+      if (k === 'swap') return swap_pick(i);
+      if (k === 'draw') return Figures.open(i.dataset.figure);
+      choose_pic(i);
+      document.execCommand(k === 'gone' ? 'delete' : 'copy');
+    }));
+  });
+  page_.addEventListener('pointerover', e => {
+    const i = pic_(e), b = $('p-swap');
+    if (!i || e.buttons || i.offsetWidth < 90 || e.pointerType === 'touch') { if (!i) b.hidden = true; return; }
+    const r = in_window(i.getBoundingClientRect()), box = $('p-body').getBoundingClientRect(), v = $('p-scroll').getBoundingClientRect();
+    over_pic = i;
+    b.hidden = false;
+    b.style.left = `${Math.min(r.right, v.right) - box.left - b.offsetWidth - 8}px`;
+    b.style.top = `${Math.max(r.top, v.top) - box.top + 8}px`;
+  });
+  page_.addEventListener('pointerleave', e => { if (e.relatedTarget !== $('p-swap')) $('p-swap').hidden = true; });
+  page_.addEventListener('beforeinput', () => { $('p-swap').hidden = true; });
+  $('p-scroll').addEventListener('scroll', () => { $('p-swap').hidden = true; }, { passive: true });
+  $('p-swap').onmousedown = e => e.preventDefault();
+  $('p-swap').onclick = () => { $('p-swap').hidden = true; if (over_pic?.isConnected) swap_pick(over_pic); };
   $('p-supp').onclick = supp_menu;
   $('p-eq').onclick = () => equation();
   $('p-cite').onclick = () => { side = 'refs'; low_open(); panel(); $('z-q').focus(); };
