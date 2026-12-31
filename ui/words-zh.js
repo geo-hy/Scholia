@@ -1551,4 +1551,10 @@ Cite a work from Zotero ({}) ⇒ 引用 Zotero 中的文献（{}）
 Undo ({}) ⇒ 撤销（{}）
 Redo ({}) ⇒ 重做（{}）
 In a paper, Command and / shows all of them, such as Command and . for superscript. On Windows use Ctrl. ⇒ 在文稿中按 Command 和 / 可查看全部快捷键，例如 Command 和 . 是上标。Windows 上用 Ctrl。
+
+Justify ⇒ 两端对齐
+Align left ⇒ 左对齐
+Align right ⇒ 右对齐
+Align the selected paragraphs ⇒ 对齐选中的段落
+Align left, center, right ⇒ 左对齐、居中、右对齐
 `;

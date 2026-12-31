@@ -2514,6 +2514,32 @@ const Papers = (() => {
     }
     touched();
   }
+  // ---- How the lines of a paragraph stand between the margins. It is kept as a format of the paragraph, as Word does.
+  const SIDES = [['left', 'Align left', '⌘L'], ['center', 'Center', '⌘E'], ['right', 'Align right', '⌘R'], ['justify', 'Justify', '⌘J']];
+  const side_of = e => { const a = getComputedStyle(e).textAlign; return a === 'start' || a === '-webkit-auto' ? 'left' : a.replace('-webkit-', ''); };
+  function chosen_blocks() {
+    const s = getSelection(), r = s.rangeCount && s.getRangeAt(0), q = 'p,h1,h2,h3,h4,li,figcaption,td,th';
+    if (!r || !page_.contains(r.startContainer)) return [];
+    // A selection that ends at the very start of a paragraph does not take that paragraph with it, as after three clicks.
+    const none = b => { if (r.collapsed || b.contains(r.startContainer)) return false; const x = document.createRange(); x.selectNodeContents(b); x.setEnd(r.endContainer, r.endOffset); return b.contains(r.endContainer) && !x.toString().replace(/\u200b/g, ''); };
+    const n = r.startContainer, one = (n.nodeType === 3 ? n.parentElement : n).closest(q);
+    return (r.collapsed ? [one || blockAt()] : [...page_.querySelectorAll(q)].filter(b => r.intersectsNode(b) && !none(b))).filter(b => b?.matches(q) && !b.closest('.refs') && !(b.matches('td,th,li') && b.querySelector('p')));
+  }
+  function align_(to) {
+    back_();
+    const all = chosen_blocks();
+    if (final_ || !all.length) return;
+    if (all.every(b => side_of(b) === to)) { if (to === 'left') return; to = 'left'; }
+    mark(true);
+    for (const b of all) {
+      b.style.textAlign = to;
+      if (b.matches('td,th')) continue;
+      const body = (b.dataset.ppr || '').replace(/^<w:pPr[^>]*?(\/>|>)|<\/w:pPr>$/g, ''), end = body.search(/<w:(rPr|pPrChange)(?=[\s/>])/), own = (end < 0 ? body : body.slice(0, end)).replace(/<w:jc(?=[\s/>])[^>]*>/, ''), rest = end < 0 ? '' : body.slice(end), at = own.search(/<w:(textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|sectPr)(?=[\s/>])/), i = at < 0 ? own.length : at;
+      b.dataset.ppr = `<w:pPr>${own.slice(0, i)}<w:jc w:val="${to === 'justify' ? 'both' : to}"/>${own.slice(i)}${rest}</w:pPr>`;
+    }
+    touched();
+    where();
+  }
   page_.addEventListener('keydown', e => {
     if (!(e.metaKey || e.ctrlKey)) { if (e.key === 'Tab' && !e.altKey && !e.isComposing && !final_ && !getSelection().anchorNode?.parentElement?.closest('td,th')) { e.preventDefault(); indent_(!e.shiftKey); return; } if (e.key === 'Tab') { const c = getSelection().anchorNode?.parentElement?.closest('td'); if (c) { e.preventDefault(); const all = [...c.closest('table').querySelectorAll('td')], n = all[all.indexOf(c) + (e.shiftKey ? -1 : 1)]; if (n) getSelection().collapse(n, 0); } } return; }
     if (e.getModifierState('AltGraph')) return;
@@ -2528,6 +2554,8 @@ const Papers = (() => {
     if (c === 'Period' && !e.shiftKey) return go_(() => act('superscript'));
     if (c === 'Comma' && !e.shiftKey) return go_(() => act('subscript'));
     if (e.shiftKey && (c === 'Digit7' || c === 'Digit8')) return go_(() => list_(c === 'Digit7' ? 'ol' : 'ul'));
+    const to = !e.shiftKey && SIDES.find(x => x[2] === '⌘' + k.toUpperCase());
+    if (to) return go_(() => align_(to[0]));
     if (k === 'y' && !MAC) return go_(() => step(ahead, past));
     if (k === 'z') { e.preventDefault(); e.shiftKey ? step(ahead, past) : step(past, ahead); }
     if (e.key === 'Enter') { e.preventDefault(); new_page(e.shiftKey); }
@@ -2897,6 +2925,8 @@ const Papers = (() => {
   };
   $('p-page-new').onclick = () => { const by = every_(); menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page'], null, ['lines', by ? 'Hide line numbers' : 'Show line numbers'], ...(by ? [['five', by === 5 ? 'Number every line' : 'Number every fifth line']] : []), ['marks', marks_ ? 'Hide spaces and paragraph marks' : 'Show spaces and paragraph marks'], null, ...(WEB ? [] : [['journal', 'Change the template…', sort_(doc)]]), ...(doc.map ? [] : [['size', 'Size and spacing…', `${doc.look.size} pt`]])], '', k => k === 'size' || k === 'journal' ? setTimeout(PAGE[k]) : PAGE[k]()); };
   $('p-font').onclick = () => { const some = chosen_ink(), n = caret?.startContainer, at = some && n ? first_(getComputedStyle(n.nodeType === 3 ? n.parentElement : n).fontFamily) : doc.look.font; menu($('p-font'), some ? 'Font of the selected text' : 'Font of the whole paper', [...FACES.map(([f, t]) => [f, f, t]), ...(FACES.some(([f]) => f === at) ? [] : [[at, at, 'Used now']])], some || !doc.sheet || doc.look.face ? at : '', face_); for (const b of $('menu').querySelectorAll('button')) b.style.fontFamily = `"${b.querySelector('.two').firstChild.data}", sans-serif`; };
+  $('p-align').onmousedown = e => e.preventDefault();
+  $('p-align').onclick = () => { const l = new Set(chosen_blocks().map(side_of)); menu($('p-align'), '', SIDES.map(([k, t, key]) => [k, t, keyed(key)]), l.size === 1 ? [...l][0] : '', align_); };
   $('p-list').onclick = () => menu($('p-list'), '', [['ul', 'Bullets'], ['ol', 'Numbers']], '', list_);
   // ---- The table under the cursor can grow and shrink. A small bar above it holds the numbers of rows and columns.
   const cell_ = () => { const s = getSelection(), n = s.rangeCount && s.anchorNode, c = (n?.nodeType === 3 ? n.parentElement : n)?.closest?.('td'); return c && page_.contains(c) ? c : null; };
@@ -3754,7 +3784,7 @@ const Papers = (() => {
   // The shortcuts: what they do, the keys, and the button that does the same. Windows has Ctrl for Command and Alt for Option.
   const KEYS = [
     ['Text'], ['Bold', '⌘B', 'p-b'], ['Italic', '⌘I', 'p-i'], ['Superscript', '⌘.', 'p-sup'], ['Subscript', '⌘,', 'p-sub'], ['Copy the format', '⌥⌘C'], ['Put the format on other text', '⌥⌘V'],
-    ['Paragraphs'], ['Text', '⌥⌘0'], ['Heading 1, 2, 3', '⌥⌘1, 2, 3'], ['Numbered list', '⇧⌘7'], ['Bullets', '⇧⌘8'], ['Indent, or take it back', 'Tab, ⇧Tab'], ['Page break', '⌘↩'], ['Blank page', '⇧⌘↩'],
+    ['Paragraphs'], ['Text', '⌥⌘0'], ['Heading 1, 2, 3', '⌥⌘1, 2, 3'], ['Numbered list', '⇧⌘7'], ['Bullets', '⇧⌘8'], ['Align left, center, right', '⌘L, ⌘E, ⌘R'], ['Justify', '⌘J'], ['Indent, or take it back', 'Tab, ⇧Tab'], ['Page break', '⌘↩'], ['Blank page', '⇧⌘↩'],
     ['Paper'], ['Equation', '⌥⌘E', 'p-eq'], ['Cite a work from Zotero', '⌥⌘R', 'p-cite'], ['Comment', '⌥⌘M'], ['Suggesting on or off', '⇧⌘E'], ['Find and replace', '⌘F'],
     ['App'], ['Undo', '⌘Z', 'p-undo'], ['Redo', '⇧⌘Z', 'p-redo'], ['Save', '⌘S'], ['Save as', '⇧⌘S'], ['Zoom in, zoom out, 100%', '⌘+, ⌘−, ⌘0'], ['Close what is in front', '⌘W'], ['This list', '⌘/'],
   ];

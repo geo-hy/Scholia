@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.25.4: align and justify paragraphs, and line breaks in comments
+
+- Write: a button in the toolbar aligns the selected paragraphs to the left, the center, the right or both margins (⌘L, ⌘E, ⌘R, ⌘J; Ctrl on Windows). It is kept in the Word file.
+- Write: comments show their line breaks, both those from Word and those written in the app.
+
 ## 2026-12-31, version 0.25.3: line numbers stay with their lines, and new captions in the list of figures
 
 - Write: when typing made a paragraph longer or shorter, the line numbers below it followed a moment later, which looked like a tremble. They move together with the text now.

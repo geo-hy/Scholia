@@ -197,7 +197,7 @@ const DOCX = (() => {
       for (const n of nums.children) if (n.localName === 'num') formats.set(val(n, 'numId'), kinds.get(val(kid(n, 'abstractNumId'))));
     }
     const notes = new Map(), talk = threads(part(near('comments.xml')), part(near('commentsExtended.xml')));
-    for (const c of part(near('comments.xml'))?.documentElement.children || []) notes.set(val(c, 'id'), { ...talk.get(val(c, 'id')), at: val(c, 'date'), who: val(c, 'author'), text: [...c.children].map(p => p.textContent).join('\n') });
+    for (const c of part(near('comments.xml'))?.documentElement.children || []) notes.set(val(c, 'id'), { ...talk.get(val(c, 'id')), at: val(c, 'date'), who: val(c, 'author'), text: [...c.children].map(p => { let s = ''; for (const n of p.getElementsByTagName('*')) s += n.localName === 't' ? n.textContent : /^(br|cr)$/.test(n.localName) ? '\n' : n.localName === 'tab' && n.parentNode.localName === 'r' ? ' ' : n.localName === 'noBreakHyphen' ? '-' : ''; return s; }).join('\n') });
     const feet = new Map();
     for (const c of part(near('footnotes.xml'))?.documentElement.children || []) feet.set(val(c, 'id'), c.textContent.trim());
     const refs = {}, info = { changes: 0, comments: notes.size, footnotes: Math.max(0, feet.size - 2), objects: 0 };
@@ -466,8 +466,8 @@ const DOCX = (() => {
     function ppr(e, made) {
       let p = e.dataset.ppr;
       if (!p) return made ? `<w:pPr>${made}</w:pPr>` : '';
-      // A paragraph that has only an indent of its own keeps the style of its sort.
-      if (made && /^<w:pPr><w:ind [^>]*\/><\/w:pPr>$/.test(p)) return p.replace('<w:pPr>', `<w:pPr>${made}`);
+      // A paragraph that has only an indent or an alignment of its own keeps the style of its sort.
+      if (made && /^<w:pPr>(<w:ind [^>]*\/>)?(<w:jc [^>]*\/>)?<\/w:pPr>$/.test(p)) return p.replace('<w:pPr>', `<w:pPr>${made}`);
       // A paragraph that was split in two must not repeat a section break.
       if (/<w:sectPr/.test(p)) { if (seen.has(p)) p = p.replace(/<w:sectPr[\s\S]*<\/w:sectPr>/, ''); seen.add(p); }
       return p;
@@ -476,7 +476,7 @@ const DOCX = (() => {
     const block = e => /^(P|DIV|H\d|UL|OL|TABLE|FIGURE|BLOCKQUOTE|SECTION|PRE)$/.test(e.tagName);
     function blocks(node) {
       let out = '', loose = null;
-      const flush = () => { if (loose) { const s = inline(loose); if (s) out += `<w:p>${s}</w:p>`; loose = null; } };
+      const flush = () => { if (loose) { const s = inline(loose); const j = /^T[DH]$/.test(node.tagName) && { left: 'left', center: 'center', right: 'right', justify: 'both' }[node.style.textAlign]; if (s) out += `<w:p>${j ? `<w:pPr><w:jc w:val="${j}"/></w:pPr>` : ''}${s}</w:p>`; loose = null; } };
       for (const c of node.childNodes) {
         if (c.nodeType === 3 ? c.data.trim() : c.nodeType === 1 && !block(c)) { (loose ||= document.createElement('p')).append(c.cloneNode(true)); continue; }
         if (c.nodeType !== 1) continue;
