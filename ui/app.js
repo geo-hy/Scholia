@@ -249,7 +249,7 @@ function menu(from, title, items, now, pick) {
     if (i[2]) { const t = el('span', 'two', i[1]); t.append(el('small', '', i[2])); b.append(t); } else b.append(i[1]);
     b.setAttribute('role', 'menuitemradio');
     b.setAttribute('aria-checked', i[0] === now);
-    b.onclick = () => { box.hidePopover(); if (i[0] !== now) pick(i[0]); };
+    b.onclick = () => { box.hidePopover(); if (i[0] !== now || from.dataset.again) pick(i[0]); };
     return b;
   }));
   box.showPopover();

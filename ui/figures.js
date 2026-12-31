@@ -16,11 +16,11 @@ const Figures = (() => {
     note: ['Note', { fill: 'none', line: 'none', ink: '#843C0C' }],
     link: ['Line', { fill: 'none', line: '#000000', ink: '#843C0C' }],
   };
-  // Widths, the size of letters asked for, and the greatest height, from the guides for authors of AGU and Nature.
+  // Widths, the size of letters asked for, and the greatest height, from the guides for authors of AGU and Nature. The last number is the height to start with.
   const PAGES = {
-    'agu-2': ['AGU, full width', 190, 8, 230], 'agu-1': ['AGU, one column', 95, 8, 230],
-    'nature-2': ['Nature, two columns', 183, 7, 170], 'nature-1': ['Nature, one column', 89, 7, 170],
-    slide: ['Slide, 16:9', 254, 14, 0], own: ['Own size', 0, 8, 0],
+    'agu-2': ['AGU, full width', 190, 8, 230, 110], 'agu-1': ['AGU, one column', 95, 8, 230, 70],
+    'nature-2': ['Nature, two columns', 183, 7, 170, 110], 'nature-1': ['Nature, one column', 89, 7, 170, 70],
+    slide: ['Slide, 16:9', 254, 14, 0, 142.9], own: ['Own size', 0, 8, 0],
   };
   const LEAST = { agu: [6, 'AGU asks for about 8 pt, and 6 pt for subscripts'], nature: [5, 'Nature asks for 5 to 7 pt'] };
   const SIZES = { rect: [36, 12], round: [60, 40], cube: [36, 13], can: [36, 12], ellipse: [10, 10], arrow: [12, 14], brace: [5, 30], text: [36, 5] };
@@ -483,9 +483,11 @@ const Figures = (() => {
     }
     if (!o) {
       const p = el_('select'); p.setAttribute('aria-label', 'Size of the page');
+      // The same template again puts back its size.
+      p.dataset.again = 1;
       p.append(...Object.entries(PAGES).map(([k, v]) => new Option(v[1] ? `${v[0]}, ${v[1]} mm` : v[0], k)));
       p.value = d.page;
-      p.onchange = () => act(() => { const v = PAGES[p.value]; d.page = p.value; if (v[1]) fit_page(v[1], v[2]); });
+      p.onchange = () => act(() => { const v = PAGES[p.value]; d.page = p.value; if (v[1]) fit_page(v[1], v[2], v[4]); });
       part('Page', p, row(number('Width, mm', d.w, 20, 400, 1, v => { d.w = v; d.page = 'own'; }), number('Height, mm', d.h, 10, 400, 1, v => { d.h = v; })), press('Fit the height to the drawing', false, () => { if (d.items.length) act(fit_height); }));
       part('Usual look', row(number('Text, pt', d.size, 3, 72, .5, v => { d.size = v; fit_text(d.items); }), number('Line, pt', d.lw, .25, 6, .25, v => { d.lw = v; })));
     }
@@ -502,15 +504,18 @@ const Figures = (() => {
     if (all.length > 12) c.append(el_('p', 'small', `And ${all.length - 12} more`));
   }
   // Another journal: the whole drawing takes the new width, and the letters its size.
-  function fit_page(w, size) {
+  // A template sets the width and the height, also when they were changed by hand. The page is only higher where the drawing needs it.
+  function fit_page(w, size, h) {
     const k = w / d.w, f = size / d.size;
-    d.w = w; d.h = Math.max(10, d.h * k); d.size = size;
+    d.w = w; d.size = size;
     for (const o of d.items) {
       if (o.t === 'line') { for (const e of [o.a, o.b]) if (!e.id) { e.x *= k; e.y *= k; } else if (e.k) e.k *= k; for (const x of ['m', 'lx', 'ly']) if (o[x]) o[x] *= k; }
       else { for (const x of 'xywh') o[x] *= k; if (o.deep) o.deep *= k; }
       if (o.size) o.size = Math.round(o.size * f * 2) / 2;
     }
     fit_text(d.items);
+    const low = Math.max(0, ...d.items.map(o => { const b = bounds(d, o); return b.y + b.h; }));
+    d.h = low + 2 > h ? Math.ceil(low + 2) : h;
     zoom_fit();
   }
   function fit_height() { const b = d.items.map(o => bounds(d, o)), y0 = Math.min(...b.map(b => b.y)), y1 = Math.max(...b.map(b => b.y + b.h)), up = 2 - y0; for (const o of d.items) shift(o, 0, up); d.h = Math.max(10, Math.ceil(y1 - y0 + 4)); }

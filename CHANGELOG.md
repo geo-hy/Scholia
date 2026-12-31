@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.20.4: page templates in figures
+
+- A page template now always sets its width and height, also after you changed them by hand, and also when you choose the same one again. The page is only higher where the drawing needs it.
+
 ## 2026-12-31, version 0.20.3: bold formulas and line spacing in figures
 
 - B makes formulas bold too, for the whole shape or, while you write, for the formula at the cursor. Command B does the same.
