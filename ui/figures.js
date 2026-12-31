@@ -1,0 +1,853 @@
+'use strict';
+// Draws the concept figures of a paper: a few shapes, lines that hold on to them, words and formulas.
+// Places and sizes are in millimetres on the printed page, letters and lines in points, so what is seen is what is printed.
+const Figures = (() => {
+  const PT = 25.4 / 72, PX = 96 / 25.4, W3 = 'http://www.w3.org/2000/svg';
+  const ROLES = {
+    data: ['Data', { fill: '#F2F2F2', line: '#000000', ink: '#000000' }],
+    model: ['Model', { fill: '#FBE5D6', line: '#A5490B', ink: '#000000' }],
+    step: ['Step', { fill: '#FFFFFF', line: '#000000', ink: '#000000' }],
+    result: ['Result', { fill: '#DAE3F3', line: '#2F5597', ink: '#000000' }],
+    more: ['Extra 1', { fill: '#E2F0D9', line: '#548235', ink: '#000000' }],
+    key: ['Extra 2', { fill: '#FFF2CC', line: '#BF9000', ink: '#000000' }],
+    frame: ['Frame', { fill: 'none', line: '#2F5597', ink: '#000000' }],
+    flow: ['Big arrow', { fill: '#B4C7E7', line: 'none', ink: '#000000' }],
+    text: ['Text', { fill: 'none', line: 'none', ink: '#000000' }],
+    note: ['Note', { fill: 'none', line: 'none', ink: '#843C0C' }],
+    link: ['Line', { fill: 'none', line: '#000000', ink: '#843C0C' }],
+  };
+  // Widths, the size of letters asked for, and the greatest height, from the guides for authors of AGU and Nature.
+  const PAGES = {
+    'agu-2': ['AGU, full width', 190, 8, 230], 'agu-1': ['AGU, one column', 95, 8, 230],
+    'nature-2': ['Nature, two columns', 183, 7, 170], 'nature-1': ['Nature, one column', 89, 7, 170],
+    slide: ['Slide, 16:9', 254, 14, 0], own: ['Own size', 0, 8, 0],
+  };
+  const LEAST = { agu: [6, 'AGU asks for about 8 pt, and 6 pt for subscripts'], nature: [5, 'Nature asks for 5 to 7 pt'] };
+  const SIZES = { rect: [36, 12], round: [60, 40], cube: [36, 13], can: [36, 12], ellipse: [10, 10], arrow: [12, 14], brace: [5, 30], text: [36, 5] };
+  const esc_ = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const now = () => Math.floor(Date.now() / 1000);
+  const n_ = x => +x.toFixed(3), uid = () => crypto.randomUUID().slice(0, 8), copy = x => JSON.parse(JSON.stringify(x));
+
+  // ---- Formulas become outlines, so they look the same everywhere.
+  const maths = new Map();
+  let jax = null;
+  const load_math = () => jax ||= new Promise((ok, no) => {
+    window.MathJax = { startup: { typeset: false }, svg: { fontCache: 'none' }, options: { enableMenu: false, enableAssistiveMml: false } };
+    const s = document.createElement('script');
+    s.src = 'math/tex-svg.js';
+    s.onload = () => window.MathJax.startup.promise.then(ok, no);
+    s.onerror = () => no(new Error('The formulas could not be loaded.'));
+    document.head.append(s);
+  });
+  function math(tex) {
+    if (maths.has(tex)) return maths.get(tex);
+    if (!window.MathJax?.tex2svg) return null;
+    let got = { bad: true };
+    try {
+      const s = window.MathJax.tex2svg(tex, { display: false }).querySelector('svg');
+      if (!s.querySelector('[data-mml-node="merror"]')) {
+        const [, y, w, h] = s.getAttribute('viewBox').split(' ').map(Number);
+        got = { w: w / 1000, up: -y / 1000, down: (h + y) / 1000, body: [...s.childNodes].map(c => new XMLSerializer().serializeToString(c)).join('').replace(/ (xmlns(:\w+)?|data-[\w-]+|aria-[\w-]+|role|focusable)="[^"]*"/g, '') };
+      }
+    } catch {}
+    maths.set(tex, got);
+    return got;
+  }
+  const has_math = d => /\$[^$\n]+\$/.test(JSON.stringify(d.items));
+
+  // ---- Words: paragraphs of runs { t, b, i, v, c }. v is 1 for raised and -1 for lowered letters.
+  const pen = document.createElement('canvas').getContext('2d'), wide = new Map();
+  function width(t, b, i) {
+    const k = `${b ? 1 : 0}${i ? 1 : 0}${t}`;
+    if (!wide.has(k)) { pen.font = `${i ? 'italic ' : ''}${b ? 'bold ' : ''}100px Arial, Helvetica, "PingFang SC", "Microsoft YaHei", sans-serif`; wide.set(k, pen.measureText(t).width / 100); }
+    return wide.get(k);
+  }
+  const plain = p => (p || []).map(r => r.map(x => x.t).join('')).join('\n');
+  const CJK = /[\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF]/;
+  // Letters that Arial does not have stand alone, so that the PDF keeps Arial for all others.
+  const FAR = /([^\u0000-\u024F\u02C6-\u02DD\u0370-\u03FF\u0400-\u045F\u1E00-\u1EFF\u2010-\u203A\u20AC\u2122\u2190-\u2195\u2202-\u221E\u2248\u2260-\u2265]+)/;
+  // Breaks the words into lines. Everything is in millimetres.
+  function flow(paras, room, size, bold) {
+    const lines = [];
+    for (const runs of paras) {
+      const bullet = runs[0]?.t.startsWith('• '), hang = bullet ? width('• ', 0, 0) * size : 0;
+      // Chunks that must not be broken: pieces without a space between them.
+      const chunks = [];
+      let last = null;
+      runs.forEach((r, n) => {
+        const b = !!(r.b || bold), s = r.v ? size * .75 : size;
+        for (const part of (bullet && !n ? r.t.slice(2) : r.t).split(/(\$[^$\n]+\$)/)) {
+          if (!part) continue;
+          const m = /^\$[^$\n]+\$$/.test(part) ? math(part.slice(1, -1)) : null;
+          if (m && !m.bad) { const o = { m, s, w: m.w * s, r }; if (last) last.push(o); else chunks.push(last = [o]); continue; }
+          for (const w of part.split(/(\s+)/)) {
+            if (!w) continue;
+            if (/^\s+$/.test(w)) { chunks.push(Object.assign([{ t: w.replace(/\s/g, ' '), b, i: r.i, s, r, w: width(' ', b, r.i) * w.length * s }], { gap: true })); last = null; continue; }
+            for (const t of w.split(/([\u2E80-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF\uFF00-\uFFEF])/)) {
+              if (!t) continue;
+              const o = { t, b, i: r.i, s, r, w: width(t, b, r.i) * s };
+              if (CJK.test(t)) { chunks.push([o]); last = null; } else if (last) last.push(o); else chunks.push(last = [o]);
+            }
+          }
+        }
+      });
+      let line = [], at = 0;
+      const end = () => { while (line.length && line.at(-1).t === ' '.repeat(line.at(-1).t?.length || 0) && line.at(-1).t) at -= line.pop().w; lines.push({ segs: line, w: at + hang, hang, bullet: bullet && !lines.some(l => l.of === runs) && size, of: runs }); line = []; at = 0; };
+      for (const c of chunks) {
+        const w = c.reduce((n, o) => n + o.w, 0);
+        if (c.gap && !line.length) continue;
+        if (!c.gap && line.length && at + w > room - hang + .01) end();
+        line.push(...c); at += w;
+      }
+      end();
+    }
+    let y = 0;
+    for (const l of lines) {
+      const ms = l.segs.filter(o => o.m), up = Math.max(.93 * size, ...ms.map(o => o.m.up * o.s + .06 * size)), down = Math.max(.27 * size, ...ms.map(o => o.m.down * o.s + .06 * size));
+      l.y = y + up; y += up + down;
+    }
+    return { lines, h: y, w: Math.max(0, ...lines.map(l => l.w)) };
+  }
+  function words(f, x, y, room, align, ink) {
+    let out = '';
+    for (const l of f.lines) {
+      const free = room - l.w;
+      let at = x + (align === 'left' ? 0 : align === 'right' ? free : free / 2);
+      const by = y + l.y, say_ = (t, x, dy, s, o) => {
+        for (const p of t.split(FAR)) { if (!p) continue; out += `<text x="${n_(x)}" y="${n_(by + dy)}" font-size="${n_(s)}"${FAR.test(p) ? ` font-family="'Hiragino Sans GB','Microsoft YaHei',Arial"` : ''}${o.b ? ' font-weight="bold"' : ''}${o.i ? ' font-style="italic"' : ''} fill="${o.r?.c || ink}" xml:space="preserve">${esc_(p)}</text>`; x += width(p, o.b, o.i) * s; }
+      };
+      if (l.bullet) say_('•', at, 0, l.bullet, {});
+      at += l.hang;
+      for (let i = 0; i < l.segs.length; i++) {
+        const o = l.segs[i];
+        if (o.m) { out += `<svg x="${n_(at)}" y="${n_(by - o.m.up * o.s)}" width="${n_(o.w)}" height="${n_((o.m.up + o.m.down) * o.s)}" viewBox="0 ${n_(-o.m.up * 1000)} ${n_(o.m.w * 1000)} ${n_((o.m.up + o.m.down) * 1000)}" overflow="visible">${o.m.body.replaceAll('currentColor', o.r.c || ink)}</svg>`; at += o.w; continue; }
+        let t = o.t, w = o.w;
+        while (l.segs[i + 1] && !l.segs[i + 1].m && l.segs[i + 1].r === o.r) { t += l.segs[++i].t; w += l.segs[i].w; }
+        say_(t, at, o.r.v ? (o.r.v > 0 ? -.33 : .16) * o.s / .75 : 0, o.s, o);
+        at += w;
+      }
+    }
+    return out;
+  }
+
+  // ---- Shapes
+  const deep = o => o.t === 'cube' ? Math.min(4, Math.min(o.w, o.h) * .25) : 0;
+  const cap = o => Math.min(3, (o.dir ? o.h : o.w) * .1, (o.dir ? o.w : o.h) * .25);
+  const look = (d, o, k) => o[k] || d.styles[o.role]?.[k] || ROLES[o.role][1][k];
+  const size_ = (d, o) => (o.size || d.size) * PT;
+  function shape(o) {
+    const { x, y, w, h } = o, d = deep(o), p = (...a) => a.map(v => typeof v === 'number' ? n_(v) : v).join(' ');
+    if (o.t === 'rect') return [['b', `M${p(x, y)}H${n_(x + w)}V${n_(y + h)}H${n_(x)}Z`]];
+    if (o.t === 'round') { const r = Math.min(3, w / 4, h / 4); return [['b', `M${p(x + r, y)}H${n_(x + w - r)}A${p(r, r, 0, 0, 1, x + w, y + r)}V${n_(y + h - r)}A${p(r, r, 0, 0, 1, x + w - r, y + h)}H${n_(x + r)}A${p(r, r, 0, 0, 1, x, y + h - r)}V${n_(y + r)}A${p(r, r, 0, 0, 1, x + r, y)}Z`]]; }
+    if (o.t === 'cube') return [['b', `M${p(x, y + d)}L${p(x + d, y)}H${n_(x + w)}V${n_(y + h - d)}L${p(x + w - d, y + h)}H${n_(x)}Z`], ['l', `M${p(x, y + d)}H${n_(x + w - d)}V${n_(y + h)}M${p(x + w - d, y + d)}L${p(x + w, y)}`]];
+    if (o.t === 'ellipse') return [['b', `M${p(x, y + h / 2)}A${p(w / 2, h / 2, 0, 1, 1, x + w, y + h / 2)}A${p(w / 2, h / 2, 0, 1, 1, x, y + h / 2)}Z`]];
+    if (o.t === 'can') {
+      const c = cap(o);
+      return o.dir ? [['b', `M${p(x, y + c)}A${p(w / 2, c, 0, 0, 1, x + w, y + c)}V${n_(y + h - c)}A${p(w / 2, c, 0, 0, 1, x, y + h - c)}Z`], ['l', `M${p(x, y + c)}A${p(w / 2, c, 0, 0, 0, x + w, y + c)}`]]
+        : [['b', `M${p(x + c, y)}H${n_(x + w - c)}A${p(c, h / 2, 0, 0, 1, x + w - c, y + h)}H${n_(x + c)}A${p(c, h / 2, 0, 0, 1, x + c, y)}Z`], ['l', `M${p(x + w - c, y)}A${p(c, h / 2, 0, 0, 0, x + w - c, y + h)}`]];
+    }
+    // The others are drawn to the right and then turned.
+    const k = o.dir || 0, [a, b] = k % 2 ? [h, w] : [w, h], at = (u, v) => { const [s, t] = [[u, v], [w - v, u], [w - u, h - v], [v, h - u]][k]; return p(x + s, y + t); };
+    if (o.t === 'arrow') { const e = Math.min(b * .5, a * .6); return [['b', `M${at(0, b * .25)}L${at(a - e, b * .25)}L${at(a - e, 0)}L${at(a, b / 2)}L${at(a - e, b)}L${at(a - e, b * .75)}L${at(0, b * .75)}Z`]]; }
+    if (o.t === 'brace') { const r = Math.min(a / 2, b / 6), m = a / 2; return [['l', `M${at(0, 0)}Q${at(m, 0)} ${at(m, r)}L${at(m, b / 2 - r)}Q${at(m, b / 2)} ${at(a, b / 2)}Q${at(m, b / 2)} ${at(m, b / 2 + r)}L${at(m, b - r)}Q${at(m, b)} ${at(0, b)}`]]; }
+    return [];
+  }
+  // Where the words of a shape stand: on the front of a cube, beside the end of a cylinder.
+  function inside(o) {
+    const pad = Math.min(1, o.w * .06, o.h * .1), d = deep(o), c = o.t === 'can' ? cap(o) : 0;
+    let [x, y, w, h] = [o.x, o.y, o.w, o.h];
+    if (d) { y += d; w -= d; h -= d; }
+    if (c) { if (o.dir) { y += 2 * c; h -= 2.6 * c; } else { x += c * .5; w -= 2.7 * c; } }
+    if (o.t === 'ellipse') { x += w * .12; w *= .76; y += h * .12; h *= .76; }
+    if (o.t === 'text') return { x, y, w, h };
+    return { x: x + pad, y: y + pad, w: Math.max(1, w - 2 * pad), h: Math.max(1, h - 2 * pad) };
+  }
+  function lettering(d, o) {
+    if (!plain(o.p).trim()) return null;
+    const r = inside(o), side = !!o.up, room = side ? r.h : r.w, f = flow(o.p, room, size_(d, o), o.bold);
+    return { r, f, room, tall: side ? r.w : r.h, side };
+  }
+  function lettered(d, o) {
+    const l = lettering(d, o);
+    if (!l) return '';
+    const { r, f, room, tall, side } = l, top = o.va === 'top' || o.t === 'text' && !side ? 0 : (tall - f.h) / 2, ink = look(d, o, 'ink'), align = o.align || (o.t === 'text' ? 'left' : 'center');
+    if (!side) return words(f, r.x, r.y + top, room, align, ink);
+    const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    return `<g transform="translate(${n_(cx)} ${n_(cy)}) rotate(${o.up > 0 ? 90 : -90})">${words(f, -room / 2, -tall / 2 + top, room, align, ink)}</g>`;
+  }
+  const dashes = (o, w) => o.dash ? ` stroke-dasharray="${n_(w * 3.2)} ${n_(w * 2.4)}"` : '';
+  function drawn(d, o, bare) {
+    if (o.t === 'line') return lined(d, o, bare);
+    if (o.t === 'image') return `<image x="${n_(o.x)}" y="${n_(o.y)}" width="${n_(o.w)}" height="${n_(o.h)}" preserveAspectRatio="none" href="${o.src}"/>`;
+    const fill = look(d, o, 'fill'), line = look(d, o, 'line'), w = (o.lw || d.lw) * PT;
+    return shape(o).map(([k, p]) => `<path d="${p}" fill="${k === 'b' ? fill : 'none'}"${line === 'none' ? '' : ` stroke="${line}" stroke-width="${n_(w)}" stroke-linejoin="round"${dashes(o, w)}`}/>`).join('') + (bare ? '' : lettered(d, o));
+  }
+
+  // ---- Lines. An end is a place { x, y }, or a shape { id, s } with a side, or without one: then the nearer side is taken.
+  const DIR = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
+  const heart = o => { const c = deep(o); return [o.x + (o.w - c) / 2, o.y + (o.h + c) / 2]; };
+  function port(o, s) {
+    const [cx, cy] = heart(o);
+    return { n: [cx, o.y], s: [cx, o.y + o.h], w: [o.x, cy], e: [o.x + o.w, cy] }[s];
+  }
+  function ends(d, l) {
+    const A = l.a.id && d.items.find(o => o.id === l.a.id), B = l.b.id && d.items.find(o => o.id === l.b.id);
+    const box = (o, e) => o || { x: e.x, y: e.y, w: 0, h: 0 }, a = box(A, l.a), b = box(B, l.b);
+    const down = Math.max(b.y - a.y - a.h, a.y - b.y - b.h), over = Math.max(b.x - a.x - a.w, a.x - b.x - b.w), up = down >= over;
+    const [ax, ay] = A ? heart(A) : [l.a.x, l.a.y], [bx, by] = B ? heart(B) : [l.b.x, l.b.y];
+    const sa = l.a.s || (up ? by >= ay ? 's' : 'n' : bx >= ax ? 'e' : 'w'), sb = l.b.s || (up ? by >= ay ? 'n' : 's' : bx >= ax ? 'w' : 'e');
+    return { p: A ? port(A, sa) : [l.a.x, l.a.y], q: B ? port(B, sb) : [l.b.x, l.b.y], sa, sb };
+  }
+  function route(d, l) {
+    const { p, q, sa, sb } = ends(d, l), G = 4, m = l.m || 0, V = s => s === 'n' || s === 's';
+    if (l.kind === 'straight') return { pts: [p, q] };
+    let pts, hold = null;
+    if (V(sa) === V(sb)) {
+      const v = V(sa), i = v ? 1 : 0, j = 1 - i, sg = DIR[sa][i], sh = DIR[sb][i], P = (a, c) => v ? [c, a] : [a, c];
+      if (sg !== sh && (q[i] - p[i]) * sg > .5) {
+        const lo = Math.min(p[i], q[i]) + .3, hi = Math.max(p[i], q[i]) - .3, k = Math.max(lo, Math.min(hi, (p[i] + q[i]) / 2 + m));
+        pts = Math.abs(p[j] - q[j]) < .05 ? [p, q] : [p, P(k, p[j]), P(k, q[j]), q];
+        if (pts.length > 2) hold = [P(k, (p[j] + q[j]) / 2), i];
+      } else if (sg !== sh) {
+        const a = p[i] + sg * G, b = q[i] + sh * G, c = (p[j] + q[j]) / 2 + m;
+        pts = [p, P(a, p[j]), P(a, c), P(b, c), P(b, q[j]), q];
+        hold = [P((a + b) / 2, c), j];
+      } else {
+        const k = (sg > 0 ? Math.max(p[i], q[i]) + G : Math.min(p[i], q[i]) - G) + m;
+        pts = [p, P(k, p[j]), P(k, q[j]), q];
+        hold = [P(k, (p[j] + q[j]) / 2), i];
+      }
+    } else {
+      const v = V(sa), c = v ? [p[0], q[1]] : [q[0], p[1]], a = DIR[sa], b = DIR[sb];
+      if ((c[0] - p[0]) * a[0] + (c[1] - p[1]) * a[1] > 0 && (c[0] - q[0]) * b[0] + (c[1] - q[1]) * b[1] > 0) pts = [p, c, q];
+      else { const e = [p[0] + a[0] * G, p[1] + a[1] * G], f = [q[0] + b[0] * G, q[1] + b[1] * G]; pts = v ? [p, e, [f[0], e[1]], [f[0], q[1]], q] : [p, e, [e[0], f[1]], [q[0], f[1]], q]; }
+    }
+    return { pts: pts.filter((x, i) => !i || Math.hypot(x[0] - pts[i - 1][0], x[1] - pts[i - 1][1]) > .01), hold };
+  }
+  // The words of a line stand beside its longest part.
+  function beside(d, l, pts) {
+    let best = [0, 0], long = -1;
+    for (let i = 1; i < pts.length; i++) { const n = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) * (pts[i][0] === pts[i - 1][0] ? 1.5 : 1); if (n > long) { long = n; best = [i - 1, i]; } }
+    const [a, b] = best.map(i => pts[i]), f = flow(l.p, 60, size_(d, l), l.bold), flat = Math.abs(a[1] - b[1]) < Math.abs(a[0] - b[0]);
+    const x = (a[0] + b[0]) / 2 + (flat ? -f.w / 2 : 1.4) + (l.lx || 0), y = (a[1] + b[1]) / 2 + (flat ? -f.h - .8 : -f.h / 2) + (l.ly || 0);
+    return { f, x, y, w: f.w, h: f.h };
+  }
+  function lined(d, l, bare) {
+    const { pts } = route(d, l), w = (l.lw || d.lw) * PT, c = look(d, l, 'line'), len = Math.max(1.7, w * 4.2);
+    let heads = '';
+    const line = pts.map(p => [...p]);
+    for (const [on, i, k] of [[l.ha, 0, 1], [l.hb !== false, line.length - 1, line.length - 2]]) if (on && line.length > 1) {
+      const [x, y] = pts[i], from = pts[k], n = Math.hypot(x - from[0], y - from[1]) || 1, u = [(x - from[0]) / n, (y - from[1]) / n], e = Math.min(len, n * .7);
+      line[i] = [x - u[0] * e * .8, y - u[1] * e * .8];
+      heads += `<path d="M${n_(x)} ${n_(y)}L${n_(x - u[0] * e - u[1] * e * .38)} ${n_(y - u[1] * e + u[0] * e * .38)}L${n_(x - u[0] * e + u[1] * e * .38)} ${n_(y - u[1] * e - u[0] * e * .38)}Z" fill="${c}"/>`;
+    }
+    let out = `<path d="M${line.map(p => p.map(n_).join(' ')).join('L')}" fill="none" stroke="${c}" stroke-width="${n_(w)}" stroke-linejoin="round"${dashes(l, w)}/>${heads}`;
+    if (!bare && plain(l.p).trim()) { const b = beside(d, l, pts); out += words(b.f, b.x, b.y, b.w, 'left', look(d, l, 'ink')); }
+    return out;
+  }
+  function bounds(d, o) {
+    if (o.t !== 'line') return { x: o.x, y: o.y, w: o.w, h: o.h };
+    const p = route(d, o).pts, xs = p.map(a => a[0]), ys = p.map(a => a[1]);
+    if (plain(o.p).trim()) { const b = beside(d, o, p); xs.push(b.x, b.x + b.w); ys.push(b.y, b.y + b.h); }
+    const x = Math.min(...xs), y = Math.min(...ys);
+    return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  }
+
+  // ---- The finished figure
+  const svg = (d, white) => `<svg xmlns="${W3}" width="${n_(d.w)}mm" height="${n_(d.h)}mm" viewBox="0 0 ${n_(d.w)} ${n_(d.h)}" font-family="Arial">${white ? '<rect width="100%" height="100%" fill="#fff"/>' : ''}${d.items.map(o => drawn(d, o)).join('')}</svg>`;
+  const ready = async d => { if (has_math(d)) await load_math(); };
+  // The resolution is written into the picture, so that Word and journals see its true size.
+  function with_dpi(raw, dpi) {
+    const c = new Uint8Array(21), v = new DataView(c.buffer), per = Math.round(dpi / .0254);
+    v.setUint32(0, 9); c.set([112, 72, 89, 115], 4); v.setUint32(8, per); v.setUint32(12, per); c[16] = 1;
+    let crc = -1;
+    for (const b of c.subarray(4, 17)) { crc ^= b; for (let i = 0; i < 8; i++) crc = crc & 1 ? (crc >>> 1) ^ 0xEDB88320 : crc >>> 1; }
+    v.setUint32(17, ~crc >>> 0);
+    const out = new Uint8Array(raw.length + 21);
+    out.set(raw.subarray(0, 33)); out.set(c, 33); out.set(raw.subarray(33), 54);
+    return out;
+  }
+  const b64 = raw => { let s = ''; for (let i = 0; i < raw.length; i += 32768) s += String.fromCharCode(...raw.subarray(i, i + 32768)); return btoa(s); };
+  async function png(d, dpi) {
+    await ready(d);
+    const u = URL.createObjectURL(new Blob([svg(d, true)], { type: 'image/svg+xml' })), i = new Image(), c = document.createElement('canvas');
+    try {
+      await new Promise((ok, no) => { i.onload = ok; i.onerror = () => no(new Error('The figure could not be drawn.')); i.src = u; });
+      c.width = Math.round(d.w / 25.4 * dpi); c.height = Math.round(d.h / 25.4 * dpi);
+      const x = c.getContext('2d'), put = () => x.drawImage(i, 0, 0, c.width, c.height);
+      put();
+      // Some engines are late with pictures inside a drawing.
+      if (d.items.some(o => o.t === 'image')) { await new Promise(r => setTimeout(r, 250)); put(); }
+      const b = await new Promise(r => c.toBlob(r, 'image/png'));
+      if (!b) throw new Error('The figure is too large for a picture of this resolution.');
+      return b64(with_dpi(new Uint8Array(await b.arrayBuffer()), dpi));
+    } finally { URL.revokeObjectURL(u); }
+  }
+
+  // ---- What a journal would send back
+  function checks(d) {
+    const out = [], kind = d.page?.split('-')[0], least = LEAST[kind], P = PAGES[d.page], some = (o, text) => out.push({ id: o?.id, text });
+    const name = o => { const t = plain(o.p).replace(/\s+/g, ' ').trim(); return t ? `“${t.length > 24 ? t.slice(0, 23) + '…' : t}”` : o.t === 'line' ? 'A line' : 'A shape'; };
+    if (P?.[3] && d.h > P[3] + .01) some(null, `The page is higher than ${P[3]} mm`);
+    for (const o of d.items) {
+      const pt = o.size || d.size, b = bounds(d, o);
+      if (plain(o.p).trim()) {
+        const s = o.p.flat().some(r => r.v) ? pt * .75 : pt;
+        if (least && s < least[0] - .01) some(o, `${name(o)} has ${+s.toFixed(1)} pt. ${least[1]}`);
+        if (o.t !== 'line' && o.t !== 'text') { const l = lettering(d, o); if (l && (l.f.h > l.tall + .3 || l.f.w > l.room + .3)) some(o, `${name(o)} does not fit its shape`); }
+        for (const [, tex] of plain(o.p).matchAll(/\$([^$\n]+)\$/g)) if (math(tex)?.bad) some(o, `The formula ${tex} has a mistake`);
+      }
+      if (o.t === 'line' && (!o.a.id || !o.b.id)) some(o, `${name(o)} has a loose end`);
+      if (b.x < -.1 || b.y < -.1 || b.x + b.w > d.w + .1 || b.y + b.h > d.h + .1) some(o, `${name(o)} runs over the page`);
+    }
+    return out;
+  }
+
+  // ---- The page where it is drawn
+  let d = null, sel = new Set(), tool = 'pick', zoom = 1, past = [], ahead = [], dirty = false, timer = 0, writing = null, clip = [], guides = [], band = null, hover = null, from_paper = false, saving_ = Promise.resolve();
+  const one = () => sel.size === 1 ? d.items.find(o => sel.has(o.id)) : null, chosen = () => d.items.filter(o => sel.has(o.id));
+  const I = (p, f) => `<svg viewBox="0 0 20 20" width="20" height="20" fill="${f || 'none'}" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${p}</svg>`;
+  const TOOLS = [
+    ['pick', 'Select and move (V)', I('<path d="M5 3l10 6.5-4.6.9L8 15z" fill="currentColor"/>')], null,
+    ['rect', 'Rectangle', I('<path d="M3 5h14v10H3z"/>')], ['round', 'Frame around a part', I('<rect x="3" y="4" width="14" height="12" rx="3"/>')],
+    ['cube', 'Cube', I('<path d="M3 7l3-3h11v9l-3 3H3zM3 7h11v9M14 7l3-3"/>')], ['can', 'Cylinder', I('<path d="M5 5h10a2 5 0 0 1 0 10H5A2 5 0 0 1 5 5M15 5a2 5 0 0 0 0 10"/>')],
+    ['ellipse', 'Circle', I('<circle cx="10" cy="10" r="6.5"/>')], ['arrow', 'Big arrow', I('<path d="M3 8h7V4.500l7 5.500-7 5.500V12H3z"/>')], ['brace', 'Brace', I('<path d="M7 3q3 0 3 2.500v2q0 2.500 3 2.500-3 0-3 2.500v2Q10 17 7 17"/>')], null,
+    ['elbow', 'Line with corners (L)', I('<path d="M3 4h7v11h6M13 12l3 3-3 3"/>')], ['straight', 'Straight line', I('<path d="M4 16L16 4M10.500 4H16v5.500"/>')], null,
+    ['text', 'Text (T)', I('<path d="M4 5h12M10 5v11"/>')], ['formula', 'Formula', I('<path d="M3 11l2-1 2.500 5L11 4h6M11 9l5 6M16 9l-5 6"/>')], ['image', 'Picture', I('<path d="M3 4h14v12H3zM3 14l4-4 3 3 3-4 4 5"/>')],
+  ];
+  const box = document.createElement('section');
+  box.id = 'fig'; box.hidden = true;
+  box.innerHTML = `<header><button type="button" class="back" id="fg-back">Back</button><input id="fg-title" aria-label="Name of the figure" maxlength="120" autocomplete="off" spellcheck="false"><span class="grow"></span><span id="fg-saved" class="small" role="status"></span><button type="button" class="soft drop" id="fg-export" aria-haspopup="menu">Export</button><button type="button" class="go" id="fg-put">Put in paper</button></header>
+<div id="fg-bar" role="toolbar" aria-label="Drawing tools"><button type="button" id="fg-undo" title="Undo" aria-label="Undo">↶</button><button type="button" id="fg-redo" title="Redo" aria-label="Redo">↷</button><i></i>${TOOLS.map(t => t ? `<button type="button" data-tool="${t[0]}" title="${t[1]}" aria-label="${t[1]}">${t[2]}</button>` : '<i></i>').join('')}<i></i><button type="button" class="drop" id="fg-align" aria-haspopup="menu">Align</button><button type="button" id="fg-same" title="The others get the size of the one you chose first">Same size</button><button type="button" id="fg-group">Group</button><button type="button" class="drop" id="fg-order" aria-haspopup="menu">Arrange</button></div>
+<div id="fg-body"><div id="fg-desk" tabindex="0" aria-label="Drawing"><div id="fg-page"></div></div><aside id="fg-side" aria-label="Look of the figure"></aside></div><footer><span id="fg-hint" class="small"></span><span class="grow"></span><button type="button" id="fg-less" aria-label="Smaller">−</button><button type="button" id="fg-zoom" title="Show in print size"></button><button type="button" id="fg-more" aria-label="Larger">+</button><button type="button" id="fg-fit">Fit</button></footer><input type="file" id="fg-pick" accept="image/*" hidden>`;
+  document.querySelector('main').append(box);
+  const q = id => box.querySelector('#fg-' + id), desk = q('desk'), sheet = q('page'), scale = () => zoom * PX;
+
+  function note_() { past.push(JSON.stringify([d.items, d.styles, d.w, d.h, d.page, d.size, d.lw])); if (past.length > 200) past.shift(); ahead = []; }
+  function changed() { dirty = true; d.changed = now(); d.rev = Date.now(); q('saved').textContent = ''; clearTimeout(timer); timer = setTimeout(save, 700); paint(); side(); }
+  const act = f => { note_(); f(); changed(); };
+  function step(a, b) {
+    if (writing) finish();
+    if (!a.length) return;
+    b.push(JSON.stringify([d.items, d.styles, d.w, d.h, d.page, d.size, d.lw]));
+    [d.items, d.styles, d.w, d.h, d.page, d.size, d.lw] = JSON.parse(a.pop());
+    sel = new Set([...sel].filter(id => d.items.some(o => o.id === id)));
+    changed();
+  }
+  function save() {
+    clearTimeout(timer);
+    if (!d || !dirty) return saving_;
+    dirty = false;
+    const doc = copy(d);
+    return saving_ = saving_.then(() => invoke('paper_save', { kind: 'drawings', doc })).then(() => { if (d?.id === doc.id && !dirty) q('saved').textContent = 'Saved'; }, e => { if (d?.id === doc.id) dirty = true; say(`The figure could not be saved: ${e}`, true); });
+  }
+
+  let asked = 0;
+  const paint = () => { if (!asked) asked = requestAnimationFrame(() => { asked = 0; if (d) render(); }); };
+  function render() {
+    const s = scale(), u = 1 / s, line = `stroke="#2F6FDE" stroke-width="${n_(1.2 * u)}"`;
+    let top = '';
+    const hot = d.items.map(o => {
+      const hit = o.t === 'line' ? `<path d="M${route(d, o).pts.map(p => p.map(n_).join(' ')).join('L')}" fill="none" stroke="transparent" stroke-width="${n_(12 * u)}"/>${plain(o.p).trim() ? (b => `<rect x="${n_(b.x)}" y="${n_(b.y)}" width="${n_(b.w)}" height="${n_(b.h)}" fill="transparent" data-label="1"/>`)(beside(d, o, route(d, o).pts)) : ''}`
+        : look(d, o, 'fill') === 'none' && o.t !== 'text' && o.t !== 'image' ? `<path d="${shape(o).map(x => x[1]).join('')}" fill="none" stroke="transparent" stroke-width="${n_(12 * u)}"/>` : `<rect x="${n_(o.x)}" y="${n_(o.y)}" width="${n_(o.w)}" height="${n_(o.h)}" fill="transparent"/>`;
+      return `<g data-id="${o.id}">${drawn(d, o, writing?.o.id === o.id)}${hit}</g>`;
+    }).join('');
+    for (const o of chosen()) {
+      const b = bounds(d, o);
+      if (o.t === 'line') {
+        const r = route(d, o), P = r.pts;
+        top += `<path d="M${P.map(p => p.map(n_).join(' ')).join('L')}" fill="none" ${line} opacity=".55"/>`;
+        if (sel.size === 1) {
+          for (const [k, p] of [['a', P[0]], ['b', P.at(-1)]]) top += `<circle data-end="${k}" cx="${n_(p[0])}" cy="${n_(p[1])}" r="${n_(4.5 * u)}" fill="${o[k].id ? '#2F6FDE' : '#fff'}" fill-opacity="${o[k].id ? .3 : 1}" ${line}/>`;
+          if (r.hold) top += `<rect data-hold="${r.hold[1]}" x="${n_(r.hold[0][0] - 4 * u)}" y="${n_(r.hold[0][1] - 4 * u)}" width="${n_(8 * u)}" height="${n_(8 * u)}" rx="${n_(2 * u)}" fill="#fff" ${line}/>`;
+        }
+      } else top += `<rect x="${n_(b.x)}" y="${n_(b.y)}" width="${n_(b.w)}" height="${n_(b.h)}" fill="none" ${line} pointer-events="none"/>`;
+    }
+    const o = one();
+    if (o && o.t !== 'line' && !writing) {
+      for (const [k, x, y] of [['nw', 0, 0], ['n', .5, 0], ['ne', 1, 0], ['e', 1, .5], ['se', 1, 1], ['s', .5, 1], ['sw', 0, 1], ['w', 0, .5]]) if (o.t !== 'text' || !/[ns]/.test(k) || o.up) top += `<rect data-size="${k}" x="${n_(o.x + o.w * x - 3.5 * u)}" y="${n_(o.y + o.h * y - 3.5 * u)}" width="${n_(7 * u)}" height="${n_(7 * u)}" fill="#fff" ${line}/>`;
+      // From these a line can be pulled to another shape.
+      for (const s of 'nesw') { const [x, y] = port(o, s), [a, b] = DIR[s]; top += `<circle data-port="${s}" cx="${n_(x + a * 16 * u)}" cy="${n_(y + b * 16 * u)}" r="${n_(4.5 * u)}" fill="#2F6FDE" opacity=".45"><title>Pull a line from here</title></circle>`; }
+    }
+    if (hover) { const h = d.items.find(o => o.id === hover.id); if (h) for (const s of 'nesw') { const [x, y] = port(h, s); top += `<circle cx="${n_(x)}" cy="${n_(y)}" r="${n_((hover.s === s ? 6 : 3.5) * u)}" fill="${hover.s === s ? '#2F6FDE' : '#fff'}" ${line} pointer-events="none"/>`; } }
+    for (const [v, at] of guides) top += v ? `<path d="M${n_(at)} 0V${n_(d.h)}" ${line} stroke-dasharray="${n_(3 * u)}"/>` : `<path d="M0 ${n_(at)}H${n_(d.w)}" ${line} stroke-dasharray="${n_(3 * u)}"/>`;
+    if (band) top += `<rect x="${n_(band.x)}" y="${n_(band.y)}" width="${n_(band.w)}" height="${n_(band.h)}" fill="#2F6FDE" fill-opacity=".08" ${line}/>`;
+    sheet.style.width = `${d.w * s}px`; sheet.style.height = `${d.h * s}px`;
+    let v = sheet.querySelector('svg.fg-v');
+    if (!v) { v = document.createElementNS(W3, 'svg'); v.classList.add('fg-v'); sheet.prepend(v); }
+    v.setAttribute('viewBox', `0 0 ${n_(d.w)} ${n_(d.h)}`);
+    v.setAttribute('font-family', 'Arial');
+    v.innerHTML = hot + top;
+    q('zoom').textContent = `${Math.round(zoom * 100)}%`;
+    q('undo').disabled = !past.length; q('redo').disabled = !ahead.length;
+    box.querySelectorAll('[data-tool]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.tool === tool)));
+    const many = chosen().filter(o => o.t !== 'line').length;
+    q('align').disabled = !many; q('same').disabled = many < 2; q('order').disabled = !sel.size;
+    const held = chosen().some(o => o.g);
+    q('group').disabled = !held && sel.size < 2; q('group').textContent = held ? 'Ungroup' : 'Group';
+    desk.dataset.tool = tool;
+    q('hint').textContent = writing ? 'Write a formula between dollar signs, such as $\\hat{y}$. Press Esc when you are done.' : tool === 'elbow' || tool === 'straight' ? 'Pull from one shape to another. The line stays with them.' : tool !== 'pick' ? 'Press on the page, or pull to the size you want.' : sel.size ? 'Double-click to write. Pull a blue dot to another shape for a line.' : `Shown in print size at 100%. The page is ${n_(d.w)} × ${n_(d.h)} mm.`;
+  }
+  function use(t) { if (writing) finish(); tool = t; hover = null; paint(); }
+
+  // ---- The side: what the chosen parts mean, and how they look
+  const el_ = (t, c, s) => { const e = document.createElement(t); if (c) e.className = c; if (s !== undefined) e.textContent = s; return e; };
+  function side() {
+    const s = q('side'), at = s.scrollTop, all = chosen(), o = all[0], parts = [];
+    if (s.contains(document.activeElement) && document.activeElement.matches('input[type=color],input[type=number]')) return checks_();
+    const part = (name, ...x) => { const p = el_('div', 'fg-part'); p.append(el_('h3', '', name), ...x); parts.push(p); return p; };
+    const press = (t, on, f, title) => { const b = el_('button', 'fg-b'); b.type = 'button'; b.innerHTML = t; b.setAttribute('aria-pressed', String(!!on)); if (title) { b.title = title; b.setAttribute('aria-label', title); } b.onmousedown = e => e.preventDefault(); b.onclick = f; return b; };
+    const row = (...x) => { const r = el_('div', 'fg-row'); r.append(...x); return r; };
+    const number = (name, v, min, max, by, f) => { const l = el_('label', 'fg-num', name), i = el_('input'); Object.assign(i, { type: 'number', min, max, step: by, value: +(+v).toFixed(1) }); i.onchange = () => { const n = parseFloat(i.value); if (n >= min && n <= max) act(() => f(n)); i.blur(); side(); }; l.append(i); return l; };
+    const color = (name, v, f) => { const l = el_('label', 'fg-color', name), i = el_('input'); i.type = 'color'; i.value = v === 'none' ? '#ffffff' : v; let first = true; i.oninput = () => { if (first) note_(); first = false; f(i.value); changed(); }; i.onchange = () => { first = true; i.blur(); side(); }; l.prepend(i); return l; };
+    if (o) {
+      const lines = all.every(o => o.t === 'line'), pictures = all.every(o => o.t === 'image');
+      if (!lines && !pictures) {
+        const g = el_('div', 'fg-roles');
+        for (const [k, [name]] of Object.entries(ROLES)) {
+          if (k === 'link' || (all.every(o => o.t === 'text') ? !['text', 'note'].includes(k) : ['text', 'note'].includes(k))) continue;
+          const st = { ...ROLES[k][1], ...d.styles[k] }, b = press(name, all.every(o => o.role === k), () => act(() => { for (const o of all) if (o.t !== 'line' && o.t !== 'image') { o.role = k; delete o.fill; delete o.line; delete o.ink; } }));
+          b.style.cssText = `background:${st.fill === 'none' ? '#fff' : st.fill};color:${st.ink};border-color:${st.line === 'none' ? '#CFCAC0' : st.line}`;
+          g.append(b);
+        }
+        part('Meaning', g);
+      }
+      if (!pictures) {
+        const k = o.role, own = all.some(o => o.fill || o.line || o.ink), set = key => v => { if (alone.checked) for (const o of all) o[key] = v; else (d.styles[k] ||= {})[key] = v; };
+        const alone = el_('input'); alone.type = 'checkbox'; alone.checked = own || side.alone;
+        alone.onchange = () => { side.alone = alone.checked; if (!alone.checked && own) act(() => { for (const o of all) { delete o.fill; delete o.line; delete o.ink; } }); };
+        const l = el_('label', 'fg-tick'); l.append(alone, 'Only what I chose');
+        l.title = `Without this, everything that means “${ROLES[k][0]}” changes together.`;
+        part('Colors', row(...(o.t === 'line' || o.t === 'text' ? [] : [color('Fill', look(d, o, 'fill'), set('fill'))]), ...(o.t === 'text' ? [] : [color('Line', look(d, o, 'line'), set('line'))]), color('Text', look(d, o, 'ink'), set('ink'))), l);
+        const cmd = (c, key) => () => { if (writing) document.execCommand(c); else if (key) { const on = all.every(o => o[key] || (o.p || []).flat().every(r => r[key === 'bold' ? 'b' : 'i'])); act(() => { for (const o of all) { if (key === 'bold') { o.bold = !on; if (on) o.p?.flat().forEach(r => delete r.b); } else o.p?.flat().forEach(r => { r.i = !on; }); } fit_text(all); }); } else say('Double-click the text and select the letters first.'); };
+        const al = o.align || (o.t === 'text' ? 'left' : 'center'), align = k => press({ left: I('<path d="M4 5h12M4 10h7M4 15h10"/>'), center: I('<path d="M4 5h12M6.500 10h7M5 15h10"/>'), right: I('<path d="M4 5h12M9 10h7M6 15h10"/>') }[k], al === k, () => act(() => all.forEach(o => { o.align = k; })), { left: 'Left', center: 'Center', right: 'Right' }[k]);
+        part('Text', row(number('Size, pt', o.size || d.size, 3, 72, .5, v => { all.forEach(o => { o.size = v; }); fit_text(all); })),
+          row(press('<b>B</b>', o.bold, cmd('bold', 'bold'), 'Bold'), press('<em>I</em>', false, cmd('italic', 'it'), 'Italic'), press('x²', false, cmd('superscript'), 'Superscript'), press('x₂', false, cmd('subscript'), 'Subscript'), press('•', false, () => { if (writing) finish(); act(() => { for (const o of all) if (o.p) { const on = o.p.every(r => r[0]?.t.startsWith('• ')); o.p = o.p.map(r => on ? [{ ...r[0], t: r[0].t.slice(2) }, ...r.slice(1)] : [{ ...(r[0] || {}), t: '• ' + (r[0]?.t || '').replace(/^• /, '') }, ...r.slice(1)]); if (!on) o.align = 'left'; } fit_text(all); }); }, 'List')),
+          ...(o.t === 'line' ? [] : [row(align('left'), align('center'), align('right'), press(I('<path d="M6 16V4M3 7l3-3 3 3M12 5h5M12 10h5M12 15h5"/>'), o.up, () => act(() => all.forEach(o => { const was = !!o.up; if (was) delete o.up; else o.up = -1; if (o.t === 'text') { [o.w, o.h] = [o.h, o.w]; } })), 'Upright, along the shape'), press(I('<path d="M4 4h12M10 16V8M7 11l3-3 3 3"/>'), o.va === 'top', () => act(() => all.forEach(o => { if (o.va) delete o.va; else o.va = 'top'; })), 'Text at the top'))]));
+        const w = el_('select'); w.setAttribute('aria-label', 'Width of the line');
+        w.append(...[.5, .75, 1, 1.5, 2.25, 3].map(v => new Option(`${v} pt`, v))); w.value = o.lw || d.lw; w.onchange = () => act(() => all.forEach(o => { o.lw = +w.value; }));
+        if (o.t !== 'text') part('Line', row(w, press(I('<path d="M2 10h4M8 10h4M14 10h4"/>'), o.dash, () => act(() => { const on = !o.dash; all.forEach(o => { o.dash = on; }); }), 'Dashed'), ...(lines ? [
+          press(I('<path d="M17 10H4M8 6l-4 4 4 4"/>'), o.ha, () => act(() => { const on = !o.ha; all.forEach(o => { o.ha = on; }); }), 'Arrow at the start'), press(I('<path d="M3 10h13M12 6l4 4-4 4"/>'), o.hb !== false, () => act(() => { const on = o.hb === false; all.forEach(o => { o.hb = on; }); }), 'Arrow at the end'),
+          press(I('<path d="M3 4h7v12h7"/>'), o.kind !== 'straight', () => act(() => { const to = o.kind === 'straight' ? 'elbow' : 'straight'; all.forEach(o => { o.kind = to; delete o.m; }); }), 'With corners')] : [])));
+      }
+      if (o.t !== 'line' && all.length === 1) part('Size', row(number('Width, mm', o.w, 1, 400, .5, v => { if (o.t === 'image') o.h *= v / o.w; o.w = v; fit_text([o]); }), number('Height, mm', o.h, 1, 400, .5, v => { if (o.t === 'image') o.w *= v / o.h; o.h = v; })));
+    }
+    if (!o) {
+      const p = el_('select'); p.setAttribute('aria-label', 'Size of the page');
+      p.append(...Object.entries(PAGES).map(([k, v]) => new Option(v[1] ? `${v[0]}, ${v[1]} mm` : v[0], k)));
+      p.value = d.page;
+      p.onchange = () => act(() => { const v = PAGES[p.value]; d.page = p.value; if (v[1]) fit_page(v[1], v[2]); });
+      part('Page', p, row(number('Width, mm', d.w, 20, 400, 1, v => { d.w = v; d.page = 'own'; }), number('Height, mm', d.h, 10, 400, 1, v => { d.h = v; })), press('Fit the height to the drawing', false, () => { if (d.items.length) act(fit_height); }));
+      part('Usual look', row(number('Text, pt', d.size, 3, 72, .5, v => { d.size = v; fit_text(d.items); }), number('Line, pt', d.lw, .25, 6, .25, v => { d.lw = v; })));
+    }
+    const c = part('Checks'); c.id = 'fg-checks';
+    s.replaceChildren(...parts);
+    s.scrollTop = at;
+    checks_();
+  }
+  function checks_() {
+    const c = box.querySelector('#fg-checks');
+    if (!c) return;
+    const all = checks(d);
+    c.replaceChildren(el_('h3', '', 'Checks'), ...(all.length ? all.slice(0, 12).map(x => { const b = el_('button', 'fg-check', x.text); b.type = 'button'; b.onclick = () => { if (x.id) { sel = new Set([x.id]); paint(); side(); } }; return b; }) : [el_('p', 'small', d.items.length ? 'Nothing to correct.' : 'What a journal could send back is listed here.')]));
+    if (all.length > 12) c.append(el_('p', 'small', `And ${all.length - 12} more`));
+  }
+  // Another journal: the whole drawing takes the new width, and the letters its size.
+  function fit_page(w, size) {
+    const k = w / d.w, f = size / d.size;
+    d.w = w; d.h = Math.max(10, d.h * k); d.size = size;
+    for (const o of d.items) {
+      if (o.t === 'line') { for (const e of [o.a, o.b]) if (!e.id) { e.x *= k; e.y *= k; } for (const x of ['m', 'lx', 'ly']) if (o[x]) o[x] *= k; }
+      else for (const x of 'xywh') o[x] *= k;
+      if (o.size) o.size = Math.round(o.size * f * 2) / 2;
+    }
+    fit_text(d.items);
+    zoom_fit();
+  }
+  function fit_height() { const b = d.items.map(o => bounds(d, o)), y0 = Math.min(...b.map(b => b.y)), y1 = Math.max(...b.map(b => b.y + b.h)), up = 2 - y0; for (const o of d.items) shift(o, 0, up); d.h = Math.max(10, Math.ceil(y1 - y0 + 4)); }
+  // A text without a shape is as high as its words.
+  function fit_text(all) { for (const o of all) if (o.t === 'text' && !o.up && plain(o.p).trim()) o.h = Math.max(2, flow(o.p, o.w, size_(d, o), o.bold).h); }
+  function shift(o, x, y) { if (o.t === 'line') { for (const e of [o.a, o.b]) if (!e.id) { e.x += x; e.y += y; } } else { o.x += x; o.y += y; } }
+
+  // ---- Writing on the drawing
+  const BREAK = /^(DIV|P|LI)$/;
+  function read_words(e) {
+    const out = [[]];
+    const walk = (n, f) => {
+      for (const c of n.childNodes) {
+        if (c.nodeType === 3) { const t = c.data.replace(/\u00a0/g, ' ').replace(/[\u200b\r]/g, ''); t.split('\n').forEach((x, i) => { if (i) out.push([]); if (x) out.at(-1).push({ t: x, ...f }); }); continue; }
+        if (c.nodeType !== 1) continue;
+        if (c.tagName === 'BR') { if (c.nextSibling || !BREAK.test(n.tagName)) if (c.nextSibling) out.push([]); continue; }
+        if (BREAK.test(c.tagName) && (c.previousSibling || out.at(-1).length)) out.push([]);
+        const g = { ...f }, w = c.style.fontWeight;
+        if (/^(B|STRONG)$/.test(c.tagName) || w === 'bold' || +w >= 600) g.b = true;
+        if (w === 'normal' || w === '400') delete g.b;
+        if (/^(I|EM)$/.test(c.tagName) || c.style.fontStyle === 'italic') g.i = true;
+        if (c.tagName === 'SUP' || c.style.verticalAlign === 'super') g.v = 1;
+        if (c.tagName === 'SUB' || c.style.verticalAlign === 'sub') g.v = -1;
+        if (c.dataset.c) g.c = c.dataset.c;
+        walk(c, g);
+      }
+    };
+    walk(e, {});
+    while (out.length > 1 && !out.at(-1).length) out.pop();
+    return out.map(r => r.reduce((a, x) => { const l = a.at(-1); if (l && !l.b === !x.b && !l.i === !x.i && l.v === x.v && l.c === x.c) l.t += x.t; else a.push(x); return a; }, []));
+  }
+  const as_html = p => (p?.length ? p : [[]]).map(r => `<div>${r.map(x => { let s = esc_(x.t); if (x.b) s = `<b>${s}</b>`; if (x.i) s = `<i>${s}</i>`; if (x.v) s = x.v > 0 ? `<sup>${s}</sup>` : `<sub>${s}</sub>`; return x.c ? `<span data-c="${x.c}" style="color:${x.c}">${s}</span>` : s; }).join('') || '<br>'}</div>`).join('');
+  function write(o, all, fresh) {
+    if (writing) finish();
+    if (o.t === 'image') return;
+    sel = new Set([o.id]);
+    const e = el_('div', 'fg-write'), s = scale(), size = size_(d, o) * s;
+    let r;
+    if (o.t === 'line') { const b = beside(d, { ...o, p: plain(o.p).trim() ? o.p : [[{ t: 'Label' }]] }, route(d, o).pts); r = { x: b.x, y: b.y, w: Math.max(30, b.w + 4), h: b.h }; }
+    else { r = inside(o); if (o.up) { const [cx, cy] = [r.x + r.w / 2, r.y + r.h / 2], w = Math.max(r.h, 24); r = { x: cx - w / 2, y: cy - 3, w, h: 6 }; } }
+    e.contentEditable = 'true'; e.spellcheck = false; e.setAttribute('role', 'textbox'); e.setAttribute('aria-label', 'Text');
+    e.innerHTML = as_html(o.p);
+    Object.assign(e.style, { left: `${r.x * s}px`, width: `${r.w * s}px`, fontSize: `${size}px`, fontWeight: o.bold ? 'bold' : '', textAlign: o.align || (o.t === 'text' || o.t === 'line' ? 'left' : 'center'), color: look(d, o, 'ink') });
+    const place = () => { const h = e.offsetHeight; e.style.top = `${o.t === 'text' || o.t === 'line' || o.va === 'top' ? r.y * s : (r.y + r.h / 2) * s - h / 2}px`; };
+    e.oninput = place;
+    e.onpaste = x => { x.preventDefault(); document.execCommand('insertText', false, x.clipboardData.getData('text/plain')); };
+    e.onkeydown = x => { x.stopPropagation(); if (x.key === 'Escape') { x.preventDefault(); finish(); desk.focus(); } if ((x.metaKey || x.ctrlKey) && x.key === 's') { x.preventDefault(); finish(); save(); } };
+    writing = { o, e, fresh };
+    sheet.append(e); place(); e.focus();
+    document.execCommand('styleWithCSS', false, false);
+    const g = getSelection(), n = document.createRange(); n.selectNodeContents(e); if (!all) n.collapse(false); g.removeAllRanges(); g.addRange(n);
+    paint(); side();
+  }
+  function finish() {
+    if (!writing) return;
+    const { o, e, fresh } = writing, p = read_words(e);
+    writing = null;
+    e.remove();
+    if (/\$[^$]+\$/.test(plain(p)) && !window.MathJax?.tex2svg) load_math().then(() => { if (d) { fit_text(d.items); changed(); } }, e => say(String(e.message || e), true));
+    if (JSON.stringify(p) === JSON.stringify(o.p || [[]])) { if (fresh && !plain(o.p).trim() && o.t === 'text') { d.items = d.items.filter(x => x !== o); sel.clear(); changed(); } paint(); side(); return; }
+    // The first words of a new text belong to the step that made it.
+    if (!fresh) note_();
+    if (plain(p).trim()) o.p = p; else { delete o.p; if (o.t === 'text') { d.items = d.items.filter(x => x !== o); sel.clear(); } }
+    if (o.t === 'text' && fresh && o.p) { const f = flow(o.p, Math.min(80, d.w - o.x), size_(d, o), o.bold); o.w = Math.max(4, f.w + .4); }
+    fit_text([o]);
+    changed();
+  }
+
+  // ---- Pointer
+  const at_ = e => { const r = sheet.getBoundingClientRect(); return [(e.clientX - r.left) / scale(), (e.clientY - r.top) / scale()]; };
+  const under = (x, y, not) => [...d.items].reverse().find(o => o.t !== 'line' && o.id !== not && x >= o.x - .6 && x <= o.x + o.w + .6 && y >= o.y - .6 && y <= o.y + o.h + .6 && (o.role !== 'frame' || Math.min(x - o.x, o.x + o.w - x, y - o.y, o.y + o.h - y) < 1.2));
+  // Near the middle of a side the line keeps to that side. Elsewhere on a shape it takes the side that is nearer.
+  function hold(x, y, not) {
+    const near = 9 / scale();
+    for (const o of [...d.items].reverse()) if (o.t !== 'line' && o.id !== not) for (const s of 'nesw') { const p = port(o, s); if (Math.hypot(p[0] - x, p[1] - y) < near) return { id: o.id, s }; }
+    const o = under(x, y, not);
+    return o ? { id: o.id } : null;
+  }
+  const mates = ids => new Set(d.items.filter(o => ids.has(o.id) || o.g && d.items.some(x => x.g === o.g && ids.has(x.id))).map(o => o.id));
+  function snap(x, y, w, h, not, xs = [0, .5, 1], ys = [0, .5, 1], c = 0) {
+    // c is the depth of a cube: its front counts as the middle.
+    const near = 6 / scale();
+    let bx = null, by = null;
+    const mark = (o, k) => { const m = heart(o); return k ? [o.y, m[1], o.y + o.h] : [o.x, m[0], o.x + o.w]; };
+    const mine = (k, f) => k ? f === .5 ? y + (h + c) / 2 : y + h * f : f === .5 ? x + (w - c) / 2 : x + w * f;
+    const goals = k => [...d.items.filter(o => o.t !== 'line' && !not.has(o.id)).flatMap(o => mark(o, k)), k ? d.h / 2 : d.w / 2];
+    for (const g of goals(0)) for (const f of xs) { const n = g - mine(0, f); if (Math.abs(n) < near && (!bx || Math.abs(n) < Math.abs(bx[0]) - 1e-6)) bx = [n, g]; }
+    for (const g of goals(1)) for (const f of ys) { const n = g - mine(1, f); if (Math.abs(n) < near && (!by || Math.abs(n) < Math.abs(by[0]) - 1e-6)) by = [n, g]; }
+    guides = [...(bx ? [[true, bx[1]]] : []), ...(by ? [[false, by[1]]] : [])];
+    return [bx?.[0] || 0, by?.[0] || 0];
+  }
+  desk.onpointerdown = e => {
+    if (!d || e.button || e.target.closest('.fg-write')) return;
+    if (writing) { finish(); render(); }
+    const [x0, y0] = at_(e), t = e.target, id = t.closest?.('[data-id]')?.dataset.id;
+    let moved = false, live = null, done = null;
+    const drag = (f, end) => { live = f; done = end; };
+    e.preventDefault(); desk.focus({ preventScroll: true });
+    if (t.dataset.port || tool === 'elbow' || tool === 'straight') {
+      const o = t.dataset.port && one(), a = o ? { id: o.id, s: t.dataset.port } : hold(x0, y0) || { x: x0, y: y0 };
+      note_();
+      const l = { id: uid(), t: 'line', role: 'link', kind: tool === 'straight' ? 'straight' : 'elbow', a, b: { x: x0, y: y0 } };
+      d.items.push(l); sel = new Set([l.id]);
+      drag((x, y) => { const h = hold(x, y, a.id); hover = h; l.b = h || { x, y }; }, () => {
+        hover = null;
+        const p = ends(d, l);
+        if (Math.hypot(p.p[0] - p.q[0], p.p[1] - p.q[1]) < 1.5) { d.items.pop(); past.pop(); sel.clear(); }
+        tool = 'pick'; changed();
+      });
+    } else if (tool !== 'pick') {
+      const kind = tool === 'formula' ? 'text' : tool, o = { id: uid(), t: kind, role: { round: 'frame', arrow: 'flow', text: 'text', cube: 'data', can: 'model', brace: 'step' }[kind] || 'step', x: x0, y: y0, w: 0, h: 0 };
+      if (kind === 'round') o.va = 'top';
+      note_();
+      // A frame goes behind what it holds.
+      if (kind === 'round') d.items.unshift(o); else d.items.push(o);
+      sel = new Set([o.id]);
+      drag((x, y, e) => { o.x = Math.min(x, x0); o.y = Math.min(y, y0); o.w = Math.abs(x - x0); o.h = Math.abs(y - y0); if (e.shiftKey) o.h = o.w; }, () => {
+        const [w, h] = SIZES[kind];
+        if (o.w < 2 && o.h < 2) Object.assign(o, { x: x0 - (kind === 'text' ? 0 : w / 2), y: y0 - h / 2, w, h }); else { o.w = Math.max(o.w, 2); o.h = Math.max(o.h, 2); }
+        guides = [];
+        const f = tool === 'formula'; tool = 'pick'; changed();
+        if (f) { o.p = [[{ t: '$\\hat{y} = f(x)$' }]]; write(o, true, true); } else if (kind === 'text') write(o, false, true);
+      });
+    } else if (t.dataset.end) {
+      const l = one(), k = t.dataset.end, other = l[k === 'a' ? 'b' : 'a']; note_();
+      drag((x, y) => { hover = hold(x, y, other.id); l[k] = hover || { x, y }; }, () => { hover = null; changed(); });
+    } else if (t.dataset.hold) {
+      const l = one(), i = +t.dataset.hold, m = l.m || 0; note_();
+      drag((x, y) => { l.m = m + (i ? y - y0 : x - x0); if (Math.abs(l.m) < 4 / scale()) l.m = 0; }, () => changed());
+    } else if (t.dataset.size) {
+      const o = one(), k = t.dataset.size, b = { x: o.x, y: o.y, w: o.w, h: o.h }, not = new Set([o.id]); note_();
+      drag((x, y, e) => {
+        let [l, u, r, n] = [b.x, b.y, b.x + b.w, b.y + b.h];
+        const [sx, sy] = snap(x, y, 0, 0, not, /[ew]/.test(k) ? [0] : [], /[ns]/.test(k) ? [0] : []);
+        x += sx; y += sy;
+        if (k.includes('w')) l = Math.min(x, r - 1); if (k.includes('e')) r = Math.max(x, l + 1); if (k.includes('n')) u = Math.min(y, n - 1); if (k.includes('s')) n = Math.max(y, u + 1);
+        if (o.t === 'image' || e.shiftKey) { const f = b.w / b.h; if (/[ew]/.test(k)) { const h = (r - l) / f; if (k.includes('n')) u = n - h; else n = u + h; } else { r = l + (n - u) * f; } }
+        Object.assign(o, { x: l, y: u, w: r - l, h: n - u }); fit_text([o]);
+      }, () => { guides = []; changed(); });
+    } else if (id) {
+      const o = d.items.find(o => o.id === id);
+      if (e.shiftKey) { const m = mates(new Set([id])); for (const i of m) if (sel.has(id) && i !== id || !sel.has(id)) sel.add(i); else sel.delete(i); if (e.shiftKey && o.g && !sel.has(id)) for (const i of m) sel.delete(i); }
+      else if (e.altKey) sel = new Set([id]);
+      else if (!sel.has(id)) sel = mates(new Set([id]));
+      const label = t.dataset.label && o.t === 'line' && sel.size === 1;
+      const all = new Set(sel);
+      // What stands inside a frame goes with it.
+      for (const f of chosen()) if (f.role === 'frame' && !e.altKey) for (const x of d.items) { const b = bounds(d, x); if (x !== f && b.x >= f.x - .1 && b.y >= f.y - .1 && b.x + b.w <= f.x + f.w + .1 && b.y + b.h <= f.y + f.h + .1) all.add(x.id); }
+      const mine = d.items.filter(o => all.has(o.id)), was = mine.map(copy), boxes = mine.filter(o => o.t !== 'line').map(o => bounds(d, o)), X = Math.min(...boxes.map(b => b.x)), Y = Math.min(...boxes.map(b => b.y)), W = Math.max(...boxes.map(b => b.x + b.w)) - X, H = Math.max(...boxes.map(b => b.y + b.h)) - Y, before = JSON.stringify([d.items, d.styles, d.w, d.h, d.page, d.size, d.lw]);
+      drag((x, y, e) => {
+        if (!moved) { past.push(before); ahead = []; }
+        if (label) { o.lx = (was[0].lx || 0) + x - x0; o.ly = (was[0].ly || 0) + y - y0; return; }
+        let dx = x - x0, dy = y - y0;
+        if (e.shiftKey) if (Math.abs(dx) > Math.abs(dy)) dy = 0; else dx = 0;
+        if (boxes.length && !e.metaKey) { const s = snap(X + dx, Y + dy, W, H, all, undefined, undefined, mine.length === 1 ? deep(mine[0]) : 0); if (!e.shiftKey || dx) dx += s[0]; if (!e.shiftKey || dy) dy += s[1]; }
+        mine.forEach((o, i) => { const w = was[i]; if (o.t === 'line') { for (const k of 'ab') if (!o[k].id) { o[k].x = w[k].x + dx; o[k].y = w[k].y + dy; } } else { o.x = w.x + dx; o.y = w.y + dy; } });
+      }, () => { guides = []; if (moved) changed(); else { paint(); side(); } });
+    } else {
+      const had = e.shiftKey ? new Set(sel) : new Set();
+      sel = new Set(had);
+      drag((x, y) => { band = { x: Math.min(x, x0), y: Math.min(y, y0), w: Math.abs(x - x0), h: Math.abs(y - y0) }; sel = mates(new Set([...had, ...d.items.filter(o => { const b = bounds(d, o); return b.x >= band.x && b.y >= band.y && b.x + b.w <= band.x + band.w && b.y + b.h <= band.y + band.h; }).map(o => o.id)])); }, () => { band = null; paint(); side(); });
+    }
+    try { desk.setPointerCapture(e.pointerId); } catch {}
+    const go = e => { const [x, y] = at_(e); if (!moved && Math.hypot(x - x0, y - y0) * scale() < 3) return; live(x, y, e); moved = true; paint(); };
+    const up = () => { desk.removeEventListener('pointermove', go); desk.removeEventListener('pointerup', up); desk.removeEventListener('pointercancel', up); done(); };
+    desk.addEventListener('pointermove', go); desk.addEventListener('pointerup', up); desk.addEventListener('pointercancel', up);
+    paint();
+  };
+  desk.addEventListener('pointermove', e => { if (!d || e.buttons || tool !== 'elbow' && tool !== 'straight') return; const h = hold(...at_(e)); if (h?.id !== hover?.id || h?.s !== hover?.s) { hover = h; paint(); } });
+  // Capturing the pointer sends the double click to the desk, so the place is looked at.
+  desk.ondblclick = e => {
+    if (e.target.closest('.fg-write') || tool !== 'pick') return;
+    const [x, y] = at_(e), hit = document.elementsFromPoint(e.clientX, e.clientY).map(n => n.closest?.('#fg-page [data-id]')).find(Boolean), o = hit && d.items.find(o => o.id === hit.dataset.id) || under(x, y)
+      || d.items.filter(o => o.role === 'frame' && x > o.x && x < o.x + o.w && y > o.y && y < o.y + o.h).sort((a, b) => a.w * a.h - b.w * b.h)[0];
+    if (o) write(o, false);
+  };
+  desk.addEventListener('wheel', e => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom_to(zoom * Math.exp(-e.deltaY / 200), e); }, { passive: false });
+  function zoom_to(z, e) {
+    if (writing) finish();
+    const r = desk.getBoundingClientRect(), px = e ? e.clientX : r.left + r.width / 2, py = e ? e.clientY : r.top + r.height / 2, b = sheet.getBoundingClientRect(), x = (px - b.left) / scale(), y = (py - b.top) / scale();
+    zoom = Math.max(.2, Math.min(6, z)); render();
+    const a = sheet.getBoundingClientRect(); desk.scrollLeft += a.left + x * scale() - px; desk.scrollTop += a.top + y * scale() - py;
+  }
+  function zoom_fit() { const w = desk.clientWidth - 72, h = desk.clientHeight - 72; if (w > 50) { zoom = Math.max(.2, Math.min(2.5, w / (d.w * PX), h / (d.h * PX))); paint(); } }
+
+  // ---- Commands
+  const lift = up => act(() => { const s = chosen(), r = d.items.filter(o => !sel.has(o.id)); d.items = up ? [...r, ...s] : [...s, ...r]; });
+  function align(k) {
+    const all = chosen().filter(o => o.t !== 'line'), units = [];
+    for (const o of all) { const u = o.g && units.find(u => u[0].g === o.g); if (u) u.push(o); else units.push([o]); }
+    const b = units.map(u => { const x = Math.min(...u.map(o => o.x)), y = Math.min(...u.map(o => o.y)), h = u.length === 1 ? heart(u[0]) : null, w = Math.max(...u.map(o => o.x + o.w)) - x, t = Math.max(...u.map(o => o.y + o.h)) - y; return { u, x, y, w, h: t, cx: h ? h[0] : x + w / 2, cy: h ? h[1] : y + t / 2 }; });
+    // One thing alone is set against the page.
+    const X = b.length > 1 ? Math.min(...b.map(b => b.x)) : 0, Y = b.length > 1 ? Math.min(...b.map(b => b.y)) : 0, R = b.length > 1 ? Math.max(...b.map(b => b.x + b.w)) : d.w, D = b.length > 1 ? Math.max(...b.map(b => b.y + b.h)) : d.h, by = (b, x, y) => b.u.forEach(o => { o.x += x; o.y += y; });
+    act(() => {
+      if (k === 'across' || k === 'down') {
+        if (b.length < 3) return;
+        const [p, s] = k === 'across' ? ['x', 'w'] : ['y', 'h']; b.sort((a, c) => a[p] - c[p]);
+        const gap = (b.at(-1)[p] + b.at(-1)[s] - b[0][p] - b.reduce((n, b) => n + b[s], 0)) / (b.length - 1);
+        let at = b[0][p]; for (const x of b) { by(x, p === 'x' ? at - x.x : 0, p === 'y' ? at - x.y : 0); at += x[s] + gap; }
+        return;
+      }
+      const mx = b.length > 1 ? b.reduce((n, b) => n + b.cx, 0) / b.length : d.w / 2, my = b.length > 1 ? b.reduce((n, b) => n + b.cy, 0) / b.length : d.h / 2;
+      for (const x of b) by(x, { left: X - x.x, center: mx - x.cx, right: R - x.x - x.w }[k] || 0, { top: Y - x.y, middle: my - x.cy, bottom: D - x.y - x.h }[k] || 0);
+    });
+  }
+  function turn() { act(() => { for (const o of chosen()) if (['can', 'arrow', 'brace'].includes(o.t)) { const cx = o.x + o.w / 2, cy = o.y + o.h / 2; o.dir = o.t === 'can' ? o.dir ? 0 : 1 : ((o.dir || 0) + 1) % 4; [o.w, o.h] = [o.h, o.w]; o.x = cx - o.w / 2; o.y = cy - o.h / 2; } }); }
+  function same() { const [a, ...r] = [...sel].map(id => d.items.find(o => o.id === id)).filter(o => o && o.t !== 'line'); if (r.length) act(() => { for (const o of r) { const [cx, cy] = [o.x + o.w / 2, o.y + o.h / 2]; Object.assign(o, { x: cx - a.w / 2, y: cy - a.h / 2, w: a.w, h: a.h }); } fit_text(r); }); }
+  function group() { const all = chosen(); act(() => { if (all.some(o => o.g)) all.forEach(o => { delete o.g; }); else { const g = uid(); all.forEach(o => { o.g = g; }); } }); }
+  function remove() {
+    if (!sel.size) return;
+    act(() => {
+      // A line whose shape is gone keeps its place with a loose end.
+      for (const l of d.items) if (l.t === 'line' && !sel.has(l.id)) { const p = ends(d, l); if (l.a.id && sel.has(l.a.id)) l.a = { x: p.p[0], y: p.p[1] }; if (l.b.id && sel.has(l.b.id)) l.b = { x: p.q[0], y: p.q[1] }; }
+      d.items = d.items.filter(o => !sel.has(o.id)); sel.clear();
+    });
+  }
+  let late = 0;
+  const take = () => { clip = copy(chosen()); };
+  function paste(by = 5) {
+    if (!clip.length) return;
+    act(() => {
+      const ids = new Map(clip.map(o => [o.id, uid()])), gs = new Map(), fresh = copy(clip);
+      for (const o of fresh) { o.id = ids.get(o.id); if (o.g) { if (!gs.has(o.g)) gs.set(o.g, uid()); o.g = gs.get(o.g); } if (o.t === 'line') for (const k of 'ab') { const e = o[k]; if (e.id) { if (ids.has(e.id)) e.id = ids.get(e.id); else if (!d.items.some(x => x.id === e.id)) o[k] = { x: d.w / 2, y: d.h / 2 }; } } shift(o, by, by); }
+      d.items.push(...fresh); sel = new Set(fresh.map(o => o.id)); clip = copy(fresh);
+    });
+  }
+  async function picture(f) {
+    try {
+      const src = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(f); }), i = new Image();
+      await new Promise((ok, no) => { i.onload = ok; i.onerror = () => no(new Error('This picture cannot be shown. Use PNG, JPEG or SVG.')); i.src = src; });
+      let data = src;
+      const k = Math.min(1, 3000 / Math.max(i.naturalWidth, i.naturalHeight));
+      if (k < 1 || !/^data:image\/(png|jpeg)/.test(src)) { const c = document.createElement('canvas'), up = /svg/.test(f.type) ? 3 : k; c.width = i.naturalWidth * up; c.height = i.naturalHeight * up; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); data = c.toDataURL('image/png'); }
+      const w = Math.min(d.w * .4, i.naturalWidth / PX), h = w * i.naturalHeight / i.naturalWidth, o = { id: uid(), t: 'image', role: 'text', src: data, x: (d.w - w) / 2, y: Math.max(0, (d.h - h) / 2), w, h };
+      act(() => { d.items.push(o); sel = new Set([o.id]); });
+    } catch (e) { say(String(e.message || e), true); }
+  }
+  function keys(e) {
+    if (!d || box.hidden || writing || document.querySelector('dialog[open]') || e.target.matches?.('input,select,textarea,[contenteditable=true]')) return;
+    const c = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), stop = f => { e.preventDefault(); e.stopPropagation(); f(); };
+    if (c && k === 'z') return stop(() => e.shiftKey ? step(ahead, past) : step(past, ahead));
+    if (c && k === 'y') return stop(() => step(ahead, past));
+    if (c && k === 's') return stop(save);
+    if (c && k === 'a') return stop(() => { sel = new Set(d.items.map(o => o.id)); paint(); side(); });
+    if (c && k === 'c' && sel.size) return stop(take);
+    if (c && k === 'x' && sel.size) return stop(() => { take(); remove(); });
+    if (c && k === 'd' && sel.size) return stop(() => { take(); paste(); });
+    // A menu that sees nothing to paste into keeps the paste event to itself.
+    if (c && k === 'v' && clip) { clearTimeout(late); late = setTimeout(() => paste(), 150); return; }
+    if (c && k === 'g' && (sel.size > 1)) return stop(group);
+    if (c && (k === '=' || k === '+' || k === '-' || k === '0')) return stop(() => k === '0' ? zoom_to(1) : zoom_to(zoom * (k === '-' ? .8 : 1.25)));
+    if (c) return;
+    if ((k === 'delete' || k === 'backspace') && sel.size) return stop(remove);
+    if (k === 'escape') return stop(() => { tool = 'pick'; hover = null; sel.clear(); paint(); side(); });
+    if (k === 'enter' && one()) return stop(() => write(one(), true));
+    const way = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
+    if (way && sel.size) return stop(() => act(() => { for (const o of chosen()) shift(o, way[0] * (e.shiftKey ? 2 : .5), way[1] * (e.shiftKey ? 2 : .5)); }));
+    const t = { v: 'pick', l: 'elbow', t: 'text' }[k];
+    if (t && !e.altKey) stop(() => use(t));
+  }
+  document.addEventListener('keydown', keys, true);
+  document.addEventListener('beforepaste', e => { if (d && !box.hidden && !writing && !e.target.matches?.('input,textarea,[contenteditable=true]')) e.preventDefault(); });
+  document.addEventListener('paste', e => {
+    clearTimeout(late);
+    if (!d || box.hidden || writing || e.target.matches?.('input,textarea,[contenteditable=true]')) return;
+    const f = [...e.clipboardData?.files || []].find(f => f.type.startsWith('image/'));
+    e.preventDefault(); e.stopPropagation();
+    if (f) picture(f); else paste();
+  }, true);
+  box.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => b.dataset.tool === 'image' ? q('pick').click() : use(tool === b.dataset.tool ? 'pick' : b.dataset.tool); });
+  q('pick').onchange = () => { const f = q('pick').files[0]; q('pick').value = ''; if (f) picture(f); };
+  desk.ondragover = e => e.preventDefault();
+  desk.ondrop = e => { e.preventDefault(); const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); if (f) picture(f); };
+  q('undo').onclick = () => step(past, ahead);
+  q('redo').onclick = () => step(ahead, past);
+  q('same').onclick = same;
+  q('group').onclick = group;
+  q('align').onclick = () => menu(q('align'), chosen().filter(o => o.t !== 'line').length > 1 ? '' : 'On the page', [['left', 'Left'], ['center', 'Center'], ['right', 'Right'], null, ['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom'], null, ['across', 'Same space across'], ['down', 'Same space down']], '', align);
+  q('order').onclick = () => menu(q('order'), '', [['front', 'Bring to the front'], ['back', 'Send to the back'], ...(chosen().some(o => ['can', 'arrow', 'brace'].includes(o.t)) ? [null, ['turn', 'Turn']] : []), null, ['twin', 'Duplicate'], ['drop', 'Delete']], '', k => ({ front: () => lift(true), back: () => lift(false), turn, twin: () => { take(); paste(); }, drop: remove })[k]());
+  q('less').onclick = () => zoom_to(zoom * .8);
+  q('more').onclick = () => zoom_to(zoom * 1.25);
+  q('zoom').onclick = () => zoom_to(1);
+  q('fit').onclick = zoom_fit;
+  q('title').onchange = () => { d.title = q('title').value.trim() || 'Figure'; q('title').value = d.title; changed(); };
+  q('title').onkeydown = e => { if (e.key === 'Enter') q('title').blur(); };
+
+  const file_ = ext => `${d.title || 'Figure'}.${ext}`;
+  async function save_as(k) {
+    if (writing) finish();
+    q('export').disabled = true;
+    try {
+      await ready(d);
+      const at = k === 'pdf' || k === 'svg' ? await invoke('export_figure', { name: file_(k), svg: svg(d) }) : await invoke('export_figure', { name: file_('png'), data: await png(d, +k) });
+      if (at) say(`Saved as ${at.split(/[\\/]/).pop()}`);
+    } catch (e) { say(String(e.message || e), true); }
+    q('export').disabled = false;
+  }
+  q('export').onclick = () => menu(q('export'), '', [['pdf', 'PDF', 'For journals and LaTeX. Lines and words stay sharp'], ['svg', 'SVG', 'For other drawing programs'], null, ['600', 'PNG, 600 dpi', 'For Word and journals'], ['300', 'PNG, 300 dpi', 'Smaller file']], '', save_as);
+
+  // ---- Into the paper
+  const for_paper = async x => ({ id: x.id, at: x.rev, title: x.title, mm: x.w, data: `data:image/png;base64,${await png(x, 600)}` });
+  async function put() {
+    if (writing) finish();
+    if (!d.items.length) return say('Draw something first.');
+    const go = async paper => {
+      q('put').disabled = true;
+      try {
+        const x = await for_paper(d);
+        await save();
+        if (paper) { await Papers.open_id(paper); if (Papers.doc?.id !== paper) return; }
+        const n = await Papers.put_drawn(x);
+        await shut(true);
+        say(n ? 'The figure in the paper is up to date.' : 'The figure is in the paper. Write its caption below it.');
+      } catch (e) { say(String(e.message || e), true); } finally { q('put').disabled = false; }
+    };
+    if (Papers.doc) return go();
+    const all = Papers.all();
+    if (!all.length) return say('Start a paper in Write first. The figure is saved.');
+    menu(q('put'), 'Put it in', all.slice(0, 12).map(p => ['=' + p.id, p.name]), '', k => go(k.slice(1)));
+  }
+  q('put').onclick = put;
+  async function shut(put_) {
+    if (!d) return;
+    if (writing) finish();
+    await save();
+    const x = d;
+    // What was changed here is changed in the paper too.
+    if (!put_ && Papers.doc && Papers.drawn_in(x.id) && Papers.drawn_in(x.id) !== String(x.rev)) try { await Papers.put_drawn(await for_paper(x)); } catch (e) { say(String(e.message || e), true); }
+    d = null; sel.clear(); past = []; ahead = []; box.hidden = true;
+    if (!Papers.doc) draw();
+  }
+  q('back').onclick = () => shut();
+
+  async function open(id) {
+    if (d) await shut();
+    try {
+      d = id ? await invoke('paper_load', { kind: 'drawings', id }) : { id: crypto.randomUUID(), kind: 'figure', title: 'New figure', changed: now(), page: 'agu-2', w: 190, h: 110, size: 8, lw: 1, styles: {}, items: [] };
+    } catch { return say('This figure was drawn on another computer, or it was deleted. It stays in the paper as a picture.', true); }
+    sel = new Set(); past = []; ahead = []; tool = 'pick'; dirty = false; from_paper = !!Papers.doc;
+    box.hidden = false;
+    q('title').value = d.title; q('saved').textContent = '';
+    q('back').textContent = from_paper ? 'Paper' : 'Write';
+    sheet.replaceChildren();
+    zoom_fit(); render(); side(); desk.focus();
+    if (has_math(d)) load_math().then(() => { if (d) { paint(); checks_(); } }, e => say(String(e.message || e), true));
+  }
+  // Figures of a paper that were changed since are drawn again when it is opened.
+  async function renew(root) {
+    for (const id of new Set([...root.querySelectorAll('img[data-figure]')].map(i => i.dataset.figure))) try {
+      const x = await invoke('paper_load', { kind: 'drawings', id });
+      if (root.querySelector(`img[data-figure="${CSS.escape(id)}"]`)?.dataset.at !== String(x.rev)) await Papers.put_drawn(await for_paper(x), true);
+    } catch {}
+  }
+  // For a LaTeX project: the figures as PDF.
+  async function pdfs(root) {
+    const out = {};
+    for (const id of new Set([...root.querySelectorAll('img[data-figure]')].map(i => i.dataset.figure))) try { const x = await invoke('paper_load', { kind: 'drawings', id }); await ready(x); out[id] = await invoke('figure_pdf', { svg: svg(x) }); } catch {}
+    return out;
+  }
+  // The list under Write.
+  async function shelf(to) {
+    if (WEB) return;
+    const s = el_('section', 'folder'), h = el_('div', 'folder-head'), t = el_('div', 'fg-list');
+    h.append(el_('b', '', 'Figures'));
+    s.append(h, t); to.append(s);
+    let all = [];
+    try { all = await invoke('papers_list', { kind: 'drawings' }); } catch (e) { return say(String(e), true); }
+    if (!all.length) t.append(el_('p', 'small none', 'Draw the concept figure of a paper here.'));
+    for (const x of all) {
+      const c = el_('div', 'fg-card'), b = el_('button'), m = el_('button', 'soft dots', '…'), p = el_('span', 'fg-pic');
+      b.type = m.type = 'button'; m.setAttribute('aria-label', `More for ${x.title}`); m.setAttribute('aria-haspopup', 'menu');
+      b.append(p, el_('b', '', x.title), el_('span', 'small', since(x.changed)));
+      b.onclick = () => open(x.id);
+      m.onclick = () => menu(m, '', [['twin', 'Duplicate'], ['drop', 'Remove']], '', async k => {
+        try {
+          if (k === 'drop') await invoke('paper_drop', { kind: 'drawings', id: x.id });
+          else { const f = await invoke('paper_load', { kind: 'drawings', id: x.id }); await invoke('paper_save', { kind: 'drawings', doc: { ...f, id: crypto.randomUUID(), title: `${f.title} copy`, changed: now() } }); }
+        } catch (e) { say(String(e), true); }
+        draw();
+      });
+      c.append(b, m); t.append(c);
+      invoke('paper_load', { kind: 'drawings', id: x.id }).then(async f => { await ready(f); const i = new Image(); i.alt = ''; i.src = URL.createObjectURL(new Blob([svg(f, true)], { type: 'image/svg+xml' })); i.onload = () => URL.revokeObjectURL(i.src); p.append(i); }).catch(() => {});
+    }
+  }
+  $('p-draw').onclick = () => open();
+  addEventListener('blur', () => { if (d) save(); });
+  return { open, shut, shelf, renew, pdfs, svg, png, checks, ready, get doc() { return d; } };
+})();
+window.Figures = Figures;

@@ -661,6 +661,7 @@ fn save_file(h: AppHandle, acct: String, uid: u32, folder: String, index: usize)
 fn sort(kind: &str) -> Res<&'static str> {
     match kind {
         "papers" => Ok("papers"),
+        "drawings" => Ok("drawings"),
         "templates" => Ok("templates"),
         "official" => Ok("official"),
         "groups" => Ok("groups"),
@@ -951,6 +952,33 @@ fn export(h: AppHandle, files: Vec<papers::Item>, name: String) -> Res<Option<St
     Ok(Some(f.to_string_lossy().into()))
 }
 
+/// Saves a drawn figure where the person says. A PDF is made here from the drawing.
+#[tauri::command(async)]
+fn export_figure(h: AppHandle, name: String, svg: Option<String>, data: Option<String>) -> Res<Option<String>> {
+    let name = clean_name(&name);
+    let ext = name.rsplit('.').next().unwrap_or("pdf").to_string();
+    let raw = match (ext.as_str(), svg, data) {
+        ("pdf", Some(s), _) => papers::svg_pdf(&s)?,
+        ("svg", Some(s), _) => s.into_bytes(),
+        (_, _, Some(d)) => base64::Engine::decode(&base64::engine::general_purpose::STANDARD, d).map_err(|e| e.to_string())?,
+        _ => return Err("There is nothing to save.".into()),
+    };
+    let mut d = h.dialog().file().set_title("Export the figure").set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]);
+    if let Some(dir) = Settings::load(&h).place(&h).ok().filter(|d| d.is_dir()) {
+        d = d.set_directory(dir);
+    }
+    let Some(f) = d.blocking_save_file() else { return Ok(None) };
+    let f = f.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&f, raw).map_err(|e| format!("The file could not be saved: {e}"))?;
+    Ok(Some(f.to_string_lossy().into()))
+}
+
+/// The PDF of a drawn figure, for a LaTeX project.
+#[tauri::command(async)]
+fn figure_pdf(svg: String) -> Res<String> {
+    Ok(base64::Engine::encode(&base64::engine::general_purpose::STANDARD, papers::svg_pdf(&svg)?))
+}
+
 /// Makes a Word document or a zip archive, to be attached to a message.
 #[tauri::command(async)]
 fn pack(files: Vec<papers::Item>) -> Res<String> {
@@ -1123,7 +1151,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Scholia</title><link rel="stylesheet" href="style.css"></head>
+<head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><title>Scholia</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="figures.css"></head>
 <body>
 <nav aria-label="Main navigation" id="nav" hidden>
   <div class="mark"><img src="logo.svg" alt="" width="26" height="26">Scholia</div>
@@ -35,7 +35,7 @@
     <div class="end"><button class="go" id="connect">Connect</button><button type="button" class="soft" id="in-no">Cancel</button></div>
   </form>
   <section id="list" hidden>
-    <header><button type="button" class="back" id="g-back" hidden>Network</button><h1 id="title"></h1><span id="sub"></span><button type="button" class="soft" id="p-folder" hidden>New folder</button><button type="button" class="soft" id="g-edit" hidden>Edit<span class="far_g"> group</span></button><button type="button" class="go" id="g-write" hidden>Write<span class="far_g"> to group</span></button><button type="button" class="go" id="g-new" hidden>New group</button><button type="button" class="go" id="k-new" hidden>Add contacts</button><button type="button" class="soft" id="p-open" hidden>Open <span class="far_">a </span>Word<span class="far_"> document</span></button><button type="button" class="go" id="p-new" hidden>New paper</button><button type="button" id="refresh" class="soft">Refresh</button></header>
+    <header><button type="button" class="back" id="g-back" hidden>Network</button><h1 id="title"></h1><span id="sub"></span><button type="button" class="soft" id="p-folder" hidden>New folder</button><button type="button" class="soft" id="p-draw" hidden>New figure</button><button type="button" class="soft" id="g-edit" hidden>Edit<span class="far_g"> group</span></button><button type="button" class="go" id="g-write" hidden>Write<span class="far_g"> to group</span></button><button type="button" class="go" id="g-new" hidden>New group</button><button type="button" class="go" id="k-new" hidden>Add contacts</button><button type="button" class="soft" id="p-open" hidden>Open <span class="far_">a </span>Word<span class="far_"> document</span></button><button type="button" class="go" id="p-new" hidden>New paper</button><button type="button" id="refresh" class="soft">Refresh</button></header>
     <div id="sieves" role="group" aria-label="Show"></div>
     <div id="rows"></div>
   </section>
@@ -112,6 +112,7 @@
 <script src="numbers.js"></script>
 <script src="shared.js"></script>
 <script src="papers.js"></script>
+<script src="figures.js"></script>
 <script src="leaf.js"></script><script src="viewer.js"></script>
 </body>
 </html>

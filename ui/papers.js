@@ -638,6 +638,7 @@ const Papers = (() => {
     $('p-scroll').scrollTop = spots_.get(d.id) || 0;
     if (!spots_.has(d.id)) page_.querySelector('h1')?.textContent.trim() || page_.focus();
     beside(null);
+    if (page_.querySelector('img[data-figure]')) Figures.renew(page_);
     if (healed) { dirty = true; save(); }
     panel();
     if (Object.values(doc.refs).some(r => !r.cite)) fetchRefs().then(() => { format(); panel(); });
@@ -2790,7 +2791,7 @@ const Papers = (() => {
   async function latex(how = 'export') {
     await save();
     const t = own_.some(t => t.id === doc.template) ? await invoke('paper_load', { kind: 'templates', id: doc.template }) : null;
-    return invoke(how, { files: LATEX.write(headed_(), { look: doc.look, template: t, refs: doc.refs }), name: fileName('zip') });
+    return invoke(how, { files: LATEX.write(headed_(), { pdfs: await Figures.pdfs(page_), look: doc.look, template: t, refs: doc.refs }), name: fileName('zip') });
   }
   const wait_paint = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const told_ = f => { if (f) say(`Saved as ${f}`); };
@@ -3222,8 +3223,26 @@ const Papers = (() => {
   let mark_at = null;
   const to_spot = () => { if (mark_at && page_.contains(mark_at.startContainer)) { caret = mark_at; back_(); } };
   $('p-insert').onclick = () => { mark_at = caret?.cloneRange(); insert_menu(); };
-  const insert_menu = () => menu($('p-insert'), '', [['fig', 'Figure…', 'A picture with a caption'], ['table', 'Table…'], null, ['name', 'Refer to a figure, table or equation…', 'The number follows by itself']], '', k => setTimeout({ fig: () => series_menu($('p-insert'), 'fig', null, figure_), table: () => series_menu($('p-insert'), 'tab', null, size_menu), name: name_menu }[k]));
-  let series_;
+  const insert_menu = () => menu($('p-insert'), '', [...(WEB ? [] : [['draw', 'Draw a figure…', 'Shapes, lines and formulas']]), ['fig', 'Figure…', 'A picture with a caption'], ['table', 'Table…'], null, ['name', 'Refer to a figure, table or equation…', 'The number follows by itself']], '', k => setTimeout({ draw: () => { spot_drawn = mark_at; Figures.open(); }, fig: () => series_menu($('p-insert'), 'fig', null, figure_), table: () => series_menu($('p-insert'), 'tab', null, size_menu), name: name_menu }[k]));
+  let series_, spot_drawn = null;
+  // A drawn figure comes into the paper, or takes the place of its earlier state wherever it stands. Gives how many there were.
+  async function put_drawn(x, quiet) {
+    const old = [...page_.querySelectorAll(`img[data-figure="${CSS.escape(x.id)}"]`)], src = await keepPicture(x.data), wide = `${Math.round(x.mm * 96 / 25.4)}px`;
+    let all = old;
+    if (!old.length) {
+      if (quiet) return 0;
+      if (spot_drawn && page_.contains(spot_drawn.startContainer)) { caret = spot_drawn; }
+      spot_drawn = null;
+      all = [insertBlock(`<figure><img alt="">${caption('figure', 'Describe the figure.')}</figure>`).querySelector('img')];
+    } else if (!quiet) mark(true);
+    for (const i of all) { i.src = src; i.alt = x.title; i.dataset.figure = x.id; i.dataset.at = x.at; i.style.width = wide; delete i.dataset.xml; }
+    await Promise.all(all.map(i => i.decode?.().catch(() => {})));
+    touched();
+    await save();
+    return old.length;
+  }
+  const drawn_in = id => page_.querySelector(`img[data-figure="${CSS.escape(id)}"]`)?.dataset.at;
+  page_.addEventListener('dblclick', e => { const i = e.target.closest('img[data-figure]'); if (i) { e.preventDefault(); Figures.open(i.dataset.figure); } });
   const figure_ = s => { series_ = s; place = 'figure'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
   $('p-supp').onclick = supp_menu;
   $('p-eq').onclick = () => equation();
@@ -3280,7 +3299,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { put_drawn, drawn_in, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

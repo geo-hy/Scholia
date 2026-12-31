@@ -37,7 +37,7 @@ pub fn list(dir: &Path, sort: &str) -> Vec<Value> {
             Some(v)
         })
         // The folder "removed" also has groups and templates.
-        .filter(|v| sort != "removed" || v["html"].is_string())
+        .filter(|v| sort != "removed" || v["html"].is_string() || v["kind"] == "figure")
         .map(|v| if sort == "groups" { v } else { json!({ "id": v["id"], "title": v["title"], "changed": v["changed"], "template": v["template"], "kind": v["kind"], "group": v["group"], "label": v["label"], "folder": v["folder"], "main": v["main"], "shared": v["shared"], "gone": v["gone"] }) })
         .collect();
     all.sort_by_key(|v| std::cmp::Reverse(v["changed"].as_i64()));
@@ -70,7 +70,10 @@ pub fn versions(dir: &Path, id: &str) -> Res<Vec<u64>> {
 
 /// Puts the paper as it is on disk beside its earlier states.
 pub fn keep(dir: &Path, id: &str, always: bool) -> Res<()> {
-    let file = path(dir, "papers", id)?;
+    let mut file = path(dir, "papers", id)?;
+    if !file.exists() {
+        file = path(dir, "drawings", id)?;
+    }
     let Ok(m) = file.metadata() else { return Ok(()) };
     let (at, all, to) = (secs(m.modified()), versions(dir, id)?, shelf(dir, id)?);
     let last = all.first().copied().unwrap_or(0);
@@ -97,13 +100,14 @@ pub fn back(dir: &Path, id: &str, at: u64) -> Res<()> {
     let raw = std::fs::read(shelf(dir, id)?.join(format!("{at}.json"))).map_err(|e| format!("This version could not be opened: {e}"))?;
     let mut old: Value = serde_json::from_slice(&raw).map_err(|e| format!("This version is damaged: {e}"))?;
     keep(dir, id, true)?;
-    let now = load(dir, "papers", id)?;
+    let sort = if path(dir, "papers", id)?.exists() { "papers" } else { "drawings" };
+    let now = load(dir, sort, id)?;
     // Its place and name in the list stay as they are.
     for k in ["label", "folder", "mail", "link", "main", "supp", "shared"] {
         old[k] = now[k].clone();
     }
     old["changed"] = json!(secs(Ok(std::time::SystemTime::now())));
-    save(dir, "papers", &old)
+    save(dir, sort, &old)
 }
 
 pub fn forget(dir: &Path, id: &str, at: u64) -> Res<()> {
@@ -155,7 +159,7 @@ pub fn tidy(dir: &Path) {
 
 pub fn save(dir: &Path, sort: &str, doc: &Value) -> Res<()> {
     let file = path(dir, sort, doc["id"].as_str().unwrap_or(""))?;
-    if sort == "papers" {
+    if ["papers", "drawings"].contains(&sort) {
         keep(dir, doc["id"].as_str().unwrap_or(""), false).ok();
     }
     let new = file.with_extension("new");
@@ -175,7 +179,8 @@ pub fn drop(dir: &Path, sort: &str, id: &str) -> Res<()> {
 
 /// Puts a removed paper back on the list.
 pub fn restore(dir: &Path, id: &str) -> Res<()> {
-    let to = path(dir, "papers", id)?;
+    let sort = if load(dir, "removed", id).is_ok_and(|v| v["kind"] == "figure") { "drawings" } else { "papers" };
+    let to = path(dir, sort, id)?;
     if to.exists() {
         return Err("This paper is already in the list.".into());
     }
@@ -186,6 +191,20 @@ pub fn restore(dir: &Path, id: &str) -> Res<()> {
 pub fn unsaved_drop(dir: &Path, id: &str) -> Res<()> {
     let f = path(dir, "unsaved", id)?;
     if f.exists() { std::fs::remove_file(f).map_err(|e| format!("The unsaved changes could not be deleted: {e}")) } else { Ok(()) }
+}
+
+/// A drawn figure as a PDF: lines stay lines, and words stay words in embedded fonts.
+pub fn svg_pdf(svg: &str) -> Res<Vec<u8>> {
+    use svg2pdf::usvg;
+    static FONTS: std::sync::OnceLock<std::sync::Arc<usvg::fontdb::Database>> = std::sync::OnceLock::new();
+    let fonts = FONTS.get_or_init(|| {
+        let mut f = usvg::fontdb::Database::new();
+        f.load_system_fonts();
+        std::sync::Arc::new(f)
+    });
+    let set = usvg::Options { fontdb: fonts.clone(), ..Default::default() };
+    let tree = usvg::Tree::from_str(svg, &set).map_err(|e| format!("The figure could not be read: {e}"))?;
+    svg2pdf::to_pdf(&tree, Default::default(), svg2pdf::PageOptions { dpi: 96.0 }).map_err(|e| format!("The PDF could not be made: {e}"))
 }
 
 /// Deletes a removed paper for good.
@@ -321,6 +340,30 @@ mod tests {
         tidy(&dir);
         assert!(!dir.join("removed/p.json").exists() && !dir.join("versions/p").exists());
         std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn draws_a_pdf_with_words() {
+        let raw = svg_pdf(r##"<svg xmlns="http://www.w3.org/2000/svg" width="95mm" height="40mm" viewBox="0 0 95 40"><rect x="5" y="5" width="40" height="12" fill="#F2F2F2"/><text x="8" y="12" font-family="Arial" font-size="2.82">Lake</text></svg>"##).unwrap();
+        assert!(raw.starts_with(b"%PDF"));
+        assert!(svg_pdf("no figure").is_err());
+    }
+
+    #[test]
+    fn figures_keep_versions_and_come_back() {
+        let dir = std::env::temp_dir().join(format!("scholia-figure-{}", std::process::id()));
+        std::fs::remove_dir_all(&dir).ok();
+        save(&dir, "drawings", &json!({ "id": "f1", "kind": "figure", "title": "One" })).unwrap();
+        keep(&dir, "f1", true).unwrap();
+        let at = versions(&dir, "f1").unwrap()[0];
+        save(&dir, "drawings", &json!({ "id": "f1", "kind": "figure", "title": "Two" })).unwrap();
+        back(&dir, "f1", at).unwrap();
+        assert_eq!(load(&dir, "drawings", "f1").unwrap()["title"], "One");
+        drop(&dir, "drawings", "f1").unwrap();
+        assert_eq!(list(&dir, "removed").len(), 1);
+        restore(&dir, "f1").unwrap();
+        assert_eq!(list(&dir, "drawings").len(), 1);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

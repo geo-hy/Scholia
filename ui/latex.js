@@ -53,6 +53,8 @@ const LATEX = (() => {
       return out;
     }
     function image(i) {
+      const pdf = o.pdfs?.[i.dataset.figure];
+      if (pdf) { const name = `figure${files.length + 1}.pdf`; files.push({ name, data: pdf }); return `\\includegraphics[width=${(parseFloat(i.style.width) || 999) < 480 ? `${Math.round(parseFloat(i.style.width) * 25.4 / 96)}mm` : '\\linewidth'}]{${name}}`; }
       const m = pictured(i).match(/^data:image\/(png|jpeg);base64,(.+)$/);
       if (!m) return '';
       const name = `figure${files.length + 1}.${m[1] === 'jpeg' ? 'jpg' : 'png'}`;

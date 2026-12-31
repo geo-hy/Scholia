@@ -348,6 +348,7 @@ function kinds() {
 }
 $('fold').onclick = () => { localStorage.folded = localStorage.folded === 'yes' ? 'no' : 'yes'; kinds(); draw(); };
 async function go(p) {
+  if (Figures.doc) await Figures.shut();
   if (Papers.doc && await Papers.leave() === false) return;
   page = p;
   sieve = 'all';
@@ -983,6 +984,7 @@ function draw() {
   if (part === 'cal') return calendar();
   if (part === 'paper') return;
   $('p-new').hidden = $('p-open').hidden = page !== 'papers';
+  $('p-draw').hidden = page !== 'papers' || WEB;
   $('k-new').hidden = page !== 'contacts';
   const team_ = page === 'groups' ? group : null;
   $('title').textContent = team_ ? team_.title : NAMES[page] || KINDS[page];

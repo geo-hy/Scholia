@@ -30,6 +30,7 @@ keyring = { version = "3", features = ["apple-native", "windows-native"] }
 open = "5"
 imap-proto = "0.10"
 tauri-plugin-dialog = "2"
+svg2pdf = { version = "0.13", default-features = false, features = ["text", "image"] }
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
