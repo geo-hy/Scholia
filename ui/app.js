@@ -212,10 +212,15 @@ function put_() {
 }
 addEventListener('resize', put_);
 function menu(from, title, items, now, pick) {
-  const box = $('menu');
+  const box = $('menu'), home = from.closest('dialog') || document.body;
+  // Over a dialog only what is inside it can be pressed.
+  if (box.parentNode !== home) home.append(box);
+  box.style.minWidth = '';
   box.replaceChildren(...(title ? [el('p', '', title)] : []), ...items.map(i => {
     if (!i) return el('hr');
+    if (typeof i === 'string') return el('p', '', i);
     const b = el('button');
+    b.type = 'button';
     if (ICONS[i[0]] || i[0] === 'hide') b.append(icon(i[0] === 'hide' ? 'aside' : i[0]));
     // A fourth part is a color, shown as a small round sample.
     if (i[3]) { const s = el('i', 'dye' + (i[3][0] === '#' ? '' : i[3] === 'add' ? ' add' : ' bare')); if (i[3][0] === '#') s.style.background = i[3]; b.append(s); }
@@ -236,6 +241,32 @@ function menu(from, title, items, now, pick) {
     if (e.key === 'Tab' || e.key === 'Escape') { e.preventDefault(); box.hidePopover(); from.focus(); }
   };
 }
+// The list of a select is drawn by the system, on a Mac in another font. The app shows its own menu instead. With a finger the system's picker stays.
+function choices(s) {
+  const all = [...s.options], line = o => ['at' + all.indexOf(o), o.text];
+  menu(s, '', [...s.children].flatMap(c => c.tagName === 'OPTGROUP' ? [c.label, ...[...c.children].map(line)] : [line(c)]), 'at' + s.selectedIndex, k => {
+    s.selectedIndex = +k.slice(2);
+    s.focus();
+    for (const kind of ['input', 'change']) s.dispatchEvent(new Event(kind, { bubbles: true }));
+  });
+  const box = $('menu');
+  box.style.minWidth = `${s.getBoundingClientRect().width}px`;
+  place_at(box, s);
+}
+let finger_ = false;
+addEventListener('pointerdown', e => { finger_ = e.pointerType === 'touch'; }, true);
+addEventListener('mousedown', e => {
+  const s = e.target.closest?.('select');
+  if (!s || s.disabled || e.button || finger_) return;
+  e.preventDefault();
+  s.focus();
+  choices(s);
+}, true);
+addEventListener('keydown', e => {
+  if (e.target.tagName !== 'SELECT' || e.metaKey || e.ctrlKey || ![' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;
+  e.preventDefault();
+  choices(e.target);
+}, true);
 async function settle(m, yes, quiet) {
   try {
     view = await invoke('set_settled', { acct: m.acct, uid: m.uid, settled: yes, read: yes && !quiet });

@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.19.1: one font for the app
+
+- Dropdown lists, such as the mailbox to send from, open in the app's own menu and font. Before, macOS drew them in another font.
+- The name Scholia, line numbers, comments and hints on an empty page now use the same font as the rest of the app. Papers, mail and formulas keep their own fonts.
+
 ## 2026-12-30, version 0.19.0: Write & Draw
 
 - Write is now called "Write & Draw". The button "Open in Write" beside a file is now "Edit".

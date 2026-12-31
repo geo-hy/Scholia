@@ -310,7 +310,7 @@ function chart(g, out, W) {
   const rank = [...nodes].filter(n => !n.you).sort((a, b) => b.n - a.n), top = Math.max(1, rank[0]?.n || 1);
   // From 0 for five people to 1 for sixty: the more there are, the smaller they are drawn.
   const large = Math.max(0, Math.min(1, (N - 5) / 55));
-  ruler.font = '500 12px -apple-system, "Segoe UI", sans-serif';
+  ruler.font = `500 12px ${getComputedStyle(document.body).fontFamily}`;
   for (const n of nodes) {
     const share = Math.log2(n.n + 1) / Math.log2(top + 1);
     n.r = n.you ? 22 - 4 * large : n.out ? (N > 15 ? 9 : 12) : 16 - 7 * large + (4 + 2 * large) * share;
