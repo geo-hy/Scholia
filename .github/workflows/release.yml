@@ -5,7 +5,10 @@ on:
     tags: ['v*']
 permissions:
   contents: write
-concurrency: release-${{ github.ref_name }}
+# Only the newest version gets installers: a new tag stops the build of the one before it.
+concurrency:
+  group: release
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: windows-latest
