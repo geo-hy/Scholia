@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.21.1: right-click menus stay open
+
+- The menu of a right click stays open when the button is let go. Choose an entry with a second click; a click beside the menu or Escape closes it. This holds for pictures in a paper and for the papers in Write & Draw, whose menu now opens at the pointer.
+- A second press on the button of an open menu closes the menu.
+
 ## 2026-12-31, version 0.21.0: another journal, newer pictures, and the format brush
 
 - A paper can move to another journal: Page, then Change the template. Sections are matched and put in the order of the new journal, and styles, citations, line numbers, limits and checks follow it. A section without a place in the new template is kept and named. You can change the paper or a copy, and Undo brings the old template back.

@@ -233,8 +233,23 @@ function put_() {
   box.style.top = `${Math.max(G, Math.min(y, H - G - h))}px`;
 }
 addEventListener('resize', put_);
+// A menu that opens while a mouse button is down, as with a right click, must not be closed by letting go: the engine takes that for a press beside it. Such a menu is closed here, by the next press beside it.
+let button_down = false, again_ = null;
+addEventListener('pointerdown', e => {
+  const box = $('menu'), open = box.matches(':popover-open'), inside = box.contains(e.target);
+  button_down = e.pointerType !== 'touch';
+  // A press on the button of an open menu only closes the menu.
+  again_ = open && !inside && placed_?.box === box && placed_.at.contains?.(e.target) ? placed_.at : null;
+  if (open && !inside && box.popover === 'manual') box.hidePopover();
+}, true);
+for (const k of ['pointerup', 'pointercancel', 'dragend']) addEventListener(k, () => { button_down = false; }, true);
+addEventListener('keydown', () => { again_ = null; button_down = false; }, true);
+addEventListener('blur', e => { const box = $('menu'); if (e.target !== window) return; button_down = false; if (box.popover === 'manual' && box.matches(':popover-open')) box.hidePopover(); });
 function menu(from, title, items, now, pick) {
   const box = $('menu'), home = from.closest('dialog') || document.body;
+  if (again_ && again_ === from) { again_ = null; return; }
+  if (box.matches(':popover-open')) box.hidePopover();
+  box.popover = button_down ? 'manual' : 'auto';
   // Over a dialog only what is inside it can be pressed.
   if (box.parentNode !== home) home.append(box);
   box.style.minWidth = '';

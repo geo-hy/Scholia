@@ -306,7 +306,7 @@ const Papers = (() => {
       x.setAttribute('aria-label', `More for ${named_(p)}`);
       x.setAttribute('aria-haspopup', 'menu');
       x.onclick = () => menu(x, '', [['name', 'Rename…'], ['folder', 'Move to a folder'], ['past', 'Earlier versions…'], null, ...(f?.one ? link_menu(f) : [['share', 'Share…', 'Write in it together'], ...(f ? [['stop', f.owner ? 'Stop sharing…' : 'Leave…', `The folder ${f.name}`]] : [])]), null, ['drop', 'Remove']], '', k => k === 'share' ? share_what('p:' + p.id) : LINKS[k] ? LINKS[k](f) : DEEDS[k](p, x));
-      item.oncontextmenu = e => { e.preventDefault(); x.click(); };
+      item.oncontextmenu = e => { e.preventDefault(); x.click(); place_at($('menu'), new DOMRect(e.clientX, e.clientY, 1, 1)); };
       item.draggable = true;
       item.ondragstart = e => { e.dataTransfer.setData('text/scholia-paper', p.id); e.dataTransfer.effectAllowed = 'move'; };
       item.append(b, x);
