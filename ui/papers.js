@@ -2658,13 +2658,13 @@ const Papers = (() => {
     const b = $('p-ai');
     b.classList.toggle('busy', on);
     b.setAttribute('aria-busy', String(on));
-    b.querySelector('.w').textContent = on ? 'Polishing…' : 'Polish';
-    b.title = on ? 'Press to stop' : 'Improve the language of the selected text. Its changes are suggestions.';
+    b.querySelector('.w').textContent = on ? 'Refining…' : 'Refine';
+    b.title = on ? 'Press to stop' : 'Improve wording and clarity';
   }
   async function no_key() {
     if (BESIDE) return say('Connect a model under Settings first.');
     const t = tabs_.find(x => x.id === doc.id) || { id: doc.id }, r = getSelection().rangeCount && page_.contains(getSelection().anchorNode) && getSelection().getRangeAt(0), at = r && [path(r.startContainer, r.startOffset), path(r.endContainer, r.endOffset)], id = doc.id;
-    if (!await ask('Connect a model first', 'Polishing works with your own API key for Gemini, Claude, OpenAI or another service. You enter it once, under Settings, and then come back here.', 'Enter the key')) return;
+    if (!await ask('Connect a model first', 'Refining works with your own API key for Gemini, Claude, OpenAI or another service. You enter it once, under Settings, and then come back here.', 'Enter the key')) return;
     if (doc?.id === id && await leave(true) === false) return;
     await to_key(async () => {
       await goto_(t);
@@ -2673,14 +2673,14 @@ const Papers = (() => {
     });
   }
   async function polish_() {
-    if (polishing) { polishing = null; busy_(false); return say('Polishing stopped.'); }
+    if (polishing) { polishing = null; busy_(false); return say('Refining stopped.'); }
     if (!doc || final_) return;
     back_();
     const s = getSelection();
-    if (!s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode)) return say('Select the text to polish first.');
+    if (!s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode)) return say('Select the text to refine first.');
     if (!prefs.helpers?.[prefs.helper]) return no_key();
     const r = s.getRangeAt(0).cloneRange(), l = chosen_blocks().filter(b => !b.matches('.blank')).map(b => passage_(b, r)).filter(Boolean), long = l.reduce((n, p) => n + p.text.length, 0);
-    if (!l.length) return say('There is no text to polish here.');
+    if (!l.length) return say('There is no text to refine here.');
     if (long > 40000) return say('Select less text at a time, up to about ten pages.');
     const job = polishing = { id: doc.id }, sets = [];
     let size = 1e9;
@@ -2720,8 +2720,8 @@ const Papers = (() => {
       lines_();
     }
     const more = `${left ? ` ${left} ${left === 1 ? 'paragraph was' : 'paragraphs were'} left as ${left === 1 ? 'it was' : 'they were'}, because a number or a citation would have changed.` : ''}${moved ? ` ${moved} ${moved === 1 ? 'paragraph' : 'paragraphs'} changed in the meantime and ${moved === 1 ? 'was' : 'were'} left.` : ''}`;
-    if (bad) return say(`${n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. A part of the text was not polished. ` : ''}${bad.reason}`, true);
-    say(n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. Accept or reject them under Review.${more}` : more.trim() || 'The model found nothing to improve.');
+    if (bad) return say(`${n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. A part of the text was not refined. ` : ''}${bad.reason}`, true);
+    say(n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. Accept or reject them under Review.${more}` : more.trim() || 'No changes suggested for this text.');
   }
   // How many letters lie between the first and the last one that were sent, as the paragraph is now.
   function passage_len(p) { const all = letters_(p.b), is = (c, d) => c.e ? c.e === d.e : c.n === d.n && c.i === d.i, a = all.findIndex(c => is(p.own[0], c)); return all.findLastIndex(c => is(p.own.at(-1), c)) - a + 1; }

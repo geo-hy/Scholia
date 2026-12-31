@@ -794,8 +794,8 @@ function helper_() {
   if (mine) {
     const to = other ? host_(mine.base) : firm, d = el('div', 'label'), r = el('div', 'links'), x = el('button', 'soft', 'Remove the key'), all = ai_models[name];
     x.type = 'button';
-    x.onclick = async () => { if (await ask('Remove the key from this computer?', `Polishing with it stops until you enter a key again. The key itself goes on working at ${to}.`, 'Remove')) { delete ai_models[name]; ai_pick = ''; await set_prefs('part_ai', { name }); } };
-    d.append(`${other ? to : title} is connected`, el('span', 'small', `Your key is kept in the system keychain. Only the text you select for polishing is sent to ${to}.`), r);
+    x.onclick = async () => { if (await ask('Remove the key from this computer?', `Refining with it stops until you enter a key again. The key itself goes on working at ${to}.`, 'Remove')) { delete ai_models[name]; ai_pick = ''; await set_prefs('part_ai', { name }); } };
+    d.append(`${other ? to : title} is connected`, el('span', 'small', `Your key is kept in the system keychain. Only the text you select for refining is sent to ${to}.`), r);
     r.append(x);
     let m;
     if (other && !all?.length) {
@@ -850,7 +850,7 @@ function helper_() {
     }
   }
   if (ai_back) { const b = el('button', 'soft', 'Back to your paper'); b.type = 'button'; b.onclick = back_to; f.append(b); }
-  box.append(el('h2', '', 'Polishing'), f);
+  box.append(el('h2', '', 'Refining'), f);
   return box;
 }
 // From a paper to the place for the key, and back when it is there.
@@ -1834,7 +1834,7 @@ const GUIDE = [
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
 const NEWS = { id: '0.28', items: [
-  ['papers', 'Polish your text', 'Select text in a paper and press Polish. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change. It needs your own key.'],
+  ['papers', 'Refine your text', 'Select text in a paper and press Refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change. It needs your own key.'],
   ['papers', 'Keyboard shortcuts', 'Rest the pointer on the small keyboard at the bottom right of a paper to see them all.'],
   ['folder', 'Keep PDFs and slides with your papers', 'Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right.'],
   ['accounts', 'Updates inside the app', 'When a newer version is out, a small card shows what is new. Press Update there, or later at the bottom left.'],

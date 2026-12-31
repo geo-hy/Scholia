@@ -1561,8 +1561,8 @@ Green ⇒ 绿色
 Blue ⇒ 蓝色
 This color is dark. The words on it may be hard to read. ⇒ 这个颜色偏深，上面的文字可能不好认。
 Rest the pointer on the small keyboard at the bottom right of a paper to see them all. ⇒ 把鼠标放到文稿右下角的小键盘图标上，就能看到全部快捷键。
-Polish ⇒ 润色
-Polishing… ⇒ 正在润色…
+Refine ⇒ 润色
+Refining… ⇒ 正在润色…
 Press to stop ⇒ 点击停止
 Remove the key ⇒ 移除密钥
 Remove the key from this computer? ⇒ 从这台电脑移除密钥？
@@ -1572,14 +1572,14 @@ Medium: thinks longer ⇒ 中：思考更久
 Checking… ⇒ 正在检查…
 Back to your paper ⇒ 返回文稿
 Enter the key ⇒ 填写密钥
-Polishing stopped. ⇒ 已停止润色。
-Select the text to polish first. ⇒ 请先选中要润色的文字。
-There is no text to polish here. ⇒ 这里没有可以润色的文字。
+Refining stopped. ⇒ 已停止润色。
+Select the text to refine first. ⇒ 请先选中要润色的文字。
+There is no text to refine here. ⇒ 这里没有可以润色的文字。
 Select less text at a time, up to about ten pages. ⇒ 请一次少选一些，最多约十页。
 The paper was closed before the answer came. Nothing was changed. ⇒ 结果返回之前文稿已关闭，没有改动任何内容。
 {} suggestion. Accept or reject them under Review. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。
 {} suggestions. Accept or reject them under Review. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。
-Polish your text ⇒ 润色文字
+Refine your text ⇒ 润色文字
 The key could not be kept in the system keychain: {} ⇒ 密钥无法存入系统钥匙串：{}
 The key could not be removed: {} ⇒ 密钥无法移除：{}
 The answer was too long. Select less text at a time. ⇒ 结果太长，请一次少选一些文字。
@@ -1598,22 +1598,22 @@ The answer was too long. Select less text at a time. ⇒ 结果太长，请一�
 Replaced by {}, {} ⇒ {} 替换，{}
 Replaced by {} ⇒ {} 替换
 Improve the language of the selected text. Its changes are suggestions. ⇒ 改进所选文字的语言，改动以建议的形式出现
-Polishing ⇒ 润色
+Refining ⇒ 润色
 Service ⇒ 服务
 Other, compatible with OpenAI ⇒ 其他（兼容 OpenAI 接口）
 ~{} is connected ⇒ 已连接 {}
-Your key is kept in the system keychain. Only the text you select for polishing is sent to {}. ⇒ 密钥保存在系统钥匙串中。只有您选中要润色的文字会发送给 {}。
-Polishing with it stops until you enter a key again. The key itself goes on working at {}. ⇒ 重新填写密钥之前无法用它润色。密钥本身在 {} 仍然有效。
+Your key is kept in the system keychain. Only the text you select for refining is sent to {}. ⇒ 密钥保存在系统钥匙串中。只有您选中要润色的文字会发送给 {}。
+Refining with it stops until you enter a key again. The key itself goes on working at {}. ⇒ 重新填写密钥之前无法用它润色。密钥本身在 {} 仍然有效。
 Your {} API key ⇒ 您的 {} API 密钥
 API key, if the service needs one ⇒ API 密钥（服务需要时填写）
 Get a key from {} ⇒ 从 {} 获取密钥
 The model is connected. ⇒ 模型已连接。
 A model improves the language of text you select in a paper. Its changes come as suggestions that you accept or reject. Only that text is sent, with your own key and on your own credit. ⇒ 模型可以改进您在文稿中选中的文字。改动以建议的形式出现，由您接受或拒绝。只有这段文字会发送出去，使用您自己的密钥和额度。
 Connect a model first ⇒ 请先连接模型
-Polishing works with your own API key for Gemini, Claude, OpenAI or another service. You enter it once, under Settings, and then come back here. ⇒ 润色需要您自己的 API 密钥，可用 Gemini、Claude、OpenAI 或其他服务。在设置中填写一次，然后会回到这里。
+Refining works with your own API key for Gemini, Claude, OpenAI or another service. You enter it once, under Settings, and then come back here. ⇒ 润色需要您自己的 API 密钥，可用 Gemini、Claude、OpenAI 或其他服务。在设置中填写一次，然后会回到这里。
 Connect a model under Settings first. ⇒ 请先在设置中连接模型。
-The model found nothing to improve. ⇒ 模型认为无需改动。
-Select text in a paper and press Polish. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change. It needs your own key. ⇒ 在文稿中选中文字，点击“润色”。Gemini、Claude、OpenAI 或其他模型会给出更好的措辞，由您逐条接受或拒绝。需要您自己的密钥。
+No changes suggested for this text. ⇒ 这段文字暂无修改建议。
+Select text in a paper and press Refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change. It needs your own key. ⇒ 在文稿中选中文字，点击“润色”。Gemini、Claude、OpenAI 或其他模型会给出更好的措辞，由您逐条接受或拒绝。需要您自己的密钥。
 The key could not be read: {}. Enter it again under Settings. ⇒ 无法读取密钥：{}。请在设置中重新填写。
 Enter a key first. ⇒ 请先填写密钥。
 Enter the name of the model. ⇒ 请填写模型名称。
@@ -1641,4 +1641,5 @@ Scholia {} is ready ⇒ Scholia {} 可以更新了
 Your work is saved first. Scholia then closes and opens again by itself. ⇒ 会先保存您的内容，然后 Scholia 自动关闭并重新打开。
 New versions show up by themselves ⇒ 新版本会自动提示
 Later ⇒ 稍后
+Improve wording and clarity ⇒ 润色措辞与表达
 `;
