@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.17.1: buttons of Write
+
+- New figure stands beside New paper and looks the same. "Open a Word document" is now "Open from Word".
+
 ## 2026-12-30, version 0.17.0: draw concept figures
 
 - Press New figure under Write, or Insert and then "Draw a figure…" in a paper. There are boxes, cubes, cylinders, big arrows, braces, text, formulas and pictures. Lines hold on to the shapes and follow them.
