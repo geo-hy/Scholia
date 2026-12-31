@@ -33,7 +33,7 @@ All names, messages and data in these pictures are invented.
 - Contacts that only you add, with suggestions
 - Searches words, titles and people in all mailboxes
 - Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. A document opened from mail is kept only when you save it. Papers go into folders you name, saved files carry the date, and earlier versions are kept
-- Draws the concept figures of a paper: shapes, lines that hold on to them, and formulas, in the widths of the journals. Exports PDF, SVG and PNG
+- Draws the concept figures of a paper: shapes, lines that hold on to them, and formulas, in the widths of the journals. A PowerPoint slide can be brought in and changed. Exports PDF, SVG and PNG
 - Works with several mailboxes over IMAP and SMTP, and finds the servers of many universities from the address
 
 Microsoft 365 mailboxes cannot be connected directly. Their mail can be read through Gmail: see [Connect a mailbox](#connect-a-mailbox).

@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.18.0: figures from PowerPoint
+
+- "From PowerPoint", beside Figures under Write, makes a figure of a slide that can be changed: shapes, colors of the theme, groups, lines that hold on to their shapes, words, formulas and pictures. Choose one slide or several. The file itself is only read.
+- What looks different from the slide is listed after the import. A shape that Scholia does not have becomes a box.
+- Cubes keep the depth they had on the slide.
+
 ## 2026-12-30, version 0.17.1: buttons of Write
 
 - New figure stands beside New paper and looks the same. "Open a Word document" is now "Open from Word".
