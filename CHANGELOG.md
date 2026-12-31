@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.28.3: availability statements stand on their own in the Nature templates
+
+- Nature templates: Data availability and Code availability are sections of their own after Methods, as the journals ask and print them. Before, they were parts of Methods and moved with it in the outline.
+
 ## 2026-12-31, version 0.28.2: new versions show up by themselves
 
 - Scholia looks for a new version at the start, every quarter of an hour and when you come back to its window. It did so only every six hours before.
