@@ -34,7 +34,8 @@ const Papers = (() => {
   const bare_html = h => h.includes(' data-') ? h.replace(/ data-(?:far="\d+"|low="")/g, '') : h;
   const pieces = () => { fresh_(); return loose() ? null : Array.from(page_.children, e => facts(e).html ??= bare_html(e.outerHTML)); };
   const whole = () => { const l = pieces(); return l ? l.join('') : bare_html(page_.innerHTML); };
-  const wordsIn = e => facts(e).words ??= count(text_(e));
+  // The lines of a list and the cells of a table are not one word where they meet.
+  const wordsIn = e => facts(e).words ??= count(e.matches('ul,ol,table') ? [...e.querySelectorAll('li,td')].map(x => { const c = x.cloneNode(true); c.querySelectorAll('ul,ol').forEach(l => l.remove()); return text_(c); }).join(' ') : text_(e));
 
   // ---- Only what is near the window is laid out and drawn, so a long paper costs no more than a short one. It also matters for other programs
   // that ask which words are in view, such as writing helpers: WebKit measures all laid out text for each such question.
@@ -1064,7 +1065,7 @@ const Papers = (() => {
   $('p-scroll').addEventListener('gesturestart', e => { e.preventDefault(); clearTimeout(resting_); gesture_ = e.scale || 1; });
   $('p-scroll').addEventListener('gesturechange', e => { e.preventDefault(); if (!gesture_) return; pinch(e.scale / gesture_, e.clientX, e.clientY); gesture_ = e.scale; });
   $('p-scroll').addEventListener('gestureend', e => { e.preventDefault(); gesture_ = 0; pinch_end(); });
-  const text_ = e => { const c = e.cloneNode(true); c.querySelectorAll('del,.raw,.num,annotation').forEach(x => x.remove()); return c.textContent.replace(/\u200b/g, ''); };
+  const text_ = e => { const c = e.cloneNode(true); c.querySelectorAll('del,.raw,.num,annotation').forEach(x => x.remove()); c.querySelectorAll('br').forEach(x => x.replaceWith(' ')); return c.textContent.replace(/\u200b/g, ''); };
   function tidy() {
     if (!page_.children.length) page_.innerHTML = '<p><br></p>';
     for (const e of page_.querySelectorAll('[data-hint]')) e.classList.toggle('blank', (!e.textContent.trim() || e.textContent.trim() === e.dataset.lead) && !e.querySelector('img,.eq,.cite'));
@@ -3086,38 +3087,54 @@ const Papers = (() => {
   }
 
   // ---- The side panel
-  const count = s => (s.match(/\p{Script=Han}|[\p{L}\p{N}](?:(?!\p{Script=Han})[\p{L}\p{N}'’.\-–])*/gu) || []).length;
+  // Words are what stands between spaces, as in Word, so 8,182 and (1997–98) are one each. Signs alone, such as =, are not words. Each Chinese character is one.
+  const count = s => s.replace(/\p{Script=Han}/gu, ' $& ').split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+  const CORE = new Set(['abstract', 'intro', 'main', 'both', 'methods', 'results', 'discussion', 'conclusions']), ASIDE = new Set(['abstract', 'intro', 'main', 'both', 'methods', 'results', 'discussion', 'conclusions', 'data', 'points', 'plain', 'keywords', 'any', '']);
   function sections() {
     fresh_();
     const out = [{ name: '', list: [] }];
+    // The parts of a paper begin at the level where headings such as Results and Methods stand. In a paper from Word that is not always the first.
+    const heads = [...page_.children].filter(e => /^H[2-4]$/.test(e.tagName)).map(e => [+e.tagName[1], JOURNAL.key(text_(e))]), top = [2, 3, 4].find(n => heads.filter(([l, k]) => l === n && CORE.has(k)).length > 1) || 2;
+    let up = null;
     for (const e of page_.children) {
       if (e.tagName === 'H1' || e.matches('.authors,.affil')) continue;
       // A part can begin with a word in the line, such as "Abstract:", or with nothing, as the first paragraph in Nature.
       const run = part_(e);
-      if (e.tagName === 'H2') out.push({ name: text_(e).trim(), head: e, list: [] });
-      else if (run && run !== out.at(-1).name) out.push({ name: run, head: e, list: [e], less: e.dataset.part ? 0 : count(run) });
+      if (/^H[2-4]$/.test(e.tagName)) {
+        const name = text_(e).trim(), inner = +e.tagName[1] > top;
+        if (!inner) { up = null; out.push({ name, head: e, list: [] }); }
+        // A statement inside another part, such as the availability of data in the methods. After it that part goes on.
+        else if (!ASIDE.has(JOURNAL.key(name))) { up ||= out.at(-1); out.push({ name, head: e, list: [] }); }
+        else if (up) { out.push({ name: up.name, head: e, list: [] }); up = null; }
+        continue;
+      }
+      if (run && run !== out.at(-1).name) out.push({ name: run, head: e, list: [e], less: e.dataset.part ? 0 : count(run) });
       else out.at(-1).list.push(e);
     }
-    for (const s of out) s.words = s.list.filter(e => !e.matches('.refs,figure,table,h3,h4')).reduce((n, e) => n + wordsIn(e), 0) - (s.less || 0);
+    for (const s of out) s.words = s.list.filter(e => !e.matches('.refs,figure,table')).reduce((n, e) => n + wordsIn(e), 0) - (s.less || 0);
     return out;
   }
   const RUN = /^(abstract|main text|acknowledge?ments|funding|author contributions|competing interests|data, code, and materials availability|data and materials availability)\s*[:.]?$/i;
   const part_ = e => { if (e.tagName !== 'P') return ''; if (e.dataset.part) return e.dataset.part; const b = e.firstElementChild; return b && !b.previousSibling && b.matches('b,strong') && RUN.test(b.textContent.trim()) && /[:.]$/.test(b.textContent.trim()) ? b.textContent.trim().replace(/\s*[:.]$/, '') : ''; };
+  const kind_ = s => JOURNAL.key(s.name), notmain = s => kind_(s) === 'methods' || !ASIDE.has(kind_(s)) || ['abstract', 'points', 'plain', 'keywords'].includes(kind_(s)) || NOTMAIN.test(s.name.replace(/^\s*\d+(\.\d+)*\.?\s+/, ''));
   const NOTMAIN = /^(open research|conflict of interest disclosure|inclusion in global research statement|financial support|figure legends|tables|additional information|extended data|methods references|abstract|summary|key points:?|plain language summary|keywords|methods|materials and methods|references|references and notes|acknowledge?ments|open research section|supplementary materials|.*availability|author contributions?|competing interests|funding)$/i;
   function checks() {
     const t = template(doc), all = sections(), sum = f => all.filter(f).reduce((n, s) => n + s.words, 0), shown_ = known_.filter(x => x.kind !== 'eq').length || page_.querySelectorAll('figure').length, title = page_.querySelector('h1'), T = title ? text_(title).trim() : '';
     const refs = new Set([...page_.querySelectorAll('.cite')].filter(c => !c.closest('del')).flatMap(c => c.dataset.keys.split(' '))).size, out = [];
     const value = {
-      title: u => u === 'words' ? count(T) : T.length, main: () => sum(s => !NOTMAIN.test(s.name)), all: () => sum(s => !/^references/i.test(s.name)), refs: () => refs, figures: () => shown_,
+      title: u => u === 'words' ? count(T) : T.length, main: () => sum(s => !notmain(s)), all: () => sum(s => kind_(s) !== 'refs'), refs: () => refs, figures: () => shown_,
       units: () => Math.ceil(sum(s => !/^(key points|keywords|references)/i.test(s.name)) / 500 * 10) / 10 + shown_,
       points: () => Math.max(0, ...(all.find(s => /^key points/i.test(s.name))?.list.flatMap(e => e.matches('ul,ol') ? [...e.children] : [e]).map(e => text_(e).trim().length) || [0])),
     };
     const label_ = { title: 'Title', main: 'Main text', all: 'All text', refs: 'References', figures: 'Figures and tables', units: 'Publication units', points: 'Longest key point' };
     for (const [k, max, unit] of t?.limits || []) {
-      const n = value[k] ? value[k](unit) : all.find(s => s.name.toLowerCase() === k.toLowerCase())?.words;
+      const n = value[k] ? value[k](unit) : JOURNAL.key(k) && all.some(s => kind_(s) === JOURNAL.key(k)) ? sum(s => kind_(s) === JOURNAL.key(k)) : null;
       if (n != null) out.push([label_[k] || k, n, max, unit]);
+      // The methods of these journals stand after the main text and have no part in its words, so they are shown on their own.
+      if (k === 'main' && !t.limits.some(l => l[0] === 'Methods') && all.some(s => kind_(s) === 'methods')) out.push(['Methods', sum(s => kind_(s) === 'methods'), 0, unit]);
     }
-    return { out, words: sum(s => !/^references/i.test(s.name)), refs, shown_, empty: [...page_.querySelectorAll('.blank[data-hint]')].map(e => { let h = e; while (h && !/^H\d$/.test(h.tagName)) h = h.previousElementSibling || (h.parentElement === page_ ? null : h.parentElement); if (e.dataset.lead) return e.dataset.lead.replace(/[:.]$/, ''); if (e.dataset.part) return e.dataset.part; return e.tagName === 'H1' ? 'Title' : e.matches('.authors') ? 'Authors' : e.matches('.affil') ? 'Affiliations' : text_(h || e).trim(); }), t };
+    const written = new Set(all.filter(s => s.words).map(kind_));
+    return { out, words: sum(s => kind_(s) !== 'refs'), refs, shown_, empty: [...page_.querySelectorAll('.blank[data-hint]')].filter(e => !((e.dataset.lead || e.dataset.part) && written.has(JOURNAL.key(e.dataset.lead || e.dataset.part)))).map(e => { let h = e; while (h && !/^H\d$/.test(h.tagName)) h = h.previousElementSibling || (h.parentElement === page_ ? null : h.parentElement); if (e.dataset.lead) return e.dataset.lead.replace(/[:.]$/, ''); if (e.dataset.part) return e.dataset.part; return e.tagName === 'H1' ? 'Title' : e.matches('.authors') ? 'Authors' : e.matches('.affil') ? 'Affiliations' : text_(h || e).trim(); }), t };
   }
   function panel() {
     if (!doc) return;
@@ -3132,10 +3149,10 @@ const Papers = (() => {
     if (side === 'checks') {
       const c = checks();
       for (const [name, v, max, unit] of c.out) {
-        const r = el('div', 'check' + (v > max ? ' over' : '')), bar = el('i'), fill = el('i');
-        fill.style.width = `${Math.min(100, v / max * 100)}%`;
+        const r = el('div', 'check' + (max && v > max ? ' over' : '')), bar = el('i'), fill = el('i');
+        if (max) fill.style.width = `${Math.min(100, v / max * 100)}%`;
         bar.append(fill);
-        r.append(el('span', '', name), el('span', 'val', `${v.toLocaleString('en')} of ${max.toLocaleString('en')} ${unit}`), bar);
+        r.append(el('span', '', name), el('span', 'val', max ? `${v.toLocaleString('en')} of ${max.toLocaleString('en')} ${unit}` : `${v.toLocaleString('en')} ${unit}`), ...(max ? [bar] : []), ...(name === 'Methods' ? [el('small', '', 'Not part of the main text')] : []));
         box.append(r);
       }
       box.append(el('p', 'small', `${c.words.toLocaleString('en')} words, ${c.shown_} ${c.shown_ === 1 ? 'figure or table' : 'figures and tables'}, ${c.refs} ${c.refs === 1 ? 'reference' : 'references'}.`));

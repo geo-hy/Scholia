@@ -397,3 +397,4 @@ html:lang(zh-CN) .to_{display:grid;grid-template-columns:52px 1fr;gap:6px 0}html
 html:lang(zh-CN) #p-page .refs.blank::after{content:"文稿中引用的文献会自动列在这里。"}
 #t-bar button,.day__{white-space:nowrap}#c-side{padding-bottom:40px}
 :where(html:lang(zh-CN)) :is(.tip span span,.small,dialog p,.empty p){text-wrap:wrap;text-wrap:pretty}
+.check small{grid-column:1/-1;color:var(--ink-soft,inherit);max-width:none}

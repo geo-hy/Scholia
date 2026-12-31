@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.23.6: words are counted by the real parts of a paper
+
+- Write, Checks: in a paper whose main headings are not at the first level, as in many Word files, everything up to the references was counted as the abstract. The parts now begin at the level where headings such as Results and Methods stand, also with numbers before them.
+- Methods has a line of its own where a journal does not count it in the main text, such as the Nature journals. Nature Climate Change has a limit of about 3,000 words for it.
+- Words are counted as in Word: 8,182 is one word, and the lines of a list are no longer joined.
+- The abstract is not listed as empty when it is written under a heading of its own.
+
 ## 2026-12-31, version 0.23.5: a group for sign-in codes, and mark as read
 
 - Inbox: mail with a sign-in code has a group of its own, Codes. It is also found when the subject only says "Do not share" and a number, in English or Chinese. Such mail stood among People before. Codes older than a day are set aside, as before.

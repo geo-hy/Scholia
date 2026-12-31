@@ -758,6 +758,7 @@ table ⇒ 表
 equation ⇒ 公式
 Refer to ⇒ 交叉引用
 Main text ⇒ 正文
+Not part of the main text ⇒ 不计入正文
 Extended Data ⇒ 扩展数据
 Supplementary ⇒ 补充材料
 Kind of table ⇒ 表的类别
