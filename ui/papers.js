@@ -236,7 +236,7 @@ const Papers = (() => {
     }
     return [n ? t.innerHTML : html, n];
   }
-  const stored_ = html => html.replace(/ data-tail="\w*"/g, '').replace(/src="(blob:[^"]+)"/g, (a, u) => PICTURES.has(u) ? `src="pic:${PICTURES.get(u).id}"` : a).replace(/\u200b/g, '');
+  const stored_ = html => html.replace(/(<mover\b[^>]*?) class="(?:bar|low)_"/g, '$1').replace(/ data-tail="\w*"/g, '').replace(/src="(blob:[^"]+)"/g, (a, u) => PICTURES.has(u) ? `src="pic:${PICTURES.get(u).id}"` : a).replace(/\u200b/g, '');
 
   let waiting_ = [], reads_ = [], loose_ = false;
   async function lists() {
@@ -783,6 +783,7 @@ const Papers = (() => {
     asking = null;
     page = 'papers';
     page_.innerHTML = html;
+    DOCX.signs(page_);
     if (joined !== undefined) { const l = now_shared(); [...page_.children].forEach((e, i) => l[i] && bids.set(e, l[i][0])); spot_.set(d.id, new Map(l.map(([b, x]) => [b, x.p]))); for (const i of page_.querySelectorAll('img[src^="pic:"]')) need_(i.getAttribute('src').slice(4)); }
     if (d.sheet) WORDLOOK.dress(page_, d.sheet);
     for (const e of page_.querySelectorAll('.raw.seen[data-xml*="w:type=\\"page\\""]:not(.brk)')) e.classList.add('brk');
@@ -1779,6 +1780,7 @@ const Papers = (() => {
     if (!e || plain_(was) !== is.h) {
       const t = document.createElement('template');
       t.innerHTML = clean(is.h);
+      DOCX.signs(t.content || t);
       x = t.content.firstElementChild || el('p');
       for (const i of x.querySelectorAll('img[src^="pic:"]')) { const id = i.getAttribute('src').slice(4); if (pics.has(id)) i.src = pics.get(id); else need_(id); }
       bids.set(x, b);
@@ -3315,7 +3317,7 @@ const Papers = (() => {
   function preview() {
     if (HASH.test($('q-tex').value)) { $('q-no-of').disabled = false; $('q-no-of').checked = $('q-wide').checked = true; }
     const s = $('q-tex').value.replace(HASH, '').trim();
-    try { $('q-show').innerHTML = s ? katex.renderToString(s, { output: 'mathml', displayMode: true }) : ''; $('q-ok').disabled = !s; $('q-bad').textContent = ''; } catch (x) { $('q-ok').disabled = true; $('q-bad').textContent = String(x.message).replace(/^KaTeX parse error: /, ''); }
+    try { $('q-show').innerHTML = s ? katex.renderToString(s, { output: 'mathml', displayMode: true }) : ''; DOCX.signs($('q-show')); $('q-ok').disabled = !s; $('q-bad').textContent = ''; } catch (x) { $('q-ok').disabled = true; $('q-bad').textContent = String(x.message).replace(/^KaTeX parse error: /, ''); }
   }
   $('q-tex').oninput = preview;
   $('q-no').onclick = () => $('eqn').close();
@@ -3325,6 +3327,7 @@ const Papers = (() => {
     s.contentEditable = 'false';
     s.dataset.tex = tex;
     s.innerHTML = katex.renderToString(tex, { output: 'mathml', displayMode: wide });
+    DOCX.signs(s);
     // The real number follows from the place in the paper.
     if (wide && $('q-no-of').checked) { s.dataset.no = editing?.dataset.no || (doc.main ? 'S' : ''); if (!s.dataset.no) s.dataset.no = String(known_.filter(x => x.kind === 'eq').length + 1); else if (s.dataset.no === 'S') s.dataset.no = `S${known_.filter(x => x.kind === 'eq').length + 1}`; DOCX.number(s); }
     $('eqn').close();

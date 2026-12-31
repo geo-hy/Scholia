@@ -190,6 +190,15 @@ pub fn tell(h: &AppHandle, new: Vec<Head>) {
     }
 }
 
+/// A new version of the app, once for each. Who is looking at the app sees it there.
+pub fn newer(h: &AppHandle, version: &str) {
+    let looking = h.get_webview_window("main").is_some_and(|w| w.is_focused().unwrap_or(false));
+    if !looking && h.state::<App>().notify.load(Ordering::SeqCst) {
+        let zh = ZH.load(Ordering::SeqCst);
+        system::notice(h, "newer", &if zh { format!("Scholia {version} 可以更新了") } else { format!("Scholia {version} is ready") }, say("Press here to see what is new and to update.", "点这里查看更新内容并更新。"), "");
+    }
+}
+
 /// Once, at the start of the app.
 pub fn start(h: &AppHandle) {
     system::start(h);

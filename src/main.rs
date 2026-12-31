@@ -1281,10 +1281,49 @@ async fn newer(h: &AppHandle) -> Res<Option<tauri_plugin_updater::Update>> {
     })
 }
 
+fn news(h: &AppHandle, u: Option<&tauri_plugin_updater::Update>) -> Value {
+    json!({ "now": h.package_info().version.to_string(), "next": u.map(|u| &u.version), "what": u.and_then(|u| u.body.as_ref()) })
+}
+
 #[tauri::command]
 async fn new_version(h: AppHandle) -> Res<Value> {
-    let u = newer(&h).await?;
-    Ok(json!({ "now": h.package_info().version.to_string(), "next": u.as_ref().map(|u| &u.version), "what": u.as_ref().and_then(|u| u.body.as_ref()) }))
+    Ok(news(&h, newer(&h).await?.as_ref()))
+}
+
+/// When to look for a new version again: after a quarter of an hour, or soon when there was no connection.
+/// It goes by the clock on the wall, so that the time a computer slept counts too.
+fn look_again(last: std::time::SystemTime, now: std::time::SystemTime, found: bool) -> bool {
+    now.duration_since(last).map_or(true, |d| d.as_secs() >= if found { 15 * 60 } else { 2 * 60 })
+}
+
+/// Looks for new versions for as long as the app runs, also while its window is closed, and tells the window at once.
+fn watch(h: AppHandle) {
+    std::thread::spawn(move || {
+        let mut told = String::new();
+        std::thread::sleep(std::time::Duration::from_secs(5));
+        loop {
+            let last = std::time::SystemTime::now();
+            let got = tauri::async_runtime::block_on(newer(&h));
+            if let Ok(Some(u)) = &got {
+                h.emit("newer", news(&h, Some(u))).ok();
+                if told != u.version {
+                    told = u.version.clone();
+                    alerts::newer(&h, &told);
+                }
+            }
+            while !look_again(last, std::time::SystemTime::now(), got.is_ok()) {
+                std::thread::sleep(std::time::Duration::from_secs(20));
+            }
+        }
+    });
+}
+
+#[test]
+fn looks_again_in_time() {
+    let at = |s| std::time::UNIX_EPOCH + std::time::Duration::from_secs(s);
+    assert!(!look_again(at(1000), at(1899), true) && look_again(at(1000), at(1900), true));
+    assert!(!look_again(at(1000), at(1119), false) && look_again(at(1000), at(1120), false));
+    assert!(look_again(at(1000), at(500), true));
 }
 
 #[tauri::command]
@@ -1380,6 +1419,7 @@ fn main() {
             a.state::<App>().tray.store(!set.no_tray, Ordering::SeqCst);
             a.state::<App>().notify.store(!set.no_notices, Ordering::SeqCst);
             alerts::start(a.handle());
+            watch(a.handle().clone());
             if !accounts.is_empty() {
                 alerts::ask(a.handle());
             }

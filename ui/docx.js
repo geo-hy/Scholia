@@ -77,7 +77,7 @@ const DOCX = (() => {
         case 'limLow': return `<munder>${part(e, 'e')}${part(e, 'lim')}</munder>`;
         case 'limUpp': return `<mover>${part(e, 'e')}${part(e, 'lim')}</mover>`;
         case 'acc': return `<mover accent="true">${part(e, 'e')}<mo>${esc(chr(e, 'chr', '\u0302'))}</mo></mover>`;
-        case 'bar': return `<mover>${part(e, 'e')}<mo>¯</mo></mover>`;
+        case 'bar': return chr(e, 'pos', 'bot') === 'top' ? `<mover accent="true">${part(e, 'e')}<mo>¯</mo></mover>` : `<munder accentunder="true">${part(e, 'e')}<mo stretchy="true">‾</mo></munder>`;
         case 'm': return `<mtable>${[...e.children].filter(c => c.localName === 'mr').map(r => `<mtr>${[...r.children].map(c => `<mtd>${all(c)}</mtd>`).join('')}</mtr>`).join('')}</mtable>`;
         case 'eqArr': return `<mtable>${[...e.children].filter(c => c.localName === 'e').map(c => `<mtr><mtd>${all(c)}</mtd></mtr>`).join('')}</mtable>`;
         case 'rPr': case 'ctrlPr': case 'sSubPr': case 'sSupPr': case 'fPr': case 'dPr': return '';
@@ -108,11 +108,22 @@ const DOCX = (() => {
   function* ups(e) { for (let p = e; p; p = p.parentElement) yield p; }
   const said = n => n.nodeType !== 1 ? '' : n.localName === 't' ? n.textContent : [...n.childNodes].map(said).join('');
   const MRUN = s => `<m:r><w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t>${esc(s)}</m:t></m:r>`;
+  // The signs above letters, in all the forms that Word, KaTeX and other programs use: the name in LaTeX, and the form in Word.
+  const SIGN = {};
+  for (const [name, word, forms] of [['hat', '\u0302', '^\u02c6'], ['tilde', '\u0303', '~\u02dc'], ['bar', '\u0305', '\u00af\u02c9\u203e\u0304'], ['vec', '\u20d7', '\u2192'], ['dot', '\u0307', '\u02d9'], ['ddot', '\u0308', '\u00a8'], ['check', '\u030c', '\u02c7'], ['breve', '\u0306', '\u02d8']]) for (const x of word + forms) SIGN[x] = [name, word];
+  // The fonts do not make a bar as long as what is under it, and put some signs too high. The page draws the bar as a line (style.css).
+  function signs(root) {
+    for (const e of root.querySelectorAll('mover')) {
+      const n = e.children[1]?.localName === 'mo' && SIGN[e.children[1].textContent.trim()]?.[0], c = n === 'bar' ? 'bar_' : e.getAttribute('accent') === 'true' && !e.children[1].hasAttribute('stretchy') && (/^d?dot$/.test(n) || /^[\u0303\u0306\u030c\u20d7]$/.test(e.children[1].textContent.trim())) ? 'low_' : '';
+      if (c && !e.classList.contains(c)) e.classList.add(c);
+    }
+  }
   // Fills an equation of the page from the notation of Word.
   function equation(e, from) {
     const cut = split(e.dataset.xml);
     if (cut) { e.dataset.no = cut.no; e.classList.add('wide'); }
     e.innerHTML = toMath(cut ? cut.o : from || xml(`<x ${NS}>${e.dataset.xml}</x>`).documentElement.firstElementChild);
+    signs(e);
     number(e);
   }
   function number(e) {
@@ -166,8 +177,8 @@ const DOCX = (() => {
         case 'msubsup': return `<m:sSubSup>${w('e', one(c[0]))}${w('sub', one(c[1]))}${w('sup', one(c[2]))}</m:sSubSup>`;
         case 'msqrt': return `<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/>${w('e', row(c))}</m:rad>`;
         case 'mroot': return `<m:rad>${w('deg', one(c[1]))}${w('e', one(c[0]))}</m:rad>`;
-        case 'mover': return e.getAttribute('accent') === 'true' || /^[\^ˆ¯‾~˜→⃗˙¨]$/.test(c[1].textContent.trim()) ? `<m:acc><m:accPr><m:chr m:val="${{ '^': '̂', 'ˆ': '̂', '¯': '̅', '‾': '̅', '~': '̃', '˜': '̃', '→': '⃗', '⃗': '⃗', '˙': '̇', '¨': '̈' }[c[1].textContent.trim()] || '̂'}"/></m:accPr>${w('e', one(c[0]))}</m:acc>` : `<m:limUpp>${w('e', one(c[0]))}${w('lim', one(c[1]))}</m:limUpp>`;
-        case 'munder': return `<m:limLow>${w('e', one(c[0]))}${w('lim', one(c[1]))}</m:limLow>`;
+        case 'mover': { const s = SIGN[c[1].textContent.trim()]; return s && (e.getAttribute('accent') === 'true' || s[0] !== 'vec') ? `<m:acc><m:accPr><m:chr m:val="${s[1]}"/></m:accPr>${w('e', one(c[0]))}</m:acc>` : `<m:limUpp>${w('e', one(c[0]))}${w('lim', one(c[1]))}</m:limUpp>`; }
+        case 'munder': return /^[¯‾_\u0332]$/.test(c[1].textContent.trim()) ? `<m:bar><m:barPr><m:pos m:val="bot"/></m:barPr>${w('e', one(c[0]))}</m:bar>` : `<m:limLow>${w('e', one(c[0]))}${w('lim', one(c[1]))}</m:limLow>`;
         case 'munderover': return `<m:limUpp>${w('e', `<m:limLow>${w('e', one(c[0]))}${w('lim', one(c[1]))}</m:limLow>`)}${w('lim', one(c[2]))}</m:limUpp>`;
         case 'mtable': return `<m:m>${c.map(r => w('mr', [...r.children].map(d => w('e', row(d.children))).join(''))).join('')}</m:m>`;
         case 'annotation': return '';
@@ -625,7 +636,7 @@ const DOCX = (() => {
     };
     return Object.entries(files).map(([name, s]) => ({ name, data: pack64(s) }));
   }
-  return { feet, read, write, toMath, toWord, text, pack64, equation, number };
+  return { SIGN, signs, feet, read, write, toMath, toWord, text, pack64, equation, number };
 })();
 
 // ---- The look of a Word document on the page: sizes, spacing and page width, from the properties kept on each piece of text.

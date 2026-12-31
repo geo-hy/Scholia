@@ -400,6 +400,8 @@ html:lang(zh-CN) #p-page .refs.blank::after{content:"文稿中引用的文献会
 .check small{grid-column:1/-1;color:var(--ink-soft,inherit);max-width:none}
 #nav #new-one{grid-column:1/-1;display:flex;flex-direction:column;gap:1px;height:auto;margin:0 -10px 8px;padding:8px 12px;border:0;border-radius:9px;background:#DCE4E6;color:var(--ink);font-size:12.5px;line-height:1.4;text-align:left}#nav #new-one:hover{background:#D1DCDF}#nav #new-one b{font-weight:600}#nav #new-one span{margin:0;font-size:12px;color:var(--soft)}
 .newest_{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px}
+.bar_>:first-child{border-top:.055em solid currentColor;padding-top:.1em}.bar_>:last-child{display:none}.low_>:last-child{transform:translateY(.28em)}
+#newer{position:fixed;right:24px;bottom:84px;z-index:40;width:min(360px,calc(100vw - 48px));padding:16px 18px;border-radius:14px;background:var(--paper,#fff);color:var(--ink);box-shadow:0 0 0 1px #0000000f,0 14px 40px #0003;font-size:14px}#newer>b{font-size:15px;font-weight:600}#newer .news_{max-height:150px;margin:11px 0}#newer p{margin:0 0 12px;max-width:none}#newer .links{display:flex;justify-content:flex-end;gap:8px}
 .news_{display:grid;grid-template-columns:max-content 1fr;gap:7px 14px;margin:14px 0 16px;padding:12px 14px;max-height:216px;overflow-y:auto;border-radius:10px;background:#F3F0EA;font-size:13.5px;line-height:1.45}.news_ dt{color:var(--soft);font-variant-numeric:tabular-nums}.news_ dd{margin:0}
 .thumb_{padding:2px;border:1px solid var(--line-strong);background:#fff;overflow:hidden}.thumb_ img{display:block;width:100%;height:28px;object-fit:contain}
 .doc-row.at_now{background:var(--tint);box-shadow:inset 3px 0 0 var(--accent)}

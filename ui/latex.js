@@ -18,8 +18,8 @@ const LATEX = (() => {
       case 'msub': return `${g(c[0])}_${g(c[1])}`;
       case 'msubsup': return `${g(c[0])}_${g(c[1])}^${g(c[2])}`;
       case 'munderover': return `${tex(c[0])}_${g(c[1])}^${g(c[2])}`;
-      case 'munder': return `\\underset${g(c[1])}${g(c[0])}`;
-      case 'mover': return e.getAttribute('accent') ? `\\hat${g(c[0])}` : `\\overset${g(c[1])}${g(c[0])}`;
+      case 'munder': return /^[¯‾_\u0332]$/.test(c[1].textContent.trim()) ? `\\underline${g(c[0])}` : `\\underset${g(c[1])}${g(c[0])}`;
+      case 'mover': { const n = DOCX.SIGN[c[1].textContent.trim()]?.[0], long = c[0].textContent.trim().length > 1; if (n && (n !== 'vec' || e.getAttribute('accent'))) return `\\${long && { bar: 'overline', hat: 'widehat', tilde: 'widetilde', vec: 'overrightarrow' }[n] || n}${g(c[0])}`; return `\\overset${g(c[1])}${g(c[0])}`; }
       case 'msqrt': return `\\sqrt{${all(c)}}`;
       case 'mroot': return `\\sqrt[${tex(c[1])}]${g(c[0])}`;
       case 'mtable': return `\\begin{matrix}${c.map(r => [...r.children].map(d => all([...d.children])).join(' & ')).join(' \\\\ ')}\\end{matrix}`;

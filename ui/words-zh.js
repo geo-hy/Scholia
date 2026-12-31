@@ -1525,7 +1525,6 @@ Empty. Drag a paper, a figure or a file from your computer here. ⇒ 还没有�
 Keep PDFs and slides with your papers ⇒ 把 PDF 和幻灯片与文稿放在一起
 Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right. ⇒ 在“写作与绘图”中点“打开文件”，或把电脑上的文件拖到文件夹上。点一下文件，就能在右侧阅读。
 Updates inside the app ⇒ 应用内更新
-When a newer version is out, it says so at the bottom left. Press it to see what changed and to update. ⇒ 有新版本时，左下角会出现提示。点一下可以查看更新内容并更新。
 Keyboard shortcuts ⇒ 键盘快捷键
 Put the format on other text ⇒ 把格式用到其他文字
 Paragraphs ⇒ 段落
@@ -1637,4 +1636,9 @@ The model {} was not found. Choose another one under Settings. ⇒ 找不到模�
 {} took too long. Select less text, or try again. ⇒ {} 用时太久。请少选一些文字，或再试一次。
 {} could not be reached. Check your connection. Not every service is open in every country. ⇒ 无法连接 {}。请检查网络。并非每个服务在所有国家都开放。
 The credit or the limit of your key is used up for now. Look under Billing at the service, or try again later. ⇒ 您的密钥额度暂时用完了。请在该服务的 Billing 中查看，或稍后再试。
+When a newer version is out, a small card shows what is new. Press Update there, or later at the bottom left. ⇒ 有新版本时会弹出小卡片，显示更新内容。点“更新”即可，也可以稍后在左下角更新。
+Scholia {} is ready ⇒ Scholia {} 可以更新了
+Your work is saved first. Scholia then closes and opens again by itself. ⇒ 会先保存您的内容，然后 Scholia 自动关闭并重新打开。
+New versions show up by themselves ⇒ 新版本会自动提示
+Later ⇒ 稍后
 `;

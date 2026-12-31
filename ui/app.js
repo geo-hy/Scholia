@@ -673,17 +673,41 @@ function newest() {
 const WEB = !!window.SCHOLIA_WEB;
 let VERSION = '';
 invoke('version').then(v => { VERSION = String(v || ''); $('ver').textContent = VERSION; $('ver').title = `Version ${VERSION}`; }, () => {});
-// ---- A newer version. The app looks for one at the start and a few times a day, says so quietly, and changes nothing until it is told to.
-let next_ = null, part_ = null;
+// ---- A newer version. The app looks for one at the start, every quarter of an hour (watch in main.rs) and when its window comes to the front.
+// It says so in a card and at the bottom left, and changes nothing until it is told to.
+let next_ = null, part_ = null, looked_new = 0;
 async function look_new(asked) {
   if (WEB || part_ !== null) return;
+  looked_new = Date.now();
+  const was = next_?.next;
   try {
     const v = await invoke('new_version');
     next_ = v?.next ? v : null;
     if (asked && !next_) say('This is the newest version.');
   } catch (e) { if (asked) say(String(e), true); }
   new_line();
-  if (page === 'accounts') draw();
+  if (page === 'accounts' && next_?.next !== was) draw();
+  new_card();
+}
+// The card comes once for each version, and again a day after "Later". It takes nothing away from what is being written.
+function new_card() {
+  if (!next_ || part_ !== null) return $('newer')?.remove();
+  if ($('newer')?.dataset.v === next_.next) return;
+  $('newer')?.remove();
+  const [v, at] = (localStorage.later || '').split(' ');
+  if (v === next_.next && Date.now() - at < 864e5) return;
+  const c = el('div'), news = news_(), list = el('dl', 'news_'), r = el('div', 'links'), no = el('button', 'soft', 'Later'), yes = el('button', 'go', 'Update');
+  c.id = 'newer';
+  c.dataset.v = next_.next;
+  c.setAttribute('role', 'status');
+  no.type = yes.type = 'button';
+  no.onclick = () => { localStorage.later = `${next_?.next} ${Date.now()}`; c.remove(); };
+  yes.onclick = () => update_(true);
+  for (const [v, what] of news) list.append(el('dt', '', v), el('dd', '', what));
+  if (news.length) { list.tabIndex = 0; list.setAttribute('aria-label', 'What is new'); }
+  r.append(no, yes);
+  c.append(el('b', '', `Scholia ${next_.next} is ready`), ...(news.length ? [list] : []), el('p', 'small', 'Your work is saved first. Scholia then closes and opens again by itself.'), r);
+  document.body.append(c);
 }
 function new_line() {
   let b = $('new-one');
@@ -697,21 +721,25 @@ function news_() {
   const num = v => v.split('.').map(Number), after = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
   return (next_.what || '').split('\n').map(l => l.match(/^(\d+\.\d+\.\d+) (.+)$/)).filter(m => m && after(m[1], next_.now) && !after(m[1], next_.next)).map(m => [m[1], m[2][0].toUpperCase() + m[2].slice(1)]);
 }
-async function update_() {
+async function update_(sure) {
   if (!next_ || part_ !== null) return;
-  const news = news_(), list = el('dl', 'news_'), answer = ask(`Update Scholia to ${next_.next}?`, 'Your work is saved first. Scholia then closes and opens again by itself. Your mail, papers and settings stay.', 'Update', 'All details');
-  for (const [v, what] of news) list.append(el('dt', '', v), el('dd', '', what));
-  if (news.length) { list.tabIndex = 0; list.setAttribute('aria-label', 'What is new'); $('ask-text').before(list); }
-  const pick = await answer;
-  list.remove();
-  if (pick === 'other') return invoke('open_link', { url: 'https://github.com/geo-hy/Scholia/blob/main/CHANGELOG.md' }).catch(e => say(String(e), true));
-  if (!pick) return;
+  if (sure !== true) {
+    $('newer')?.remove();
+    const news = news_(), list = el('dl', 'news_'), answer = ask(`Update Scholia to ${next_.next}?`, 'Your work is saved first. Scholia then closes and opens again by itself. Your mail, papers and settings stay.', 'Update', 'All details');
+    for (const [v, what] of news) list.append(el('dt', '', v), el('dd', '', what));
+    if (news.length) { list.tabIndex = 0; list.setAttribute('aria-label', 'What is new'); $('ask-text').before(list); }
+    const pick = await answer;
+    list.remove();
+    if (pick === 'other') return invoke('open_link', { url: 'https://github.com/geo-hy/Scholia/blob/main/CHANGELOG.md' }).catch(e => say(String(e), true));
+    if (!pick) return;
+  }
   // What is open is put away as if another page were opened, so nothing that was written is lost.
   if (Figures.doc) await Figures.shut();
   if (Papers.doc && await Papers.leave() === false) return;
   draw();
   part_ = 0;
   new_line();
+  new_card();
   try { await invoke('update'); } catch (e) { say(String(e), true); }
   part_ = null;
   new_line();
@@ -1809,7 +1837,7 @@ const NEWS = { id: '0.28', items: [
   ['papers', 'Polish your text', 'Select text in a paper and press Polish. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change. It needs your own key.'],
   ['papers', 'Keyboard shortcuts', 'Rest the pointer on the small keyboard at the bottom right of a paper to see them all.'],
   ['folder', 'Keep PDFs and slides with your papers', 'Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right.'],
-  ['accounts', 'Updates inside the app', 'When a newer version is out, it says so at the bottom left. Press it to see what changed and to update.'],
+  ['accounts', 'Updates inside the app', 'When a newer version is out, a small card shows what is new. Press Update there, or later at the bottom left.'],
   ['accounts', 'App in Chinese', 'Choose English or 中文 under Settings, Language. Papers and mail stay in their own language.'],
   ['papers', 'Move sections', 'Drag a section in the Outline to another place of its level. Numbers of sections, figures and tables follow, also where the text names them.'],
   ['papers', 'Change the journal', 'Under Page, press Change the template. Sections, styles, citations and limits follow the new journal, and your words stay.'],
@@ -2139,8 +2167,9 @@ $('sign-in').onsubmit = async e => {
   if (WEB) return web_start();
   draw();
   await listen('update-part', e => { if (part_ !== null) { part_ = e.payload; new_line(); } });
-  setTimeout(() => look_new(), 8000);
-  setInterval(() => look_new(), 6 * 3600e3);
+  await listen('newer', e => { if (part_ !== null) return; const was = next_?.next; next_ = e.payload; looked_new = Date.now(); new_line(); if (page === 'accounts' && next_.next !== was) draw(); new_card(); });
+  setTimeout(() => look_new(), 3000);
+  addEventListener('focus', () => { if (Date.now() - looked_new > 300e3) look_new(); });
   await listen('pressed', pressed);
   pressed();
   if (view.accounts.length) refresh();

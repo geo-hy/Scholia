@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.28.1: new versions show up by themselves
+
+- Scholia looks for a new version at the start, every quarter of an hour and when you come back to its window. It did so only every six hours before.
+- A small card at the bottom right says what is new, with Update and Later. When you are in another app or the window is closed, a notice of the system says so once.
+- Write: the bar of a mean is as long as what is under it, also over a whole expression, in equations from Word and in new ones. Before, it was a short dash above the middle. Dots, tildes and arrows stand closer to their letters.
+- LaTeX: a bar, a tilde, a dot or an arrow above a letter stays what it is. All of them became a hat before.
+
 ## 2026-12-31, version 0.28.0: choose the model that polishes your text
 
 - Settings, Polishing: choose Gemini, Claude, OpenAI, or another service that is compatible with OpenAI, also a model on your own computer. Each has its own key, kept in the system keychain, and you can switch between them.
