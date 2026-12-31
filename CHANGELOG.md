@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.25.3: line numbers stay with their lines, and new captions in the list of figures
+
+- Write: when typing made a paragraph longer or shorter, the line numbers below it followed a moment later, which looked like a tremble. They move together with the text now.
+- Write: the list to refer to a figure or table shows the caption as it is written now. It kept the first words, such as "Describe the figure.", until a figure was added or moved.
+
 ## 2026-12-31, version 0.25.2: bold in captions, and keyboard shortcuts
 
 - Write: making the words of a caption bold no longer jumps to the number of the figure when the selection touched that number. The number keeps its own weight.

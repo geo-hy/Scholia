@@ -68,7 +68,8 @@ const Papers = (() => {
     const far = [], near = [];
     for (const { target: e, isIntersecting, boundingClientRect: b } of l) {
       if (!looking_ || e.parentNode !== page_) continue;
-      if (isIntersecting) { if (e.dataset.far) near.push(e); continue; }
+      if (isIntersecting) { grown_.observe(e); if (e.dataset.far) near.push(e); continue; }
+      grown_.unobserve(e);
       if (e.dataset.far || !b.height || !e.offsetHeight) continue;
       real ||= page_.offsetHeight / (page_.getBoundingClientRect().height || 1);
       far.push([e, `${(e.getBoundingClientRect().height * real - pad_(e)).toFixed(1)}|${/^(UL|OL|DIV|FIGURE|BLOCKQUOTE)$/.test(e.tagName) ? `;margin-top:${reach_(e)}px!important;margin-bottom:${reach_(e, true)}px!important` : ''}`]);
@@ -104,6 +105,9 @@ const Papers = (() => {
     return out.map(([a, z]) => [(a - top) * unit, (z - a) * unit]);
   }
   function count_(all) { clearTimeout(lines_at); lines_at = setTimeout(() => { lines_(all); if (others_.size) who_(); }, 160); }
+  // When a line more or less moves the text below it, the numbers go with it before the window is drawn again. Later on they would be seen to jump after it.
+  const grown_ = new ResizeObserver(() => { if (doc && !pinch_ && every_()) lines_(); });
+  grown_.observe(page_);
   function lines_(all) {
     const box = $('p-lines'), by = every_();
     page_.classList.toggle('lined', !!by);
@@ -1270,6 +1274,8 @@ const Papers = (() => {
     own_words();
     let now_ = NUMBERS.items(page_, facts);
     const same_ = !first && now_.length === known_.length && now_.every((x, i) => x.el === known_[i].el && x.n && x.n === known_[i].n);
+    // The numbers are the same, but the words of a caption may be new. The list of names to refer to shows them.
+    if (same_ && !composing) known_ = now_;
     if (same_ || composing) return marks_of();
     const to = new Map(), keys = new Set([...now_, ...known_].map(x => `${x.kind}|${x.series ?? ''}`));
     // A caption that is just being changed by hand is left alone until it reads as one again.
@@ -1521,6 +1527,7 @@ const Papers = (() => {
   }
   // First what it is, then which one.
   async function name_menu() {
+    renumber();
     const own = known_.filter(x => x.n), far = await supp_items(), id = x => `${x.kind}|${x.series || ''}|${x.n}`;
     if (!own.length && !far.length) return say('Add a figure, table or equation first. It can then be named in the text.');
     const all = [...own, ...far.filter(x => !own.some(y => id(y) === id(x)))], of = k => all.filter(x => x.kind === k);
