@@ -33,9 +33,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Mac app for Apple and Intel chips
         shell: bash
-        run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles dmg 2>&1 | tee log.txt; exit ${PIPESTATUS[0]}
+        run: npx --yes @tauri-apps/cli@2 build --target universal-apple-darwin --bundles app,dmg 2>&1 | tee log.txt; exit ${PIPESTATUS[0]}
+      # The same app once more in the form that the update inside the app takes.
+      - name: Files to send
+        shell: bash
+        run: mkdir send; cp target/universal-apple-darwin/release/bundle/dmg/*.dmg send/; COPYFILE_DISABLE=1 tar czf send/Scholia.app.tar.gz -C target/universal-apple-darwin/release/bundle/macos Scholia.app
       - uses: actions/upload-artifact@v4
-        with: { name: mac, path: target/universal-apple-darwin/release/bundle/dmg/*.dmg, if-no-files-found: error, retention-days: 1 }
+        with: { name: mac, path: send, if-no-files-found: error, retention-days: 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: log-mac, path: log.txt, retention-days: 1 }
@@ -54,6 +58,7 @@ jobs:
           V=${TAG#v}
           mkdir out
           cp got/mac/*.dmg "out/Scholia-$V-mac.dmg"
+          cp got/mac/*.tar.gz "out/Scholia-$V-mac.app.tar.gz"
           cp got/windows/*.exe "out/Scholia-$V-windows-setup.exe"
           # The newest part of the change log: its title has the date and the version, its first line says what is new.
           awk '/^## /{n++} n==1' CHANGELOG.md > part.md

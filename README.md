@@ -8,7 +8,7 @@ Early version, tested on macOS with Gmail and one Chinese university mailbox. Th
 
 ## Download
 
-The newest version for Mac and Windows is under [Releases](https://github.com/geo-hy/scholia/releases). Each release is named by its date and what changed, and says how to install it.
+The newest version for Mac and Windows is under [Releases](https://github.com/geo-hy/scholia/releases). Each release is named by its date and what changed, and says how to install it. From version 0.24.0 on, the app says when a newer version is out and installs it when you agree. To find out, it reads a small file on GitHub when it starts and every six hours, and sends nothing about you.
 
 ## Screens
 
@@ -97,7 +97,7 @@ You need [Rust](https://rustup.rs) and [Node.js](https://nodejs.org).
 
 Tests: `cargo test --lib`
 
-To publish a version, add it at the top of `CHANGELOG.md`, set the number in `Cargo.toml`, `tauri.conf.json` and `ui/app.js`, and push a tag such as `v0.5.0`. GitHub then builds the Mac and Windows versions and makes the release.
+To publish a version, add it at the top of `CHANGELOG.md`, set the number in `Cargo.toml` and `tauri.conf.json`, and push a tag such as `v0.5.0`. GitHub then builds the Mac and Windows versions and makes the release. When the installers are there, `share/updates.sh <version>` signs them and tells the installed apps. The key for this is only on the computer of the owner.
 
 ## Code
 

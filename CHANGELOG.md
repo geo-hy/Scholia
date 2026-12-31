@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.24.0: updates from inside the app
+
+- When a newer version is out, a notice appears at the bottom left. Press it to see what each version since yours brought, and to update. Scholia saves what is open, downloads the version, puts it in place and opens again. Nothing is installed without your press.
+- Settings, Updates: shows the version you have and looks for a newer one.
+- Every update is signed, and the app refuses a file without the right signature.
+- Versions before this one cannot update themselves, so this one is installed by hand once more.
+
 ## 2026-12-31, version 0.23.6: words are counted by the real parts of a paper
 
 - Write, Checks: in a paper whose main headings are not at the first level, as in many Word files, everything up to the references was counted as the abstract. The parts now begin at the level where headings such as Results and Methods stand, also with numbers before them.

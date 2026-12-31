@@ -1490,4 +1490,24 @@ Nature, one column, {} mm ⇒ Nature，单栏，{} 毫米
 Slide, 16:9, {} mm ⇒ 幻灯片，16:9，{} 毫米
 Title @#menu ⇒ 文稿标题
 Title @#p-style ⇒ 文稿标题
+
+Update to {} ⇒ 更新到 {}
+A new version is ready ⇒ 有新版本
+Downloading {}% ⇒ 正在下载 {}%
+Installing ⇒ 正在安装
+Update Scholia to {}? ⇒ 将 Scholia 更新到 {}？
+Your work is saved first. Scholia then closes and opens again by itself. Your mail, papers and settings stay. ⇒ 更新前会先保存你的工作，然后 Scholia 会自动关闭并重新打开。邮件、文稿和设置都会保留。
+Update ⇒ 更新
+What is new ⇒ 更新内容
+Updates ⇒ 软件更新
+Check for updates ⇒ 检查更新
+This is version {}. ⇒ 当前版本 {}。
+This is the newest version. ⇒ 已是最新版本。
+This is already the newest version. ⇒ 已是最新版本。
+Could not look for a new version. Check the internet connection and try again. ⇒ 无法检查新版本。请检查网络连接后重试。
+The new version could not be downloaded. Nothing was changed. Try again later. ⇒ 新版本下载失败，当前版本没有改动。请稍后再试。
+The new version could not be installed. Nothing was changed. ⇒ 新版本安装失败，当前版本没有改动。
+Move Scholia to the Applications folder first, open it there, and update again. ⇒ 请先把 Scholia 移到“应用程序”文件夹，从那里打开后再更新。
+
+All details ⇒ 查看详情
 `;

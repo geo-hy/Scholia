@@ -1126,6 +1126,61 @@ mod tests {
     }
 }
 
+/// The version that runs here, and a newer one if there is one. The list of versions is signed, and so is what is installed.
+async fn newer(h: &AppHandle) -> Res<Option<tauri_plugin_updater::Update>> {
+    use tauri_plugin_updater::UpdaterExt;
+    let u = h.updater_builder().timeout(std::time::Duration::from_secs(600)).build().map_err(|e| e.to_string())?;
+    u.check().await.map_err(|e| {
+        eprintln!("looking for a new version: {e}");
+        "Could not look for a new version. Check the internet connection and try again.".to_string()
+    })
+}
+
+#[tauri::command]
+async fn new_version(h: AppHandle) -> Res<Value> {
+    let u = newer(&h).await?;
+    Ok(json!({ "now": h.package_info().version.to_string(), "next": u.as_ref().map(|u| &u.version), "what": u.as_ref().and_then(|u| u.body.as_ref()) }))
+}
+
+#[tauri::command]
+fn version(h: AppHandle) -> String {
+    h.package_info().version.to_string()
+}
+
+/// Downloads the newer version, puts it in the place of this one and starts it.
+#[tauri::command]
+async fn update(h: AppHandle) -> Res<()> {
+    #[cfg(target_os = "macos")]
+    if std::env::current_exe().is_ok_and(|p| p.starts_with("/Volumes") || p.to_string_lossy().contains("/AppTranslocation/")) {
+        return Err("Move Scholia to the Applications folder first, open it there, and update again.".into());
+    }
+    let u = newer(&h).await?.ok_or("This is already the newest version.")?;
+    let (mut got, mut said) = (0usize, 0u64);
+    let file = u
+        .download(
+            |n, all| {
+                got += n;
+                let part = all.filter(|a| *a > 0).map_or(0, |a| got as u64 * 100 / a);
+                if part > said {
+                    said = part;
+                    h.emit("update-part", part).ok();
+                }
+            },
+            || (),
+        )
+        .await
+        .map_err(|e| {
+            eprintln!("downloading the new version: {e}");
+            "The new version could not be downloaded. Nothing was changed. Try again later.".to_string()
+        })?;
+    // On Windows the installer ends the app itself and opens it again.
+    u.install(file).map_err(|e| {
+        eprintln!("installing the new version: {e}");
+        "The new version could not be installed. Nothing was changed.".to_string()
+    })?;
+    h.restart();
+}
+
 /// Puts the window away without ending the app.
 #[tauri::command]
 fn put_away(w: tauri::Window) {
@@ -1156,7 +1211,7 @@ fn main() {
     // The app may still run near the clock. Starting it again then only shows its window.
     #[cfg(windows)]
     let b = b.plugin(tauri_plugin_single_instance::init(|h, _, _| alerts::front(h)));
-    b.plugin(tauri_plugin_dialog::init())
+    b.plugin(tauri_plugin_dialog::init()).plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|a| {
             let dir = a.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -1192,7 +1247,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]

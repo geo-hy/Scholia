@@ -653,11 +653,64 @@ function accounts(box) {
   m.id = 'more';
   b.onclick = () => { adding = true; draw(); $('user-in').focus(); };
   m.append(b);
-  box.append(m, ...(view.accounts.length > 1 ? [sends_from()] : []), alerts(), writing(), sharing(), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
+  box.append(m, ...(view.accounts.length > 1 ? [sends_from()] : []), alerts(), writing(), sharing(), ...(WEB ? [] : [newest()]), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
+}
+function newest() {
+  const box = el('div'), card = el('div', 'manner newest_'), b = el('button', next_ ? 'go' : 'soft', next_ ? `Update to ${next_.next}` : 'Check for updates');
+  b.type = 'button';
+  b.disabled = part_ !== null;
+  b.onclick = async () => { if (next_) return update_(); b.disabled = true; await look_new(true); b.disabled = false; };
+  card.append(el('span', '', `This is version ${VERSION}.`), b);
+  box.append(el('h2', '', 'Updates'), card);
+  return box;
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.23';
+let VERSION = '';
+invoke('version').then(v => { VERSION = String(v || ''); }, () => {});
+// ---- A newer version. The app looks for one at the start and a few times a day, says so quietly, and changes nothing until it is told to.
+let next_ = null, part_ = null;
+async function look_new(asked) {
+  if (WEB || part_ !== null) return;
+  try {
+    const v = await invoke('new_version');
+    next_ = v?.next ? v : null;
+    if (asked && !next_) say('This is the newest version.');
+  } catch (e) { if (asked) say(String(e), true); }
+  new_line();
+  if (page === 'accounts') draw();
+}
+function new_line() {
+  let b = $('new-one');
+  if (!next_) return b?.remove();
+  if (!b) { b = el('button', ''); b.type = 'button'; b.id = 'new-one'; b.onclick = update_; $('users').before(b); }
+  b.disabled = part_ !== null;
+  b.replaceChildren(el('b', '', part_ === null ? `Update to ${next_.next}` : part_ < 100 ? `Downloading ${part_}%` : 'Installing'), ...(part_ === null ? [el('span', '', 'A new version is ready')] : []));
+}
+// What each version since this one brought, newest first. The list comes with the news as one line for each version: its number, a space, its title.
+function news_() {
+  const num = v => v.split('.').map(Number), after = (a, b) => { const x = num(a), y = num(b); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false; };
+  return (next_.what || '').split('\n').map(l => l.match(/^(\d+\.\d+\.\d+) (.+)$/)).filter(m => m && after(m[1], next_.now) && !after(m[1], next_.next)).map(m => [m[1], m[2][0].toUpperCase() + m[2].slice(1)]);
+}
+async function update_() {
+  if (!next_ || part_ !== null) return;
+  const news = news_(), list = el('dl', 'news_'), answer = ask(`Update Scholia to ${next_.next}?`, 'Your work is saved first. Scholia then closes and opens again by itself. Your mail, papers and settings stay.', 'Update', 'All details');
+  for (const [v, what] of news) list.append(el('dt', '', v), el('dd', '', what));
+  if (news.length) { list.tabIndex = 0; list.setAttribute('aria-label', 'What is new'); $('ask-text').before(list); }
+  const pick = await answer;
+  list.remove();
+  if (pick === 'other') return invoke('open_link', { url: 'https://github.com/geo-hy/Scholia/blob/main/CHANGELOG.md' }).catch(e => say(String(e), true));
+  if (!pick) return;
+  // What is open is put away as if another page were opened, so nothing that was written is lost.
+  if (Figures.doc) await Figures.shut();
+  if (Papers.doc && await Papers.leave() === false) return;
+  draw();
+  part_ = 0;
+  new_line();
+  try { await invoke('update'); } catch (e) { say(String(e), true); }
+  part_ = null;
+  new_line();
+}
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -1986,6 +2039,9 @@ $('sign-in').onsubmit = async e => {
   view = await invoke('list');
   if (WEB) return web_start();
   draw();
+  await listen('update-part', e => { if (part_ !== null) { part_ = e.payload; new_line(); } });
+  setTimeout(() => look_new(), 8000);
+  setInterval(() => look_new(), 6 * 3600e3);
   await listen('pressed', pressed);
   pressed();
   if (view.accounts.length) refresh();

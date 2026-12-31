@@ -398,3 +398,6 @@ html:lang(zh-CN) #p-page .refs.blank::after{content:"文稿中引用的文献会
 #t-bar button,.day__{white-space:nowrap}#c-side{padding-bottom:40px}
 :where(html:lang(zh-CN)) :is(.tip span span,.small,dialog p,.empty p){text-wrap:wrap;text-wrap:pretty}
 .check small{grid-column:1/-1;color:var(--ink-soft,inherit);max-width:none}
+#nav #new-one{grid-column:1/-1;display:flex;flex-direction:column;gap:1px;height:auto;margin:0 -10px 8px;padding:8px 12px;border:0;border-radius:9px;background:#DCE4E6;color:var(--ink);font-size:12.5px;line-height:1.4;text-align:left}#nav #new-one:hover{background:#D1DCDF}#nav #new-one b{font-weight:600}#nav #new-one span{margin:0;font-size:12px;color:var(--soft)}
+.newest_{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px}
+.news_{display:grid;grid-template-columns:max-content 1fr;gap:7px 14px;margin:14px 0 16px;padding:12px 14px;max-height:216px;overflow-y:auto;border-radius:10px;background:#F3F0EA;font-size:13.5px;line-height:1.45}.news_ dt{color:var(--soft);font-variant-numeric:tabular-nums}.news_ dd{margin:0}
