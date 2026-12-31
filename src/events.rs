@@ -162,6 +162,24 @@ fn meeting(s: &str) -> String {
     JOIN.find(s).map(|m| m.as_str().replace("&amp;", "&").trim_end_matches(['.', ',', ';', ')', ']']).to_string()).unwrap_or_default()
 }
 
+/// Whether a part of a message is a calendar invitation. Some programs give it no name, or a kind that says nothing.
+pub fn invitation(p: &mail_parser::MessagePart) -> bool {
+    let body = p.decoded();
+    let body = body.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&body);
+    p.is_content_type("text", "calendar")
+        || p.is_content_type("application", "ics")
+        || p.attachment_name().is_some_and(|n| n.to_lowercase().ends_with(".ics"))
+        || body.trim_ascii_start().starts_with(b"BEGIN:VCALENDAR")
+}
+
+/// The meetings in an invitation.
+pub fn invites(p: &mail_parser::MessagePart) -> Vec<Event> {
+    if !invitation(p) {
+        return vec![];
+    }
+    p.text().map(|t| in_ics(&t)).unwrap_or_else(|| in_ics(&String::from_utf8_lossy(&p.decoded())))
+}
+
 /// A calendar invitation (text/calendar).
 fn in_ics(s: &str) -> Vec<Event> {
     let s = s.replace("\r\n", "\n").replace("\n ", "").replace("\n\t", "");
@@ -187,14 +205,24 @@ fn in_ics(s: &str) -> Vec<Event> {
     out
 }
 
+/// The link to an online meeting in the text of a message.
+pub fn around(m: &mail_parser::Message) -> String {
+    m.parts().filter(|p| p.is_content_type("text", "plain") || p.is_content_type("text", "html")).filter_map(|p| p.text()).map(|t| meeting(&t)).find(|l| !l.is_empty()).unwrap_or_default()
+}
+
 /// Everything in one message that belongs in a calendar. `raw` may be cut off.
 pub fn find(raw: &[u8], sent: i64) -> Vec<Event> {
     let Some(m) = MessageParser::default().parse(raw) else { return vec![] };
     let sent = chrono::DateTime::from_timestamp(sent, 0).map(|d| d.date_naive()).unwrap_or_default();
     let mut out = vec![];
     for p in m.parts() {
-        if p.is_content_type("text", "calendar") {
-            out.extend(p.text().map(|t| in_ics(&t)).unwrap_or_default());
+        if invitation(&p) {
+            // The same meeting often comes twice, in the text and as a file.
+            for e in invites(&p) {
+                if !out.iter().any(|x: &Event| x.id == e.id && x.start == e.start) {
+                    out.push(e);
+                }
+            }
         } else if p.is_content_type("text", "html") {
             for c in LD.captures_iter(&p.text().unwrap_or_default()) {
                 if let Ok(v) = serde_json::from_str(&c[1]) {
@@ -205,7 +233,7 @@ pub fn find(raw: &[u8], sent: i64) -> Vec<Event> {
     }
     // Some programs write the link only in the message around the invitation.
     if out.len() == 1 && out[0].link.is_empty() && out[0].start.len() > 10 {
-        out[0].link = m.parts().filter(|p| p.is_content_type("text", "plain") || p.is_content_type("text", "html")).filter_map(|p| p.text()).map(|t| meeting(&t)).find(|l| !l.is_empty()).unwrap_or_default();
+        out[0].link = around(&m);
     }
     if out.is_empty() {
         out = in_text(m.subject().unwrap_or(""), &plain(&m), sent);
@@ -267,6 +295,13 @@ mod tests {
         assert_eq!(with("DESCRIPTION:Help: https://support.zoom.us/hc\\nJoin: https://teams.microsoft.com/l/meetup-join/19%3a\r\n x/0?c=1\\nBye"), "https://teams.microsoft.com/l/meetup-join/19%3ax/0?c=1");
         assert_eq!(with("X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij"), "https://meet.google.com/abc-defg-hij");
         assert_eq!(with("DESCRIPTION:See https://example.org/agenda"), "");
+        // Without a name, as a file of no kind, and twice in one message.
+        let two = format!("From: a@x.org\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nJoin https://uni.zoom.us/j/9 now\r\n--b\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n{ics}\r\n--b\r\nContent-Type: application/octet-stream\r\n\r\n{ics}\r\n--b--\r\n");
+        let got = find(two.as_bytes(), 1_798_480_527);
+        assert_eq!((got.len(), got[0].link.as_str()), (1, "https://uni.zoom.us/j/9"));
+        let f = crate::message::full(two.as_bytes()).unwrap().files;
+        assert!(f.len() == 2 && f.iter().all(|f| f.name == "invite.ics" && f.invites.len() == 1 && f.invites[0].link == "https://uni.zoom.us/j/9"), "{f:?}");
+        assert_eq!(crate::message::attached(two.as_bytes()), (vec![], true));
         let mut all = e;
         merge(&mut all, mail("text/calendar", &ics.replace("REQUEST", "CANCEL")).remove(0));
         assert!(all.len() == 1 && all[0].cancelled);

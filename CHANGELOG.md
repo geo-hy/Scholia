@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.16.4: calendar invitations in your mail
+
+- An invitation in a message is shown as one, with its title, time and place. From there you can join the meeting online, see it in the calendar, or add it. Before, many were shown as a file with the name "attachment-1".
+- Invitations without a file name, or sent as a plain file, are also found for the calendar.
+- Meetings from Outlook and Exchange in other time zones are shown in your time.
+
 ## 2026-12-30, version 0.16.3: the calendar stays in place
 
 - When the window or the side of the calendar is made larger or smaller, the same weeks stay in view. Before, the weeks moved up and down, and the calendar could end up months away.

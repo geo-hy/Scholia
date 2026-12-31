@@ -380,3 +380,5 @@ nav{overflow:hidden;padding-bottom:0}nav .mark{height:62px}#mid{flex:1;min-heigh
 #paper.split.tight header{padding:0 12px;gap:8px}#paper.split.tight :is(#p-supp,#p-saved,#p-named svg){display:none}
 :is(.split,.beside) #p-panel{padding:12px 14px}
 @media print{#paper.split>*{margin-right:0!important}#p-body{padding:0!important}}
+.invited{flex:1 0 100%;display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;max-width:640px;padding:12px 14px;border:1px solid #C6D3D6;border-radius:12px;background:#EDF2F2}.invited>.icon{flex:none;width:20px;height:20px;color:var(--accent)}.invited>div:not(.acts){flex:1 1 220px;min-width:0}.invited>div:not(.acts)>*{display:block;overflow-wrap:anywhere;font-size:13.5px;line-height:1.5}.invited>div>b{font-weight:600;font-size:15px!important}.invited .small{font-size:12.5px!important}.invited .acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.invited .acts button{height:32px;padding-inline:12px;font-size:13px}.invited.off{background:var(--tint);border-color:var(--line)}.invited.off b{text-decoration:line-through}
+.invited .acts .soft{background:var(--paper);border:1px solid var(--line)}

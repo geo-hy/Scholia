@@ -685,11 +685,13 @@ const LANDS = { CA: 'Canada', US: 'United States', CN: 'China' };
 let lands = new Set((localStorage.lands ?? 'CA,US,CN').split(',').filter(Boolean)), picked = null, centre = true;
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 // Invitations name a time zone; trips and own events are in local time already.
+// Exchange names time zones in its own way.
+const ZONES = { 'Eastern Standard Time': 'America/Toronto', 'Central Standard Time': 'America/Chicago', 'Mountain Standard Time': 'America/Denver', 'Pacific Standard Time': 'America/Los_Angeles', 'Atlantic Standard Time': 'America/Halifax', 'Newfoundland Standard Time': 'America/St_Johns', 'GMT Standard Time': 'Europe/London', 'W. Europe Standard Time': 'Europe/Berlin', 'Central Europe Standard Time': 'Europe/Budapest', 'Romance Standard Time': 'Europe/Paris', 'Central European Standard Time': 'Europe/Warsaw', 'FLE Standard Time': 'Europe/Helsinki', 'China Standard Time': 'Asia/Shanghai', 'Taipei Standard Time': 'Asia/Taipei', 'Singapore Standard Time': 'Asia/Singapore', 'Tokyo Standard Time': 'Asia/Tokyo', 'Korea Standard Time': 'Asia/Seoul', 'India Standard Time': 'Asia/Kolkata', 'AUS Eastern Standard Time': 'Australia/Sydney', 'New Zealand Standard Time': 'Pacific/Auckland', 'E. South America Standard Time': 'America/Sao_Paulo' };
 function here(e) {
   const local = s => {
     if (!e.tz || !s || s.length < 16) return s;
     try {
-      const want = Date.parse(s + 'Z'), f = new Intl.DateTimeFormat('sv', { timeZone: e.tz, dateStyle: 'short', timeStyle: 'short' });
+      const want = Date.parse(s + 'Z'), f = new Intl.DateTimeFormat('sv', { timeZone: ZONES[e.tz] || e.tz, dateStyle: 'short', timeStyle: 'short' });
       let t = want;
       for (let i = 0; i < 2; i++) t += want - Date.parse(f.format(t).replace(' ', 'T') + 'Z');
       const d = new Date(t);
@@ -908,6 +910,24 @@ async function bubble(at, e) {
     words.textContent = got.message.text.trim() || 'This message has no text.';
   } catch (x) { if (!m?.excerpt) words.textContent = 'The message could not be opened. It may have left the inbox.'; }
 }
+// An invitation in an open message: what, when and where. Nothing here answers the sender.
+function invited(raw, m, save) {
+  const known = view.events.find(x => x.id === raw.id && x.acct === m.acct) || view.events.find(x => x.title === raw.title && here(x).start === here(raw).start), e = here(raw), link = link_of(e) || link_of(known || {}), at_ = where_(e);
+  const k = el('div', 'invited'), t = el('div'), acts = el('div', 'acts'), act = (name, go, cls = 'soft') => { const b = el('button', cls, name); b.type = 'button'; b.onclick = go; acts.append(b); return b; };
+  const last = (e.end || '').slice(0, 10), day = e.start.slice(0, 10), off = raw.cancelled || known?.cancelled;
+  t.append(el('span', 'small', off ? 'This meeting was cancelled' : 'Calendar invitation'), el('b', '', e.title || 'Meeting'), el('span', '', `${dayName(day)}, ${hours(e)}${e.tz && e.start.length >= 16 ? ', your time' : ''}`));
+  if (at_ || link) t.append(el('span', 'small', at_ || 'Online'));
+  k.classList.toggle('off', !!off);
+  if (link && !off) act(join_name(link), () => join_(link), 'go').title = link;
+  if (known) act('Show in calendar', async () => { await go('calendar'); if (page === 'calendar') { toDay(day, 'auto'); pick(day); } });
+  else if (!off) act('Add to calendar', async ev => {
+    ev.target.disabled = true;
+    try { view = await invoke('add_event', { title: e.title || 'Meeting', start: e.start, end: e.end || null, place: e.place || null, link: link || null }); k.replaceWith(invited(raw, m, save)); say('The meeting is in your calendar.'); } catch (x) { say(String(x), true); ev.target.disabled = false; }
+  });
+  act('Save', save, 'plain').title = 'Save the invitation as a file';
+  k.append(icon('calendar'), t, acts);
+  return k;
+}
 function card(e, onDay) {
   const k = el('div', 'card'), links = el('div', 'links'), name_ = el('button', 'opens_', label(e));
   name_.onclick = () => bubble(name_, e);
@@ -1112,7 +1132,14 @@ async function read(m) {
     shown = f.html;
     $('r-show').onclick = () => { paint(sheet, f.html, true); $('r-blocked').hidden = true; };
     $('r-blocked').hidden = !quiet || !/<img[^>]+src=/.test(f.html);
+    const met = new Set();
     f.files.forEach((x, i) => {
+      const save_ = () => invoke('save_file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i }).then(p => say(`Saved in Downloads as ${p}.`)).catch(e => say(String(e), true));
+      if (x.invites?.length) {
+        // The same invitation often comes twice, in the text and as a file.
+        for (const e of x.invites) { const k = `${e.id} ${e.start}`; if (!met.has(k)) $('r-files').append(invited(e, m, save_)); met.add(k); }
+        return;
+      }
       const c = el('div', 'file-chip'), b = el('button', 'plain', 'Save'), key = `${place_} ${i}`;
       c.dataset.file = key;
       b.setAttribute('aria-label', `Save ${x.name}`);

@@ -10,6 +10,8 @@ use std::collections::{HashMap, HashSet};
 pub struct File {
     pub name: String,
     pub size: usize,
+    /// What a calendar invitation asks for.
+    pub invites: Vec<crate::events::Event>,
 }
 
 #[derive(Debug, Serialize)]
@@ -173,12 +175,12 @@ pub fn excerpt(raw: &[u8]) -> String {
 pub fn attached(raw: &[u8]) -> (Vec<Attached>, bool) {
     let Some(m) = MessageParser::default().parse(raw) else { return Default::default() };
     let sub = |p: &mail_parser::MessagePart, t: &str| p.content_type().is_some_and(|c| c.subtype().is_some_and(|s| s.eq_ignore_ascii_case(t)));
-    let invite = m.parts().any(|p| sub(&p, "calendar") || sub(&p, "ics") || p.attachment_name().is_some_and(|n| n.to_lowercase().ends_with(".ics")));
+    let invite = m.parts().any(|p| crate::events::invitation(&p));
     let mut files: Vec<Attached> = vec![];
     for (i, p) in m.attachments().enumerate() {
         // Pictures inside the text, signatures and invitations are not files a person looks for.
         let inline = p.content_id().is_some() && !p.content_disposition().is_some_and(|d| d.is_attachment());
-        if inline || ["calendar", "ics", "pkcs7-signature", "pgp-signature"].iter().any(|t| sub(&p, t)) {
+        if inline || crate::events::invitation(&p) || ["pkcs7-signature", "pgp-signature"].iter().any(|t| sub(&p, t)) {
             continue;
         }
         let end = p.attachment_name().and_then(|n| n.rsplit_once('.')).map(|(_, e)| e.to_lowercase()).unwrap_or_default();
@@ -229,7 +231,15 @@ pub fn full(raw: &[u8]) -> Result<Full, String> {
         text: lines.join("\n").trim_end().into(),
         to: addresses(m.to()).join(", "),
         html,
-        files: m.attachments().enumerate().map(|(i, p)| File { name: file_name(p.attachment_name(), i), size: p.decoded_len() }).collect(),
+        files: m.attachments().enumerate().map(|(i, p)| {
+            let mut invites = crate::events::invites(&p);
+            if let [e] = &mut invites[..] {
+                if e.link.is_empty() && e.start.len() > 10 {
+                    e.link = crate::events::around(&m);
+                }
+            }
+            File { name: called(&p, i), size: p.decoded_len(), invites }
+        }).collect(),
     })
 }
 
@@ -270,19 +280,24 @@ fn file_name(name: Option<&str>, i: usize) -> String {
     if n.is_empty() { format!("attachment-{}", i + 1) } else { n.into() }
 }
 
+/// Mail programs often send an invitation without a name.
+fn called(p: &mail_parser::MessagePart, i: usize) -> String {
+    if p.attachment_name().is_none() && crate::events::invitation(p) { "invite.ics".into() } else { file_name(p.attachment_name(), i) }
+}
+
 /// One attachment, to send on.
 pub fn part(raw: &[u8], index: usize) -> Result<crate::compose::Part, String> {
     let m = MessageParser::default().parse(raw).ok_or("This message could not be read.")?;
     let p = m.attachments().nth(index).ok_or("The attachment is missing.")?;
     let kind = p.content_type().and_then(|t| Some(format!("{}/{}", t.ctype(), t.subtype()?))).unwrap_or_default();
-    Ok(crate::compose::Part { name: file_name(p.attachment_name(), index), kind, data: STANDARD.encode(p.decoded()) })
+    Ok(crate::compose::Part { name: called(&p, index), kind, data: STANDARD.encode(p.decoded()) })
 }
 
 /// Saves one attachment under a name that is not taken yet.
 pub fn save(raw: &[u8], index: usize, dir: &std::path::Path) -> Result<std::path::PathBuf, String> {
     let m = MessageParser::default().parse(raw).ok_or("This message could not be read.")?;
     let part = m.attachments().nth(index).ok_or("The attachment is missing.")?;
-    keep(&file_name(part.attachment_name(), index), &part.decoded(), dir)
+    keep(&called(&part, index), &part.decoded(), dir)
 }
 
 /// Writes a new file, with a number behind its name if there is one already.
