@@ -2,6 +2,14 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.16.1: zoom without waiting, and find by color
+
+- Zoom in a long paper no longer lays out the whole paper again. After a screenshot tool or a writing helper had read the window, each zoom could block the app for seconds.
+- Find has a color: choose one of the colors in the paper to go through all text that has it, with or without words.
+- Replace has a color too: the words stay the same and get the new color, one place or all of them.
+- The name of a figure or table that has a color of its own keeps it, so "(Fig. 3b)" has one color with its brackets.
+- After Find is closed, the cursor is back where it was in the text.
+
 ## 2026-12-30, version 0.16.0: figures of every kind, and smoother zoom
 
 - Insert, Figure or Table asks what kind it is: main text, Extended Data, Supplementary, or a series with a name of your own, such as Scheme or Appendix Fig. Each kind is numbered on its own.

@@ -50,16 +50,29 @@ const Papers = (() => {
     }
     return m;
   }
+  // The rules hold the heights in the units of now. After a zoom only the rules are written again, and nothing far away is laid out for it.
+  const rule_ = (id, [h, rest]) => `#p-page>[data-far="${id}"]{contain-intrinsic-height:${(h * unit_).toFixed(1)}px${rest}}`;
+  function unit_set(u) {
+    if (Math.abs(u - unit_) <= .001) return;
+    unit_ = u;
+    while (tall_.cssRules.length) tall_.deleteRule(0);
+    for (const [k, id] of heights) tall_.insertRule(rule_(id, k.split('|')));
+  }
   const near_ = new IntersectionObserver(l => {
     let real = 0;
+    // First everything is measured and then everything is written. One after the other would lay out the paper again for each paragraph.
+    const far = [], near = [];
     for (const { target: e, isIntersecting, boundingClientRect: b } of l) {
       if (!looking_ || e.parentNode !== page_) continue;
-      if (isIntersecting) { if (e.dataset.far) delete e.dataset.far; continue; }
+      if (isIntersecting) { if (e.dataset.far) near.push(e); continue; }
       if (e.dataset.far || !b.height || !e.offsetHeight) continue;
       real ||= page_.offsetHeight / (page_.getBoundingClientRect().height || 1);
-      const rule = `contain-intrinsic-height:${((e.getBoundingClientRect().height * real - pad_(e)) * unit_).toFixed(1)}px${/^(UL|OL|DIV|FIGURE|BLOCKQUOTE)$/.test(e.tagName) ? `;margin-top:${reach_(e)}px!important;margin-bottom:${reach_(e, true)}px!important` : ''}`;
-      if (!heights.has(rule)) { heights.set(rule, heights.size + 1); tall_.insertRule(`#p-page>[data-far="${heights.size}"]{${rule}}`); }
-      e.dataset.far = heights.get(rule);
+      far.push([e, `${(e.getBoundingClientRect().height * real - pad_(e)).toFixed(1)}|${/^(UL|OL|DIV|FIGURE|BLOCKQUOTE)$/.test(e.tagName) ? `;margin-top:${reach_(e)}px!important;margin-bottom:${reach_(e, true)}px!important` : ''}`]);
+    }
+    for (const e of near) delete e.dataset.far;
+    for (const [e, k] of far) {
+      if (!heights.has(k)) { heights.set(k, heights.size + 1); tall_.insertRule(rule_(heights.size, k.split('|'))); }
+      e.dataset.far = heights.get(k);
     }
     clearTimeout(coloring_);
     coloring_ = setTimeout(() => { marks_of(); paint_(); lines_(); }, 120);
@@ -124,8 +137,7 @@ const Papers = (() => {
     looking_ = on;
     if (on) {
       // Engines differ in how zoom counts for kept heights, so it is measured.
-      const u = unit_now();
-      if (Math.abs(u - unit_) > .001) { unit_ = u; heights.clear(); while (tall_.cssRules.length) tall_.deleteRule(0); }
+      unit_set(unit_now());
     }
     if (on) for (const e of page_.children) near_.observe(e);
     else for (const e of page_.querySelectorAll('[data-far]')) delete e.dataset.far;
@@ -847,7 +859,7 @@ const Papers = (() => {
     const box = $('p-scroll'), at = box.scrollTop / (box.scrollHeight || 1);
     if (to !== undefined) { scale = to; localStorage.zoom = to || ''; }
     const z = scaled();
-    if (page_.style.zoom !== String(z)) { page_.style.zoom = $('p-feet').style.zoom = z; if (looking_ && Math.abs(unit_now() - unit_) > .001) { lazy_(false); lazy_(true); } box.scrollTop = at * box.scrollHeight; }
+    if (page_.style.zoom !== String(z)) { page_.style.zoom = $('p-feet').style.zoom = z; if (looking_) unit_set(unit_now()); box.scrollTop = at * box.scrollHeight; }
     $('p-zoom').textContent = `${Math.round(z * 100)}%`;
   }
   const bigger = d => { const z = scaled(); zoom(d > 0 ? STEPS.find(s => s > z + .01) || 3 : STEPS.findLast(s => s < z - .01) || .5); };
@@ -1080,7 +1092,8 @@ const Papers = (() => {
   function marks_of() {
     if (!window.Highlight || !CSS.highlights) return;
     // Only near the window: each colored place costs time at every key.
-    const l = final_ ? [] : NUMBERS.names(page_, facts).filter(r => { if (r.gone) return false; let e = r.el; while (e.parentNode && e.parentNode !== page_) e = e.parentNode; return !e.dataset.far; }), was = colored_;
+    // A name that has a color of its own keeps it, so that it looks like the brackets around it.
+    const l = final_ ? [] : NUMBERS.names(page_, facts).filter(r => { if (r.gone || own_color(r.range.startContainer)) return false; let e = r.el; while (e.parentNode && e.parentNode !== page_) e = e.parentNode; return !e.dataset.far; }), was = colored_;
     if (was.length === l.length && l.every((r, i) => r.range === was[i])) return;
     colored_ = l.map(r => r.range);
     if (l.length) CSS.highlights.set('names', new Highlight(...colored_)); else CSS.highlights.delete('names');
@@ -1916,6 +1929,30 @@ const Papers = (() => {
     s.collapse(x.firstChild, 1);
   }
   const chosen_ink = () => { const s = getSelection(); return !!s.rangeCount && !s.isCollapsed && page_.contains(s.anchorNode) && page_.contains(s.focusNode); };
+  // A piece of text gets a color. Citations get it as a whole.
+  function tint_(n, from, to, c) {
+    if (from >= to || !n.data.slice(from, to)) return [];
+    const cite = n.parentElement.closest('.cite');
+    if (cite) { if (cite.parentElement.closest('.rev')?.dataset.ink !== c) { const x = rev_(c); cite.replaceWith(x); x.append(cite); } return []; }
+    if (to < n.length) n.splitText(to);
+    if (from) n = n.splitText(from);
+    const x = rev_(c), over = n.parentElement.closest('.rev');
+    // A piece that is wholly chosen just changes its color.
+    if (over && over.childNodes.length === 1 && over.firstChild === n) { Object.assign(over.dataset, { ink: c, rpr: x.dataset.rpr }); over.style.color = x.style.color; return [over]; }
+    // Words that have a color from their Word file are not black yet.
+    if (!over && c === 'black' && getComputedStyle(n.parentElement).color === getComputedStyle(page_).color) return [n];
+    n.replaceWith(x); x.append(n);
+    return [x];
+  }
+  // The color that a piece of text was given, in its file or here. Without one it is black.
+  function own_color(n) {
+    for (let e = n?.nodeType === 1 ? n : n?.parentElement; e && e !== page_; e = e.parentElement) {
+      if (e.matches('.rev')) return e.dataset.ink === 'black' ? '#000000' : hex_(e.dataset.ink);
+      const m = e.style.color && e.style.color.match(/\d+(\.\d+)?/g);
+      if (m) return '#' + m.slice(0, 3).map(x => (+x).toString(16).padStart(2, '0')).join('').toUpperCase();
+    }
+    return '';
+  }
   function ink_(c) {
     back_();
     if (!chosen_ink()) return;
@@ -1923,20 +1960,7 @@ const Papers = (() => {
     mark(true);
     for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n) && !n.parentElement.closest('.raw,.num,.eq,.refs')) all.push(n);
     const [a, i, b, j] = [r.startContainer, r.startOffset, r.endContainer, r.endOffset], made = [];
-    for (let n of all) {
-      const to = n === b ? j : n.length, from = n === a ? i : 0;
-      if (from >= to || !n.data.slice(from, to).trim() && !n.data.slice(from, to)) continue;
-      const cite = n.parentElement.closest('.cite');
-      if (cite) { if (cite.parentElement.closest('.rev')?.dataset.ink !== c) { const x = rev_(c); cite.replaceWith(x); x.append(cite); } continue; }
-      if (to < n.length) n.splitText(to);
-      if (from) n = n.splitText(from);
-      const x = rev_(c), over = n.parentElement.closest('.rev');
-      // A piece that is wholly chosen just changes its color.
-      if (over && over.childNodes.length === 1 && over.firstChild === n) { Object.assign(over.dataset, { ink: c, rpr: x.dataset.rpr }); over.style.color = x.style.color; made.push(over); continue; }
-      // Words that have a color from their Word file are not black yet.
-      if (!over && c === 'black' && getComputedStyle(n.parentElement).color === getComputedStyle(page_).color) { made.push(n); continue; }
-      n.replaceWith(x); x.append(n); made.push(x);
-    }
+    for (const n of all) made.push(...tint_(n, n === a ? i : 0, n === b ? j : n.length, c));
     if (made.length) { const s = getSelection(), q = document.createRange(); q.setStartBefore(made[0]); q.setEndAfter(made.at(-1)); s.removeAllRanges(); s.addRange(q); }
     touched();
   }
@@ -2651,8 +2675,8 @@ const Papers = (() => {
   function blue_(c) {
     if (!doc.look.blue) return c;
     const wrap = () => { const e = el('span'); e.dataset.rpr = `<w:rPr><w:color w:val="${INKS.blue[1].slice(1)}"/></w:rPr>`; return e; };
-    for (const e of c.querySelectorAll('.cite')) { const x = wrap(); e.replaceWith(x); x.append(e); }
-    for (const r of NUMBERS.names(c, e => ({})).reverse()) try { const x = wrap(); x.append(r.range.extractContents()); r.range.insertNode(x); } catch {}
+    for (const e of c.querySelectorAll('.cite')) { if (own_color(e)) continue; const x = wrap(); e.replaceWith(x); x.append(e); }
+    for (const r of NUMBERS.names(c, e => ({})).reverse()) if (!own_color(r.range.startContainer)) try { const x = wrap(); x.append(r.range.extractContents()); r.range.insertNode(x); } catch {}
     return c;
   }
   // For LaTeX, parts that begin in the line get a heading.
@@ -2787,7 +2811,46 @@ const Papers = (() => {
     }
     return [s, at];
   }
+  // The colors of the text as they are seen: [node, from, to, color, whether it can get another one]. Citations and names of figures are blue unless they have a color of their own.
+  let sought_ = '', turn_ = '';
+  function colors_() {
+    const blue = localStorage.blue !== 'no' && !final_ ? INKS.blue[1] : '#000000', named = new Map(), out = [];
+    if (blue !== '#000000') for (const { gone, range: g } of NUMBERS.names(page_, facts)) {
+      if (gone || own_color(g.startContainer)) continue;
+      const w = g.startContainer === g.endContainer ? null : document.createTreeWalker(g.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+      for (let n = w ? w.nextNode() : g.startContainer; n; n = w ? w.nextNode() : null) if (n.nodeType === 3 && g.intersectsNode(n)) { const l = named.get(n) || named.set(n, []).get(n); l.push([n === g.startContainer ? g.startOffset : 0, n === g.endContainer ? g.endOffset : n.length]); }
+    }
+    for (const [, n] of flat_()[1]) {
+      const e = n.parentElement, own = own_color(n) || (e.closest('.cite') ? blue : ''), still = !!e.closest('.raw,.num,.eq,.refs');
+      if (own || !named.has(n)) { out.push([n, 0, n.length, own || '#000000', still]); continue; }
+      let at = 0;
+      for (const [a, b] of named.get(n).sort((x, y) => x[0] - y[0])) { if (a > at) out.push([n, at, a, '#000000', still]); if (b > at) out.push([n, Math.max(a, at), b, blue, still]); at = Math.max(at, b); }
+      if (at < n.length) out.push([n, at, n.length, '#000000', still]);
+    }
+    return out;
+  }
   function hunt_() {
+    hunt_words();
+    if (!doc || !sought_) return;
+    const all = colors_().filter(x => x[3] === sought_ && !x[4]);
+    if ($('f-text').value) {
+      // Words of this color only.
+      const has = new Map();
+      for (const x of all) { const l = has.get(x[0]) || has.set(x[0], []).get(x[0]); l.push(x); }
+      hits_ = hits_.filter(h => h.parts.every(([n, a, b]) => has.get(n)?.some(x => x[1] <= a && x[2] >= b)));
+      return;
+    }
+    // Without words every piece of this color is a match. Pieces that touch are one.
+    const at = new Map(flat_()[1].map(([o, n]) => [n, o]));
+    let last = null, end = -1;
+    for (const [n, a, b] of all) {
+      const o = at.get(n);
+      if (last && o + a === end) last.parts.push([n, a, b]); else hits_.push(last = { at: o + a, parts: [[n, a, b]], fixed: false });
+      end = o + b;
+    }
+    hits_ = hits_.filter(h => h.parts.some(([n, a, b]) => n.data.slice(a, b).replace(/\u200b/g, '').trim()));
+  }
+  function hunt_words() {
     let q = same_($('f-text').value);
     hits_ = [];
     if (!doc || !q) return;
@@ -2824,12 +2887,12 @@ const Papers = (() => {
     if (!on) return;
     // Beside a second paper the box stays over its own.
     $('p-find').style.setProperty('--by', `${$('p-beside').offsetWidth}px`);
-    const free = hits_.filter(h => !h.fixed).length;
-    $('f-count').textContent = !$('f-text').value ? '' : hits_.length ? `${hit_ + 1} of ${hits_.length}` : 'Not found';
+    const free = hits_.filter(h => turn_ || !h.fixed).length;
+    $('f-count').textContent = !$('f-text').value && !sought_ ? '' : hits_.length ? `${hit_ + 1} of ${hits_.length}` : 'Not found';
     $('f-prev').disabled = $('f-next').disabled = !hits_.length;
-    $('f-one').disabled = final_ || !now || now.fixed;
-    $('f-all').disabled = final_ || !free;
-    $('f-one').title = now?.fixed ? 'This is part of a citation, an equation or the reference list. Change it at its source.' : '';
+    $('f-one').disabled = final_ || !now || !turn_ && (now.fixed || !$('f-text').value);
+    $('f-all').disabled = final_ || !free || !turn_ && !$('f-text').value;
+    $('f-one').title = now?.fixed && !turn_ ? 'This is part of a citation, an equation or the reference list. Change it at its source.' : '';
   }
   async function to_hit(i) {
     hit_ = hits_.length ? (i + hits_.length) % hits_.length : -1;
@@ -2864,7 +2927,9 @@ const Papers = (() => {
     const h = hits_[hit_];
     $('p-find').hidden = true;
     paint_();
-    hits_ = []; hit_ = -1;
+    hits_ = []; hit_ = -1; sought_ = turn_ = '';
+    tones_();
+    if (back && !h && !final_ && caret && page_.contains(caret.startContainer)) { page_.focus({ preventScroll: true }); const s = getSelection(); s.removeAllRanges(); s.addRange(caret); }
     if (back && h && !final_ && h.parts[0][0].isConnected) { page_.focus({ preventScroll: true }); const s = getSelection(); s.removeAllRanges(); s.addRange(range_(h)); }
   }
   // Called when the text was changed in another way while the box is open.
@@ -2893,12 +2958,14 @@ const Papers = (() => {
     const now = hits_[hit_], text = $('f-with').value;
     clearTimeout(finding_);
     hunt_();
-    const l = all ? hits_.filter(h => !h.fixed) : hits_.filter(h => h.at === now?.at && !h.fixed), left = hits_.length - l.length;
+    const free = h => turn_ ? h.parts.some(([n]) => !n.parentElement.closest('.raw,.num,.eq,.refs')) : !h.fixed;
+    const l = all ? hits_.filter(free) : hits_.filter(h => h.at === now?.at && free(h)), left = hits_.length - l.length;
     if (!l.length) return;
     const field = document.activeElement, top = $('p-scroll').scrollTop;
     mark(true);
     // From the end, so that the places before stay as they were found.
-    for (const h of l.reverse()) swap_(h, text);
+    if (turn_) for (const h of l.reverse()) { for (const [n, a, b] of h.parts.reverse()) if (n.isConnected && !n.parentElement.closest('.raw,.num,.eq,.refs')) tint_(n, a, b, turn_); }
+    else for (const h of l.reverse()) swap_(h, text);
     join_(page_);
     touched();
     clearTimeout(finding_);
@@ -2906,8 +2973,8 @@ const Papers = (() => {
     if (field?.closest?.('#p-find')) field.focus({ preventScroll: true });
     $('p-scroll').scrollTop = top;
     hunt_();
-    if (all) { hit_ = hits_.length ? 0 : -1; paint_(); say(`${l.length} replaced.${left ? ` ${left} in citations, equations or the reference list ${left === 1 ? 'was' : 'were'} left as ${left === 1 ? 'it is' : 'they are'}.` : ''}`); }
-    else to_hit(hits_.length ? from_at(l[0].at + text.length) : -1);
+    if (all) { hit_ = hits_.length ? 0 : -1; paint_(); say(`${l.length} ${turn_ ? l.length === 1 ? 'place has' : 'places have' : ''}${turn_ ? ' the new color' : 'replaced'}.${left ? ` ${left} in citations, equations or the reference list ${left === 1 ? 'was' : 'were'} left as ${left === 1 ? 'it is' : 'they are'}.` : ''}`); }
+    else to_hit(hits_.length ? from_at(l[0].at + (turn_ ? 1 : text.length)) : -1);
   }
   $('p-find-open').onmousedown = e => e.preventDefault();
   $('p-find-open').onclick = () => $('p-find').hidden ? find_open() : find_close(true);
@@ -2917,6 +2984,29 @@ const Papers = (() => {
   $('f-one').onclick = () => replace_(false);
   $('f-all').onclick = () => replace_(true);
   $('f-shut').onclick = () => find_close(true);
+  // The color to look for, from those in this paper, and the color to give. Then the words stay as they are.
+  const tone_ = c => Object.values(INKS).find(x => x[1] === c)?.[0] || c;
+  function tones_() {
+    const a = $('f-color'), b = $('f-turn');
+    a.style.setProperty('--dye', sought_ || 'transparent'); a.classList.toggle('on', !!sought_);
+    a.title = sought_ ? `Finds text in this color: ${tone_(sought_)}` : 'Find by color';
+    b.style.setProperty('--dye', turn_ ? hex_(turn_) : 'transparent'); b.classList.toggle('on', !!turn_);
+    b.title = turn_ ? `Gives this color: ${tone_(hex_(turn_))}` : 'Replace the color';
+    for (const x of [a, b]) x.setAttribute('aria-label', x.title);
+    $('f-with').disabled = !!turn_;
+    $('f-with').placeholder = turn_ ? 'Words stay the same' : 'Replace with';
+    if (turn_) $('f-with').value = '';
+  }
+  const again_ = () => { tones_(); const at = hits_[hit_]?.at || 0; hunt_(); to_hit(hits_.length ? from_at(at) : -1); };
+  $('f-color').onclick = () => {
+    const sum = new Map();
+    for (const [n, a, b, c, still] of colors_()) if (!still) { const k = n.data.slice(a, b).replace(/[\s\u200b]/g, '').length; if (k) sum.set(c, (sum.get(c) || 0) + k); }
+    menu($('f-color'), 'Find text in this color', [['any', 'Any color', '', 'bare'], ...[...sum].sort((x, y) => y[1] - x[1]).slice(0, 12).map(([c, k]) => [c, tone_(c), `${k.toLocaleString('en')} characters`, c])], sought_ || 'any', c => { sought_ = c === 'any' ? '' : c; again_(); });
+  };
+  $('f-turn').onclick = () => {
+    const use = c => { turn_ = c; again_(); };
+    menu($('f-turn'), 'Change the color to', [['any', 'Keep the color', '', 'bare'], ...['red', 'blue', 'black', ...own_inks()].map(c => [c, INKS[c]?.[0] || hex_(c), '', hex_(c)]), ['dye-add', 'Add a color…', '', 'add']], turn_ || 'any', c => c === 'dye-add' ? palette_(true, use) : use(c === 'any' ? '' : c));
+  };
   $('f-case').onclick = () => { const b = $('f-case'); b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); $('f-text').oninput(); };
   $('p-find').addEventListener('keydown', e => {
     if (e.isComposing) return;
