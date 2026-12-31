@@ -3531,7 +3531,7 @@ const Papers = (() => {
   page_.addEventListener('dblclick', e => { const i = e.target.closest('img[data-figure]'); if (i && !WEB) { e.preventDefault(); Figures.open(i.dataset.figure); } });
   const figure_ = s => { series_ = s; place = 'figure'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
   // A newer picture takes the place of one in the paper. Its number, caption, width and every mention of it stay.
-  let swap_of = null, over_pic = null;
+  let swap_of = null;
   const pic_ = e => { const i = e.target.closest?.('#p-page img'); return i && !final_ && !i.closest('.raw,.eq') ? i : null; };
   // The one picture that is chosen, with or without its caption.
   function pic_chosen() {
@@ -3564,7 +3564,6 @@ const Papers = (() => {
     const i = pic_(e);
     if (!i) return;
     e.preventDefault();
-    $('p-swap').hidden = true;
     choose_pic(i);
     const at = { getBoundingClientRect: () => new DOMRect(e.clientX, e.clientY, 1, 1), closest: () => null, focus: () => page_.focus({ preventScroll: true }), dataset: {} };
     menu(at, '', [['swap', 'Replace the picture…', 'Number, caption and width stay'], ...(i.dataset.figure && !WEB ? [['draw', 'Edit the drawing']] : []), null, ['copy_', 'Copy'], ['gone', 'Delete']], '', k => setTimeout(() => {
@@ -3574,20 +3573,6 @@ const Papers = (() => {
       document.execCommand(k === 'gone' ? 'delete' : 'copy');
     }));
   });
-  page_.addEventListener('pointerover', e => {
-    const i = pic_(e), b = $('p-swap');
-    if (!i || e.buttons || i.offsetWidth < 90 || e.pointerType === 'touch') { if (!i) b.hidden = true; return; }
-    const r = in_window(i.getBoundingClientRect()), box = $('p-body').getBoundingClientRect(), v = $('p-scroll').getBoundingClientRect();
-    over_pic = i;
-    b.hidden = false;
-    b.style.left = `${Math.min(r.right, v.right) - box.left - b.offsetWidth - 8}px`;
-    b.style.top = `${Math.max(r.top, v.top) - box.top + 8}px`;
-  });
-  page_.addEventListener('pointerleave', e => { if (e.relatedTarget !== $('p-swap')) $('p-swap').hidden = true; });
-  page_.addEventListener('beforeinput', () => { $('p-swap').hidden = true; });
-  $('p-scroll').addEventListener('scroll', () => { $('p-swap').hidden = true; }, { passive: true });
-  $('p-swap').onmousedown = e => e.preventDefault();
-  $('p-swap').onclick = () => { $('p-swap').hidden = true; if (over_pic?.isConnected) swap_pick(over_pic); };
   $('p-supp').onclick = supp_menu;
   $('p-eq').onclick = () => equation();
   $('p-cite').onclick = () => { side = 'refs'; low_open(); panel(); $('z-q').focus(); };

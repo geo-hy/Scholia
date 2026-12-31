@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.21.2: one way to replace a picture
+
+- The button that floated over pictures in a paper is gone, as it covered part of the figure. "Replace the picture…" is in the right-click menu, and pasting over a chosen picture still replaces it.
+
 ## 2026-12-31, version 0.21.1: right-click menus stay open
 
 - The menu of a right click stays open when the button is let go. Choose an entry with a second click; a click beside the menu or Escape closes it. This holds for pictures in a paper and for the papers in Write & Draw, whose menu now opens at the pointer.

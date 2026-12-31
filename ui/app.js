@@ -1605,7 +1605,7 @@ const GUIDE = [
 ];
 const NEWS = { id: '0.21', items: [
   ['papers', 'Change the journal', 'Under Page, press Change the template. Sections, styles, citations and limits follow the new journal, and your words stay.'],
-  ['papers', 'Replace a picture', 'Right-click a picture in a paper, or press Replace on it. Its number, caption and width stay.'],
+  ['papers', 'Replace a picture', 'Right-click a picture in a paper, or choose it and paste. Its number, caption and width stay.'],
   ['papers', 'Copy the format', 'Press the brush beside Undo and then choose other text. Press it twice to use it more than once.'],
   ['papers', 'Choose whole lines', 'Click to the left of a line. Pull down for more lines, or click twice for the paragraph.'],
   ['folder', 'Figures in folders', 'Drag a figure to the folder of its paper, or press Move to in its menu. A folder can also start a new figure.'],
