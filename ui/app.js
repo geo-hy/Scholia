@@ -294,6 +294,27 @@ function choices(s) {
 }
 let finger_ = false;
 let pressed_ = null;
+// ---- Nothing may hold on to the pointer or the window.
+// When the button comes up where the app does not hear of it, such as over another app, what was being dragged is let go.
+let grip_ = null;
+const let_go = () => { const x = grip_; grip_ = null; if (x) (x.isConnected ? x : window).dispatchEvent(new PointerEvent('pointercancel', { bubbles: true })); };
+addEventListener('pointerdown', e => { grip_ = e.target; }, true);
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { grip_ = null; }, true);
+addEventListener('pointermove', e => { if (grip_ && !e.buttons && e.pointerType === 'mouse') let_go(); }, true);
+addEventListener('blur', e => { if (e.target === window) let_go(); });
+// A press beside a dialog closes it, as Escape does. When something was typed in it, it stays, and shows where the way out is.
+let beside_ = null;
+const outside_ = e => { const d = e.target; if (d?.tagName !== 'DIALOG' || !d.open) return null; const r = d.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom ? d : null; };
+const filled_ = new WeakSet();
+addEventListener('input', e => { const d = e.target.closest?.('dialog'); if (d) filled_.add(d); }, true);
+addEventListener('close', e => filled_.delete(e.target), true);
+addEventListener('mousedown', e => { beside_ = e.button ? null : outside_(e); }, true);
+addEventListener('click', e => {
+  const d = outside_(e);
+  if (!d || d !== beside_) return;
+  if (filled_.has(d)) { d.classList.remove('nudge_'); void d.offsetWidth; d.classList.add('nudge_'); return; }
+  if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close();
+}, true);
 addEventListener('pointerdown', e => { finger_ = e.pointerType === 'touch'; }, true);
 addEventListener('mousedown', e => {
   const s = e.target.closest?.('select');

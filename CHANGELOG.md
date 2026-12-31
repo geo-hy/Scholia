@@ -2,6 +2,14 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.22.1: no more standstill in long papers
+
+- A paper with citations could stop answering, for example after a table was put in: no press and no key did anything. macOS asked the page which words can be seen, and never got past a citation or the reference list. The question is answered in a moment now. Citations and references are still protected from typing.
+- A press on an entry of the Outline could push the whole window up, so that the toolbar was gone and an empty strip showed below. What holds the page can no longer scroll.
+- A heading without words is called "Empty heading" in the Outline, not "Title".
+- The small bar of a table no longer covers its caption.
+- A press beside a dialog closes it, as Escape does. When something was typed in it, it stays. A drag ends by itself when the button came up outside the app.
+
 ## 2026-12-31, version 0.22.0: move sections in the outline
 
 - Drag a section in the Outline to move it among those of its level, with its text, figures and the sections below it. A right click offers Move up and Move down, and so do Option and the arrow keys. Undo brings the old order back.

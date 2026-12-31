@@ -21,8 +21,9 @@ const Papers = (() => {
   const kept = new WeakMap(), watch = new MutationObserver(l => stale(l));
   function stale(l) {
     for (const m of l) {
-      if (m.attributeName === 'data-far') continue;
+      if (m.attributeName === 'data-far' || m.attributeName === 'data-low') continue;
       if (m.target === page_ && looking_) for (const n of m.addedNodes) if (n.nodeType === 1) near_.observe(n);
+      if (looking_) for (const n of m.addedNodes) if (n.nodeType === 1) locks_(n);
       let e = m.target; while (e && e.parentNode !== page_) e = e.parentNode; if (e) kept.delete(e);
     }
   }
@@ -30,8 +31,9 @@ const Papers = (() => {
   const facts = e => kept.get(e) || kept.set(e, {}).get(e);
   const fresh_ = () => stale(watch.takeRecords());
   const loose = () => page_.childNodes.length !== page_.children.length;
-  const pieces = () => { fresh_(); return loose() ? null : Array.from(page_.children, e => facts(e).html ??= (e.dataset.far ? e.outerHTML.replace(/ data-far="\d+"/, '') : e.outerHTML)); };
-  const whole = () => { const l = pieces(); return l ? l.join('') : page_.innerHTML.replace(/ data-far="\d+"/g, ''); };
+  const bare_html = h => h.includes(' data-') ? h.replace(/ data-(?:far="\d+"|low="")/g, '') : h;
+  const pieces = () => { fresh_(); return loose() ? null : Array.from(page_.children, e => facts(e).html ??= bare_html(e.outerHTML)); };
+  const whole = () => { const l = pieces(); return l ? l.join('') : bare_html(page_.innerHTML); };
   const wordsIn = e => facts(e).words ??= count(text_(e));
 
   // ---- Only what is near the window is laid out and drawn, so a long paper costs no more than a short one. It also matters for other programs
@@ -132,15 +134,30 @@ const Papers = (() => {
     t.remove();
     return u;
   }
+  // ---- A piece that is locked, such as a citation, is unlocked while it is out of sight. macOS asks which words can be seen, walks up from the end of the paper
+  // for the answer, and never gets past a locked piece: the app would stand still for good. For the time of a press or a key all of them are locked, so nothing can be typed into one.
+  const LOCKED = '[contenteditable=false]';
+  const lock_eye = new IntersectionObserver(l => {
+    for (const { target: e, intersectionRatio: r, rootBounds: b, boundingClientRect: c } of l) {
+      if (!looking_ || !e.isConnected) { lock_eye.unobserve(e); continue; }
+      const out = r < .99 || !!b && c.bottom > b.bottom;
+      if (out !== 'low' in e.dataset) out ? e.dataset.low = '' : delete e.dataset.low;
+    }
+  }, { root: $('p-scroll'), threshold: [0, .5, .99, 1] });
+  function locks_(e) { if (e.matches(LOCKED)) lock_eye.observe(e); else for (const x of e.querySelectorAll(LOCKED)) lock_eye.observe(x); }
+  let holds = 0;
+  const locked_now = () => { clearTimeout(holds); page_.parentElement.classList.add('hold_'); holds = setTimeout(() => page_.parentElement.classList.remove('hold_')); };
+  for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'keydown', 'beforeinput', 'compositionstart', 'drop']) page_.addEventListener(k, locked_now, true);
   function lazy_(on) {
     near_.disconnect();
+    lock_eye.disconnect();
     looking_ = on;
     if (on) {
       // Engines differ in how zoom counts for kept heights, so it is measured.
       unit_set(unit_now());
     }
-    if (on) for (const e of page_.children) near_.observe(e);
-    else for (const e of page_.querySelectorAll('[data-far]')) delete e.dataset.far;
+    if (on) { for (const e of page_.children) near_.observe(e); locks_(page_); }
+    else for (const e of page_.querySelectorAll('[data-far],[data-low]')) { delete e.dataset.far; delete e.dataset.low; }
   }
 
   // ---- Pictures are files of their own. The page only has short links to them.
@@ -1314,7 +1331,9 @@ const Papers = (() => {
       const b = el('button', 'line-to ' + h.tagName.toLowerCase()), n = !typed_no(h) && nos.get(h);
       b.type = 'button';
       if (n) b.append(el('span', 'no_', n));
-      b.append(text_(h).trim() || 'Title');
+      const name_ = text_(h).trim();
+      b.append(name_ || (h.tagName === 'H1' ? 'Title' : 'Empty heading'));
+      if (!name_ && h.tagName !== 'H1') { b.classList.add('void_'); b.title = 'A line with a heading style and no words. Delete it in the text if it is not needed.'; }
       b.onclick = () => h.scrollIntoView({ behavior: smooth(), block: 'start' });
       rows.push([h, b]);
       box.append(b);
@@ -1323,7 +1342,7 @@ const Papers = (() => {
       const i = l.indexOf(h), row = x => rows.find(([y]) => y === x)?.[1];
       const go = at => { const top = box.scrollTop; if (!move_section(h, at)) return; panel(); box.scrollTop = top; const k = [...page_.querySelectorAll('h1,h2,h3,h4')].indexOf(h), c = box.querySelectorAll('.line-to')[k]; c?.focus({ preventScroll: true }); c?.scrollIntoView({ block: 'nearest' }); h.scrollIntoView({ behavior: smooth(), block: 'center' }); flash_(h); };
       b.classList.add('can_');
-      b.title = 'Drag to move this section among those of its level';
+      b.title ||= 'Drag to move this section among those of its level';
       b.onkeydown = e => { const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (d && e.altKey) { e.preventDefault(); go(i + d); } };
       b.oncontextmenu = e => { e.preventDefault(); menu(b, '', [...(i ? [['up', 'Move up']] : []), ...(i < l.length - 1 ? [['down', 'Move down']] : [])], '', k => go(i + (k === 'up' ? -1 : 1))); place_at($('menu'), new DOMRect(e.clientX, e.clientY, 1, 1)); };
       b.onpointerdown = e => {
@@ -1623,7 +1642,7 @@ const Papers = (() => {
   const share_of = name => [...shares.values()].find(f => f.name === name && !f.one && !f.over);
   // What is shared: a folder, or one paper, which goes by its own name.
   const title_of = f => f.one ? named_((doc?.shared === f.id && doc) || list.find(p => p.shared === f.id) || { title: f.called || f.name }) : f.called || f.name;
-  const plain_ = h => /^<div[^>]*class="refs/.test(h) ? REFS : SHARE.even(stored_(h)).replace(/ data-far="\d+"/, '').replace(/^(<[^>]*class="[^"]*?)\s?\blit\b/, '$1');
+  const plain_ = h => /^<div[^>]*class="refs/.test(h) ? REFS : bare_html(SHARE.even(stored_(h))).replace(/^(<[^>]*class="[^"]*?)\s?\blit\b/, '$1');
   const by_place = m => [...m].filter(([b]) => b).sort((x, y) => x[1].p < y[1].p ? -1 : x[1].p > y[1].p ? 1 : x[0] < y[0] ? -1 : 1);
   const live_ = d => !!doc && doc.id === d && !!doc.shared && page_.dataset.of === d;
   // Places that already stand in order are kept; the others get a new place between their neighbours.
@@ -2763,8 +2782,12 @@ const Papers = (() => {
     const t = c.closest('table'), box = $('p-body').getBoundingClientRect(), r = in_window(t.getBoundingClientRect()), v = $('p-scroll').getBoundingClientRect();
     if (document.activeElement !== $('t-rows')) $('t-rows').value = t.rows.length;
     if (document.activeElement !== $('t-cols')) $('t-cols').value = wide_(t);
-    b.style.left = `${Math.max(8, Math.min(r.left - box.left, v.right - box.left - b.offsetWidth - 16))}px`;
-    b.style.top = `${Math.max(v.top - box.top + 6, Math.min(r.top - box.top - b.offsetHeight - 8, v.bottom - box.top - b.offsetHeight - 6))}px`;
+    const f = t.closest('figure'), words = f?.firstElementChild?.matches('figcaption') && f.firstElementChild, under = words && r.bottom + b.offsetHeight + 14 < v.bottom;
+    // Not over the caption: the bar goes below the table, or beside the words when there is no room.
+    let left_ = r.left;
+    if (words && !under) { const q = document.createRange(); q.selectNodeContents(words); const last = [...q.getClientRects()].at(-1); if (last) left_ = Math.max(left_, in_window(last).right + 14); }
+    b.style.left = `${Math.max(8, Math.min(left_ - box.left, v.right - box.left - b.offsetWidth - 16))}px`;
+    b.style.top = `${Math.max(v.top - box.top + 6, Math.min(under ? r.bottom - box.top + 8 : r.top - box.top - b.offsetHeight - 8, v.bottom - box.top - b.offsetHeight - 6))}px`;
   }
   function empty_cell(like) {
     const n = el('td');

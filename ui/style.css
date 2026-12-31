@@ -13,7 +13,7 @@ nav button[aria-current=page]{background:var(--paper);color:var(--accent);font-w
 nav button em{font-style:normal}nav button span{margin-left:auto;font-size:12px;font-weight:400;color:#45423D;font-variant-numeric:tabular-nums}#kinds{display:flex;flex-direction:column;gap:2px;}#kinds button{height:32px;padding-left:20px;gap:9px;font-size:13.5px}#kinds:empty{display:none}#n-inbox:not(:empty){padding:1px 8px;border-radius:99px;background:#DCE3E5;color:#354C59;font-weight:600}
 #account{margin-top:auto;padding:0 10px;font-size:12.5px;overflow-wrap:anywhere}#live{color:#45423D}
 .plain{border:0;background:none;padding:4px 0;color:var(--accent);font-weight:500}.plain:hover{color:var(--ink)}
-main{flex:1;min-width:0;margin:10px 10px 10px 0;background:var(--paper);border:1px solid #DDD8D0;border-radius:14px;overflow:hidden;display:flex}
+main{flex:1;min-width:0;margin:10px 10px 10px 0;background:var(--paper);border:1px solid #DDD8D0;border-radius:14px;overflow:hidden;overflow:clip;display:flex}
 nav[hidden]~main{margin-left:10px}
 #sign-in{margin:auto;width:440px;padding:36px;background:#fff;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;gap:16px;align-items:flex-start}form .mark{margin-bottom:8px}form p{color:var(--soft)}
 label{width:100%;display:flex;flex-direction:column;gap:6px;font-size:13px;font-weight:600}
@@ -205,7 +205,7 @@ nav button{white-space:nowrap}
 .item .tools{top:9px;height:48px;padding-block:0}
 .group-card{align-items:stretch;overflow:hidden}.group-card.suggested{align-items:center}.group-card>*{max-width:100%}
 .map-svg{user-select:none;-webkit-user-select:none}.day_of{font-weight:400;color:var(--muted);font-variant-numeric:tabular-nums}.area_{margin:12px 0 4px;border:1px dashed var(--line-strong);background:#F8F5F0;overflow:hidden}.area_ .folder-head .small+.small{color:var(--muted)}.not_{color:var(--clay)}
-#p-page>[data-far]{content-visibility:auto}
+#p-page>[data-far]{content-visibility:auto}:not(.hold_)>#p-page[contenteditable=true] [data-low]{-webkit-user-modify:read-write}
 #p-page .eq.wide[data-no]{display:grid;grid-template-columns:minmax(3em,1fr) auto minmax(3em,1fr);align-items:center}#p-page .eq.wide[data-no]>:first-child{grid-column:2}#p-page .eq-no{grid-column:3;justify-self:end;font-style:normal}#p-page::highlight(names){color:#1F3FA6}#p-page :is(p,li,span,b,i,td,figcaption)::highlight(names){color:#1F3FA6}#p-page.noblue .cite{color:inherit}#p-page.noblue::highlight(names),#p-page.noblue :is(p,li,span,b,i,td,figcaption)::highlight(names){color:inherit}
 #p-page .raw.brk{display:flex;align-items:center;gap:12px;width:100%;margin:2px 0;padding:0;background:none;color:var(--muted);font:500 12px/20px var(--ui);cursor:default}#p-page .raw.brk::before,#p-page .raw.brk::after{content:"";flex:1;border-top:1.5px dashed var(--line-strong)}#p-page .raw.brk.empty{padding:26px 0;background:#FAF8F4;border-radius:6px}@media print{#p-page .raw.brk{font-size:0;break-after:page;height:0;margin:0;padding:0;background:none}#p-page .raw.brk::before,#p-page .raw.brk::after{border:0}#p-page .raw.brk.empty{height:1px}#p-open-tabs,#t-bar,#p-go,#p-beside,#g-beside{display:none!important}}
 #p-go{position:absolute;z-index:4;height:30px;padding:0 12px;border:0;border-radius:8px;background:var(--accent);color:#fff;font-size:13px;box-shadow:0 3px 10px #0003}#p-go:disabled{background:#5C6163}#p-go[hidden],#t-bar[hidden]{display:none}
@@ -384,3 +384,6 @@ nav{overflow:hidden;padding-bottom:0}nav .mark{height:62px}#mid{flex:1;min-heigh
 .invited .acts .soft{background:var(--paper);border:1px solid var(--line)}
 #ask-text{white-space:pre-line}#p-page.margin_{cursor:default}#p-page.brush_,#p-page.brush_ *{cursor:copy}#p-panel>.plain{text-align:left}#p-bar #p-brush .icon{display:block}
 #p-panel{position:relative}#p-panel .line-to .no_{margin-right:7px;color:var(--soft);font-variant-numeric:tabular-nums}#p-panel .line-to.can_{cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}#p-panel .line-to.taken_{opacity:.45;background:var(--sand)}#p-panel .drop_{position:absolute;left:14px;right:14px;height:2px;margin-top:-1px;border-radius:2px;background:var(--accent);pointer-events:none}#p-panel .drop_[hidden]{display:none}#p-panel .tip_{margin-top:18px}.moving_,.moving_ *{cursor:grabbing!important}
+#p-panel .void_{color:var(--muted);font-style:italic}
+/* Only the lists and the pages scroll, never what holds them. */@media not print{#list,#reader,#cal,#write,#paper{overflow:clip}}
+dialog.nudge_{animation:nudge_ .28s}@keyframes nudge_{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}@media (prefers-reduced-motion:reduce){dialog.nudge_{animation:none}}
