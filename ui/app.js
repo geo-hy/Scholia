@@ -37,6 +37,26 @@ const ICONS = {
   groups: 'M9 6.500a2.300 2.300 0 1 1-4.600 0 2.300 2.300 0 0 1 4.600 0M15.600 6.500a2.300 2.300 0 1 1-4.600 0 2.300 2.300 0 0 1 4.600 0M2.500 15.500c.2-3 1.800-4.500 4.200-4.500 1.500 0 2.700.6 3.300 1.700.6-1.100 1.800-1.700 3.300-1.700 2.400 0 4 1.500 4.200 4.500M10 12.700v3',
   contacts: 'M5.500 3h9A1.500 1.500 0 0 1 16 4.500v11a1.500 1.500 0 0 1-1.500 1.500h-9zM5.500 3v14M3.500 6.500h2M3.500 10h2M3.500 13.500h2M12.500 8a1.700 1.700 0 1 1-3.400 0 1.700 1.700 0 0 1 3.400 0M8 13.500c.2-1.800 1.200-2.700 2.800-2.700s2.600.9 2.800 2.700',
   more: 'M5 10h.01M10 10h.01M15 10h.01',
+  'a-left': 'M3.500 3v14M6.500 5.500h10v3h-10zM6.500 11.500h6v3h-6z',
+  'a-center': 'M10 3v2.500M10 8.500v3M10 14.500V17M5 5.500h10v3H5zM7 11.500h6v3H7z',
+  'a-right': 'M16.500 3v14M3.500 5.500h10v3h-10zM7.500 11.500h6v3h-6z',
+  'a-top': 'M3 3.500h14M5.500 6.500h3v10h-3zM11.500 6.500h3v6h-3z',
+  'a-middle': 'M3 10h2.500M8.500 10h3M14.500 10H17M5.500 5h3v10h-3zM11.500 7h3v6h-3z',
+  'a-bottom': 'M3 16.500h14M5.500 3.500h3v10h-3zM11.500 7.500h3v6h-3z',
+  'a-across': 'M3.500 3.500v13M16.500 3.500v13M8 6h4v8H8z',
+  'a-down': 'M3.500 3.500h13M3.500 16.500h13M6 8h8v4H6z',
+  's-w': 'M3.500 5v10M16.500 5v10M5.500 10h9M7.500 8l-2 2 2 2M12.500 8l2 2-2 2',
+  's-h': 'M5 3.500h10M5 16.500h10M10 5.500v9M8 7.500l2-2 2 2M8 12.500l2 2 2-2',
+  's-both': 'M3.500 3.500h7v5h-7zM9.500 11.500h7v5h-7z',
+  't-left': 'M4 4v4h4M4.300 8A6.300 6.300 0 1 1 4 12',
+  't-right': 'M16 4v4h-4M15.700 8A6.300 6.300 0 1 0 16 12',
+  't-h': 'M10 3v2M10 7.300v2M10 11.500v2M10 15.500v1.500M7.500 5.500v9H2.500zM12.500 5.500v9h5z',
+  't-v': 'M3 10h2M7.300 10h2M11.500 10h2M15.500 10H17M5.500 7.500h9V2.500zM5.500 12.500h9v5z',
+  't-shape': 'M3 5.500h8v5H3zM12.500 9.500a4 4 0 0 1 0 6M14.500 16.500l-2.200-.9.900-2.200',
+  'o-front': 'M3.500 3.500h8v8h-8zM14 8.500h2.500v8h-8V14',
+  'o-back': 'M8.500 8.500h8v8h-8zM11.500 6V3.500h-8v8H6',
+  'o-twin': 'M7 7h9.500v9.500H7zM13 4.500V3.500H3.500V13h1',
+  'o-drop': 'M4 6h12M8 6V4h4v2M5.500 6l.8 10.500h7.400L14.500 6',
   figure: 'M3.500 4h6v5h-6zM13.500 11.200a2.600 2.600 0 1 0 .001 0M9.500 6.500h4v4.700',
   papers: 'M5.500 3h6l3.500 3.500V17h-9.500zM11.500 3v3.500H15M7.800 10h4.600M7.800 13h4.600',
   junk: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M5.100 5.100l9.800 9.800',
@@ -216,6 +236,8 @@ function menu(from, title, items, now, pick) {
   // Over a dialog only what is inside it can be pressed.
   if (box.parentNode !== home) home.append(box);
   box.style.minWidth = '';
+  // The place for the tick is only kept where something can be ticked.
+  box.classList.toggle('bare_', !items.some(i => i && i[0] === now && typeof i !== 'string'));
   box.replaceChildren(...(title ? [el('p', '', title)] : []), ...items.map(i => {
     if (!i) return el('hr');
     if (typeof i === 'string') return el('p', '', i);
@@ -254,13 +276,20 @@ function choices(s) {
   place_at(box, s);
 }
 let finger_ = false;
+let pressed_ = null;
 addEventListener('pointerdown', e => { finger_ = e.pointerType === 'touch'; }, true);
 addEventListener('mousedown', e => {
   const s = e.target.closest?.('select');
   if (!s || s.disabled || e.button || finger_) return;
   e.preventDefault();
   s.focus();
-  choices(s);
+  // It opens when the button is let go, as every other menu: opened earlier, letting go would count as a press beside it. A press on a select whose menu is open only closes that.
+  pressed_ = $('menu').matches(':popover-open') && placed_?.at === s ? null : s;
+}, true);
+addEventListener('click', e => {
+  const s = pressed_;
+  pressed_ = null;
+  if (s && e.target === s) choices(s);
 }, true);
 addEventListener('keydown', e => {
   if (e.target.tagName !== 'SELECT' || e.metaKey || e.ctrlKey || ![' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) return;

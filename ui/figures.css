@@ -4,7 +4,7 @@ main{position:relative}
 #fg-title{width:260px;min-width:80px;height:32px;border-color:transparent;background:none;font-size:15px;font-weight:600;padding:0 8px}#fg-title:hover,#fg-title:focus{border-color:var(--line-strong);background:#fff}
 #fg-bar{flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:2px;padding:6px 16px;border-bottom:1px solid var(--line)}#fg-bar i{width:1px;height:18px;background:var(--line-strong);margin:0 6px}
 #fg-bar button,#fig footer button{height:32px;min-width:32px;padding:0 8px;border:0;border-radius:7px;background:none;font-size:13px;color:var(--ink);display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
-#fg-bar button.drop{padding-right:22px}#fg-bar button:hover:enabled,#fig footer button:hover{background:var(--tint)}#fg-bar button[aria-pressed=true]{background:var(--sand);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line-strong)}#fg-bar button:disabled{opacity:.4}
+#fg-bar button.drop{padding-right:22px;background:url("chevron.svg") right 8px center/9px no-repeat}#fg-bar button:hover:enabled,#fig footer button:hover{background-color:var(--tint)}#fg-bar button[aria-pressed=true]{background:var(--sand);color:var(--accent);box-shadow:inset 0 0 0 1px var(--line-strong)}#fg-bar button:disabled{opacity:.4}
 #fg-body{flex:1;min-height:0;display:flex}
 #fg-desk{flex:1;min-width:0;overflow:auto;background:#EFECE6;display:flex;padding:36px;outline:none;touch-action:none}#fg-desk:not([data-tool=pick]){cursor:crosshair}
 #fg-page{position:relative;flex:none;margin:auto;background:#fff;box-shadow:0 0 0 1px var(--line-strong),0 4px 18px #0000000f}

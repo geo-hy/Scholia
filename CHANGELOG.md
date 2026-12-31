@@ -2,6 +2,19 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.20.1: rotate, flip and guides in figures
+
+- Rotate turns what is chosen a quarter to the left or right, or flips it. Lines stay on their shapes, and words are never mirrored.
+- While you move a shape or a group, guides show where it lines up with others and where the gaps are the same, and it snaps there. Hold Command to move freely.
+- Finished text opens again with a double click, or with one click when it is chosen already. Before, the double click was often lost.
+- Select a shape and type to write in it. The words stand in the middle, or at the top if the shape is a frame around others.
+- Lists have dots, check marks or boxes. While you write, the mark is for the selected lines, and Return goes on with the list.
+- Fills and pictures can be made transparent.
+- A text box that fits its text keeps fitting when you change the words, the size or bold.
+- Dropdown lists open with one click and stay open. In 0.19.1 the button had to be held down.
+- Same size says which shape the others follow, and can take only the width or only the height.
+- The menus of the drawing tools have icons, and their buttons show an arrow.
+
 ## 2026-12-30, version 0.20.0: figures in folders
 
 - Figures can be in the same folders as papers. Drag them there, choose "Move to" in their menu, or press "New figure here" in the menu of a folder. A new figure that is put in a paper goes to the folder of that paper.
