@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.23.3: the paragraph mark of an empty line
+
+- The mark of an empty paragraph stands on its own line at once, also right after Return and where a picture was removed. It was one line too low there.
+
 ## 2026-12-31, version 0.23.2: all words go back to English
 
 - When the app had been started in Chinese, the tools above a paper stayed Chinese after a change to English. All words change now.

@@ -1083,8 +1083,8 @@ const Papers = (() => {
   }
   // WebKit leaves a line break at the end of what is typed into an empty paragraph. It is not seen, but the mark of the paragraph and a selection that starts below it are put on a line of their own.
   // With text before it, it goes. In an empty paragraph it stays, as the line would have no height, and the mark is drawn before it. The mark is part of the line and has no width: one that is placed on its own stays behind when WebKit moves the lines.
-  function line_ends_() {
-    for (const e of page_.querySelectorAll('p,h1,h2,h3,h4')) {
+  function line_ends_(some) {
+    for (const e of some || page_.querySelectorAll('p,h1,h2,h3,h4')) {
       let n = before_(null, e), tail = n?.localName === 'br', more = false;
       if (tail) {
         const b = before_(n, e);
@@ -1096,13 +1096,20 @@ const Papers = (() => {
       if (e.getAttribute('data-tail') !== is) is === null ? e.removeAttribute('data-tail') : e.setAttribute('data-tail', is);
     }
   }
-  // The last thing that is seen in e before n: text, a line break, or something that is not typed in, such as a citation.
+  // While typing, the lines around the cursor are set at once, so that the mark never stands below an empty line until the next pause.
+  function ends_here() {
+    if (composing || !page_.classList.contains('marks')) return;
+    const n = getSelection().anchorNode, e = n && page_.contains(n) && (n.nodeType === 3 ? n.parentElement : n).closest('p,h1,h2,h3,h4');
+    if (e) line_ends_([e.previousElementSibling, e, e.nextElementSibling].filter(x => x?.matches('p,h1,h2,h3,h4')));
+  }
+  // The last thing that is seen in e before n: text, a line break, or something that is not typed in, such as a citation. Parts of a Word file that show nothing do not count.
   function before_(n, e) {
     let at = n;
     while (true) {
       if (!at) at = e.lastChild; else { while (at !== e && !at.previousSibling) at = at.parentNode; if (at === e) return null; at = at.previousSibling; }
       while (at && at.nodeType === 1 && at.lastChild && at.contentEditable !== 'false') at = at.lastChild;
       if (!at) return null;
+      if (at.nodeType === 1 && at.matches('.raw:not(.seen,.remark,.brk),.raw.answer')) continue;
       if (at.nodeType === 3 ? at.data.replace(/\u200b/g, '') : at.nodeType === 1 && (at.localName === 'br' || at.localName === 'img' || at.contentEditable === 'false')) return at;
     }
   }
@@ -2395,7 +2402,7 @@ const Papers = (() => {
     }
   });
   page_.addEventListener('compositionstart', () => { composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) document.execCommand('delete'); intoInk(doc.pen); } });
-  page_.addEventListener('compositionend', () => { composing = false; });
+  page_.addEventListener('compositionend', () => { composing = false; ends_here(); });
   // What is written in a place has the look of the template there: no leftovers of other text, and text after a heading is text.
   // A line that was centered for its picture is a normal line when the picture is gone.
   let pic_in = false;
@@ -2416,7 +2423,7 @@ const Papers = (() => {
     if (moved && n.isConnected) s.collapse(n, Math.min(o, n.nodeType === 3 ? n.length : n.childNodes.length));
   }
   document.execCommand('defaultParagraphSeparator', false, 'p');
-  page_.addEventListener('input', e => { neat(e.inputType); touched(); });
+  page_.addEventListener('input', e => { neat(e.inputType); ends_here(); touched(); });
   // Tab gives a paragraph the first-line indent of the journal's file, or half an inch where the file has none. Shift and Tab take it away.
   // It is kept as a format of the paragraph, as Word does, so no spaces stand in the text and the next paragraph has it too.
   function first_line() {
