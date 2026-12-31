@@ -1554,6 +1554,7 @@ const Papers = (() => {
   }
   function keep_tabs() { if (!BESIDE) localStorage.tabs = JSON.stringify(tabs_); strip_tabs(); }
   function strip_tabs() {
+    if (drag_) return void (drag_.redraw = true);
     const box = $('p-open-tabs');
     box.hidden = BESIDE || tabs_.length < 2;
     if (box.hidden) return;
@@ -1563,6 +1564,7 @@ const Papers = (() => {
     plus.onclick = () => menu(plus, '', [['new', 'New paper…'], ['word', 'Open a Word document…'], ...list.filter(p => !tabs_.some(t => t.id === p.id)).slice(0, 8).map(p => ['p:' + p.id, named_(p) + apart(p)])], '', k => k === 'new' ? start_in(doc?.folder || '') : k === 'word' ? setTimeout(() => open_where(plus)) : openId(k.slice(2)));
     box.replaceChildren(...tabs_.map(t => {
       const p = list.find(p => p.id === t.id), k = el('div', 'tab_' + (doc?.id === t.id ? ' on' : '')), b = el('button', '', (doc?.id === t.id ? named_(doc) : p ? named_(p) : t.name) + (p ? apart(p) : '')), x = el('button', 'x_', '×');
+      k.dataset.id = t.id;
       b.title = b.textContent;
       if (t.loose) b.append(el('i', '', ' not saved'));
       b.setAttribute('aria-current', String(doc?.id === t.id));
@@ -1571,8 +1573,51 @@ const Papers = (() => {
       x.onclick = () => close_(t);
       k.onauxclick = e => { if (e.button === 1) close_(t); };
       k.append(b, x);
+      k.onpointerdown = e => { if (e.button === 0 && !drag_ && !x.contains(e.target)) hold_tab(e, k, t); };
       return k;
     }), plus);
+  }
+  // A tab that is held and moved takes a new place in the row. With a finger it has to be held for a moment first, since a quick move scrolls the row.
+  let drag_ = null;
+  function hold_tab(e, k, t) {
+    const box = $('p-open-tabs'), all = [...box.querySelectorAll('.tab_')], from = all.indexOf(k), touch = e.pointerType === 'touch';
+    const unit = k.offsetWidth / (k.getBoundingClientRect().width || 1), start = e.clientX, scrolled = box.scrollLeft;
+    const places = all.map(o => [o.offsetLeft, o.offsetWidth]), step = places.length > 1 ? places[1][0] - places[0][0] - places[0][1] : 0;
+    let x = start, to = from, pull = 0, timer = 0;
+    const move = () => {
+      const [left, width] = places[from], end = places.at(-1), way = (x - start) * unit + box.scrollLeft - scrolled;
+      const at = Math.max(places[0][0], Math.min(end[0] + end[1] - width, left + way));
+      const past_ = ([l, w]) => l + w / 2;
+      to = from;
+      for (let i = from - 1; i >= 0 && at < past_(places[i]); i--) to = i;
+      for (let i = from + 1; i < places.length && at + width > past_(places[i]); i++) to = i;
+      all.forEach((o, i) => { o.style.transform = i === from ? `translateX(${at - left}px)` : i > from && i <= to ? `translateX(${-width - step}px)` : i < from && i >= to ? `translateX(${width + step}px)` : ''; });
+    };
+    // Near an end of the row the rest of it comes into view.
+    const roll = () => { const r = box.getBoundingClientRect(), d = x < r.left + 30 ? -8 : x > r.right - 30 ? 8 : 0; if (d) { box.scrollLeft += d; move(); } pull = requestAnimationFrame(roll); };
+    const begin = () => { drag_ = { redraw: false }; box.classList.add('moving'); k.classList.add('held'); move(); roll(); };
+    const go = e => { if (e.pointerId !== id) return; x = e.clientX; if (drag_) move(); else if (Math.abs(x - start) > 5) touch ? stop() : begin(); };
+    const still = e => { if (drag_) e.preventDefault(); };
+    const key = e => { if (e.key === 'Escape' && drag_) { e.preventDefault(); e.stopPropagation(); to = from; stop(); } };
+    const id = e.pointerId;
+    function stop(e) {
+      if (e?.pointerId !== undefined && e.pointerId !== id) return;
+      if (e?.type === 'pointercancel') to = from;
+      clearTimeout(timer); cancelAnimationFrame(pull);
+      removeEventListener('pointermove', go); removeEventListener('pointerup', stop); removeEventListener('pointercancel', stop); removeEventListener('blur', stop); removeEventListener('keydown', key, true); box.removeEventListener('touchmove', still);
+      if (!drag_) return;
+      // Letting go is not a press on the tab.
+      const quiet = e => { e.preventDefault(); e.stopPropagation(); };
+      addEventListener('click', quiet, true); setTimeout(() => removeEventListener('click', quiet, true));
+      const { redraw } = drag_;
+      drag_ = null;
+      box.classList.remove('moving'); k.classList.remove('held');
+      all.forEach(o => { o.style.transform = ''; });
+      const order = all.map((_, i) => i).filter(i => i !== from); order.splice(to, 0, from);
+      if (to !== from) { const ids = all.map(o => o.dataset.id), next = order.map(i => tabs_.find(t => t.id === ids[i])).filter(Boolean); tabs_ = [...next, ...tabs_.filter(t => !next.includes(t))]; keep_tabs(); } else if (redraw) strip_tabs();
+    }
+    addEventListener('pointermove', go); addEventListener('pointerup', stop); addEventListener('pointercancel', stop); addEventListener('blur', stop); addEventListener('keydown', key, true); box.addEventListener('touchmove', still, { passive: false });
+    if (touch) timer = setTimeout(begin, 350);
   }
   async function goto_(t) {
     if (t.loose && !list.some(p => p.id === t.id)) { await lists(); if (!waiting_.some(p => p.id === t.id)) { drop_tab(t.id); return say('This document was not saved.', true); } return openWaiting(t.id); }

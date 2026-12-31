@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.15.3: document tabs you can move
+
+- In Write, hold a document tab and drag it to another place in the row. The order is kept.
+- The open tab and the page below it are one piece, without a line between them.
+
 ## 2026-12-30, version 0.15.2: see where your co-authors are, and your name on changes
 
 - In a shared paper, the names of the others stand beside the paragraph they are in at all times. Before, they were only there while Review was open.
