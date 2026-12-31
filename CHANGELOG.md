@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.20.5: a calm page under the arrow keys
+
+- In a paper, the arrow keys no longer make the page jump. When the caret reached the edge of the window, the page moved by half a window at once. Now it moves by one line, together with the caret. This holds for all four keys, with and without Shift, at every zoom.
+- At the first and the last line, an arrow key no longer moves the page.
+- The buttons above the page stay where they are when the caret goes from text to a heading.
+- Selected text is marked evenly: headings, places that are still empty and the ends of paragraphs included.
+
 ## 2026-12-31, version 0.20.4: page templates in figures
 
 - A page template now always sets its width and height, also after you changed them by hand, and also when you choose the same one again. The page is only higher where the drawing needs it.

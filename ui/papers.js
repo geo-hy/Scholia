@@ -2192,6 +2192,30 @@ const Papers = (() => {
     if (e.key === 'Enter') { e.preventDefault(); new_page(e.shiftKey); }
     if (k === 'b' || k === 'i') { e.preventDefault(); act(k === 'b' ? 'bold' : 'italic'); }
   });
+  // The arrow keys. Left to itself WebKit puts the caret in the middle of the window when it goes out of sight, so the page jumps by half a window,
+  // and at the first and last line the key scrolls the page. Here the caret moves, and the page follows it by as much as is needed.
+  function follow_(up) {
+    const s = getSelection(), n = s.focusNode;
+    if (!n || !page_.contains(n)) return;
+    const r = document.createRange(), box = $('p-scroll'), v = box.getBoundingClientRect();
+    r.setStart(n, s.focusOffset);
+    let c = r.getClientRects(); c = c[c.length - 1];
+    if (!c?.height) { const e = n.nodeType === 3 ? n.parentElement : n.childNodes[s.focusOffset]?.nodeType === 1 && n.childNodes[s.focusOffset].tagName !== 'BR' ? n.childNodes[s.focusOffset] : n; c = e.getBoundingClientRect(); if (!c.height) c = blockAt().getBoundingClientRect(); }
+    c = in_window(c);
+    // Of a place that is higher than a line, the end that is met first.
+    const top = up ? Math.max(c.top, c.bottom - 40) : c.top, low = up ? c.bottom : Math.min(c.bottom, c.top + 40), edge = Math.min(28, v.height / 6);
+    if (top < v.top + edge) box.scrollTop -= Math.ceil(v.top + edge - top); else if (low > v.bottom - edge) box.scrollTop += Math.ceil(low - v.bottom + edge);
+  }
+  page_.addEventListener('keydown', e => {
+    const way = { ArrowUp: ['backward', 'line'], ArrowDown: ['forward', 'line'], ArrowLeft: ['left', 'character'], ArrowRight: ['right', 'character'] }[e.key], s = getSelection();
+    if (!way || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey || !page_.isContentEditable || !s.rangeCount || !page_.contains(s.focusNode)) return;
+    e.preventDefault();
+    s.modify(e.shiftKey ? 'extend' : 'move', ...way);
+    const up = e.key === 'ArrowUp' || e.key === 'ArrowLeft';
+    follow_(up);
+    // A part that was not drawn yet has its lines only now.
+    requestAnimationFrame(() => follow_(up));
+  });
   // Pasted text keeps its paragraphs, subscripts and superscripts. Everything else follows the template at that place.
   page_.addEventListener('paste', e => {
     e.preventDefault();
