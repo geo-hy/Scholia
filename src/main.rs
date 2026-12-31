@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod alerts;
 mod clip;
-use core_mail::{compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, servers, store::{Server, State}};
+use core_mail::{compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, polish, servers, store::{Server, State}};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -765,6 +765,9 @@ struct Settings {
     zh: bool,
     /// The person was told that closing the window does not end the app (Windows).
     told_stays: bool,
+    /// A key for Gemini is in the keychain, and how long the model thinks: low or medium.
+    ai: bool,
+    effort: String,
 }
 
 /// Held while the settings are changed.
@@ -785,14 +788,67 @@ impl Settings {
             None => Ok(h.path().document_dir().map_err(|e| e.to_string())?.join("Scholia")),
         }
     }
+    fn effort(&self) -> &str {
+        if self.effort == "medium" { "medium" } else { "low" }
+    }
     fn shown(&self, h: &AppHandle) -> Res<Value> {
-        Ok(json!({ "author": self.author, "folder": self.place(h)?, "own": self.folder.is_some(), "size": self.size.unwrap_or(1.0), "folders": self.folders, "share": self.share, "tray": !self.no_tray, "notices": !self.no_notices }))
+        Ok(json!({ "author": self.author, "folder": self.place(h)?, "own": self.folder.is_some(), "size": self.size.unwrap_or(1.0), "folders": self.folders, "share": self.share, "tray": !self.no_tray, "notices": !self.no_notices, "ai": self.ai, "effort": self.effort() }))
     }
 }
 
 #[tauri::command(async)]
 fn settings(h: AppHandle) -> Res<Value> {
     Settings::load(&h).shown(&h)
+}
+
+/// The person's key for Gemini, read from the keychain once. It is never given to the window.
+static AI_KEY: Mutex<Option<String>> = Mutex::new(None);
+const AI: &str = "Gemini key";
+
+/// Keeps a key after Google has said that it works. An empty one takes it away.
+#[tauri::command]
+async fn set_ai_key(h: AppHandle, key: String) -> Res<Value> {
+    let new = key.trim().to_string();
+    if new.is_empty() {
+        match self::key(AI)?.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => {}
+            Err(e) => return Err(format!("The key could not be removed: {e}")),
+        }
+    } else {
+        polish::check(polish::PLACE, &new).await?;
+        self::key(AI)?.set_password(&new).map_err(|e| format!("The key could not be kept in the system keychain: {e}"))?;
+    }
+    let _held = lock(&SETTINGS);
+    let mut s = Settings::load(&h);
+    s.ai = !new.is_empty();
+    *lock(&AI_KEY) = s.ai.then_some(new);
+    s.save(&h)?;
+    s.shown(&h)
+}
+
+#[tauri::command(async)]
+fn set_ai_effort(h: AppHandle, effort: String) -> Res<Value> {
+    let _held = lock(&SETTINGS);
+    let mut s = Settings::load(&h);
+    s.effort = effort;
+    s.save(&h)?;
+    s.shown(&h)
+}
+
+/// Sends the passages to Gemini and gives them back edited.
+#[tauri::command]
+async fn polish_text(h: AppHandle, items: Vec<String>) -> Res<Vec<String>> {
+    let kept = lock(&AI_KEY).clone();
+    let k = match kept {
+        Some(k) => k,
+        None => {
+            let k = key(AI)?.get_password().map_err(|e| format!("The key for Gemini could not be read: {e}. Enter it again under Settings."))?;
+            *lock(&AI_KEY) = Some(k.clone());
+            k
+        }
+    };
+    let effort = Settings::load(&h).effort().to_string();
+    polish::polish(polish::PLACE, &k, &items, &effort).await
 }
 
 /// Switches the icon in the menu bar and the notices on or off.
@@ -1259,7 +1315,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_ai_key, set_ai_effort, polish_text, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]

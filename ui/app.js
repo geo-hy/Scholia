@@ -62,6 +62,7 @@ const ICONS = {
   papers: 'M5.500 3h6l3.500 3.500V17h-9.500zM11.500 3v3.500H15M7.800 10h4.600M7.800 13h4.600',
   junk: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M5.100 5.100l9.800 9.800',
   glow: 'M12.200 3.800l4 4-6.700 6.700H6.300l-1-1v-2.800zM9.500 6.500l4 4M3.500 17h13',
+  polish: 'M8.500 3.500c.6 3.700 1.800 4.900 5.500 5.500-3.700.6-4.900 1.800-5.500 5.500-.6-3.700-1.800-4.900-5.500-5.500 3.700-.6 4.900-1.800 5.500-5.500zM15 12.500c.3 1.700.8 2.200 2.500 2.500-1.700.3-2.200.8-2.500 2.500-.3-1.700-.8-2.200-2.500-2.500 1.700-.3 2.200-.8 2.500-2.500z',
   keys: 'M3.500 5.500h13a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM5.500 8.500h.01M8.500 8.500h.01M11.500 8.500h.01M14.500 8.500h.01M7 11.500h6',
   align: 'M3.500 5h13M3.500 8.500h13M3.500 12h13M3.500 15.500h13',
   list: 'M7.500 5.500h9M7.500 10h9M7.500 14.500h9M4 5.500h.01M4 10h.01M4 14.500h.01',
@@ -466,6 +467,7 @@ function kinds() {
 }
 $('fold').onclick = () => { localStorage.folded = localStorage.folded === 'yes' ? 'no' : 'yes'; kinds(); draw(); };
 async function go(p) {
+  if (p !== 'accounts') ai_back = null;
   if (Figures.doc) await Figures.shut();
   if (Papers.doc && await Papers.leave() === false) return;
   page = p;
@@ -656,7 +658,7 @@ function accounts(box) {
   m.id = 'more';
   b.onclick = () => { adding = true; draw(); $('user-in').focus(); };
   m.append(b);
-  box.append(m, ...(view.accounts.length > 1 ? [sends_from()] : []), alerts(), writing(), sharing(), ...(WEB ? [] : [newest()]), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
+  box.append(m, ...(view.accounts.length > 1 ? [sends_from()] : []), alerts(), writing(), ...(WEB ? [] : [helper_()]), sharing(), ...(WEB ? [] : [newest()]), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
 }
 function newest() {
   const box = el('div'), card = el('div', 'manner newest_'), b = el('button', next_ ? 'go' : 'soft', next_ ? `Update to ${next_.next}` : 'Check for updates');
@@ -739,6 +741,62 @@ function writing() {
   const box = el('div');
   box.append(el('h2', '', 'Write & Draw'), f);
   return box;
+}
+// Polishing in Write, with the person's own key for Gemini. The key goes into the system keychain and is never shown again.
+// `ai_back` leads to the paper from which the person came here.
+let ai_typed = '', ai_busy = false, ai_back = null;
+async function back_to() { const f = ai_back; ai_back = null; await f?.(); }
+function helper_() {
+  const f = el('form', 'manner'), box = el('div');
+  box.id = 'ai-box';
+  if (prefs.ai) {
+    const d = el('div', 'label'), r = el('div', 'links'), x = el('button', 'soft', 'Remove the key'), l = el('label', '', 'Effort'), s = el('select');
+    x.type = 'button';
+    x.onclick = async () => { if (await ask('Remove the key from this computer?', 'Polishing stops until you enter a key again. The key itself goes on working at Google.', 'Remove')) set_prefs('set_ai_key', { key: '' }); };
+    d.append('Gemini 4 Neon is connected', el('span', 'small', 'Your key is kept in the system keychain. Only the text you select for polishing is sent to Google.'), r);
+    r.append(x);
+    for (const [k, t] of [['low', 'Low: faster, uses less credit'], ['medium', 'Medium: thinks longer']]) { const o = el('option', '', t); o.value = k; s.append(o); }
+    s.value = prefs.effort;
+    s.onchange = () => set_prefs('set_ai_effort', { effort: s.value });
+    l.append(s);
+    f.append(d, l);
+  } else {
+    const l = el('label', '', 'Your Gemini API key'), i = el('input'), go = el('button', 'go', ai_busy ? 'Checking…' : 'Connect'), a = el('button', 'plain', 'Get a key in Google AI Studio');
+    i.id = 'ai-key';
+    i.type = 'password';
+    i.autocomplete = 'off';
+    i.spellcheck = false;
+    i.maxLength = 300;
+    i.value = ai_typed;
+    i.oninput = () => { ai_typed = i.value; go.disabled = !ai_typed.trim(); };
+    go.type = 'submit';
+    go.disabled = ai_busy || !ai_typed.trim();
+    a.type = 'button';
+    a.onclick = () => join_('https://aistudio.google.com/apikey');
+    f.onsubmit = async e => {
+      e.preventDefault();
+      if (ai_busy) return;
+      ai_busy = go.disabled = true;
+      go.textContent = 'Checking…';
+      const ok = await set_prefs('set_ai_key', { key: ai_typed });
+      ai_busy = false;
+      if (ok) ai_typed = '';
+      if (page === 'accounts') draw();
+      if (ok) { say('Gemini is connected.'); await back_to(); }
+    };
+    l.append(i);
+    f.append(el('p', 'small', 'Gemini improves the language of text you select in a paper. Its changes come as suggestions that you accept or reject. Only that text is sent to Google, with your own key and on your own credit.'), l, go, a);
+  }
+  if (ai_back) { const b = el('button', 'soft', 'Back to your paper'); b.type = 'button'; b.onclick = back_to; f.append(b); }
+  box.append(el('h2', '', 'Polishing with Gemini'), f);
+  return box;
+}
+// From a paper to the place for the key, and back when it is there.
+async function to_key(back) {
+  ai_back = back;
+  await go('accounts');
+  $('ai-box')?.scrollIntoView({ block: 'center' });
+  $('ai-key')?.focus({ preventScroll: true });
 }
 // The code for sharing. Who owns the server also gives codes to others here.
 let codes_ = null, asked_ = '';
@@ -1713,7 +1771,8 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.25', items: [
+const NEWS = { id: '0.27', items: [
+  ['papers', 'Polish your text', 'Select text in a paper and press Polish. Gemini suggests better wording, and you accept or reject each change. It needs your own Gemini key.'],
   ['papers', 'Keyboard shortcuts', 'Rest the pointer on the small keyboard at the bottom right of a paper to see them all.'],
   ['folder', 'Keep PDFs and slides with your papers', 'Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right.'],
   ['accounts', 'Updates inside the app', 'When a newer version is out, it says so at the bottom left. Press it to see what changed and to update.'],

@@ -3455,7 +3455,7 @@ dependencies = [
 
 [[package]]
 name = "scholia"
-version = "0.26.0"
+version = "0.27.0"
 dependencies = [
  "ammonia",
  "base64 0.22.1",
@@ -3472,6 +3472,7 @@ dependencies = [
  "objc2-user-notifications",
  "open",
  "regex",
+ "reqwest",
  "serde",
  "serde_json",
  "svg2pdf",

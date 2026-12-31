@@ -1069,6 +1069,7 @@ const Papers = (() => {
     b.hidden = false;
     b.style.left = `${Math.max(8, Math.min(at.right - box.left - 20, $('p-scroll').clientWidth - b.offsetWidth - 8))}px`;
     b.style.top = `${Math.max(6, at.top - box.top - b.offsetHeight - 6)}px`;
+    if (!WEB) Object.assign($('p-better').style, { top: b.style.top, left: `${parseFloat(b.style.left) - $('p-better').offsetWidth - 6}px` });
   }
   // ---- Zoom. Without a choice the page fits the window.
   let scale = +localStorage.zoom || 0, final_ = false;
@@ -2573,6 +2574,173 @@ const Papers = (() => {
     }
     touched();
   }
+  // ---- Polishing. Gemini gets the selected text, and what it changed comes back as suggestions, word by word.
+  // Citations, equations, numbers of captions and words with raised or lowered letters go along as marks, so they come back as they were.
+  const FIXED = '.raw,.cite,.eq,.num,.refs,[contenteditable=false]', PART = 'p,h1,h2,h3,h4,li,ul,ol,table,figcaption,figure';
+  // The letters of a paragraph as they are read now, each with its place. Text marked as deleted is left out.
+  function letters_(b) {
+    const out = [], lay = (n, up) => {
+      for (const c of n.childNodes) {
+        if (c.nodeType === 3) for (let i = 0; i < c.length; i++) { const x = c.data[i]; if (x !== '\u200b') out.push({ n: c, i, x: x === '\n' ? ' ' : x, up }); }
+        if (c.nodeType !== 1 || c.matches('del') || c.matches(PART)) continue;
+        if (c.matches('br,img') || c.matches(FIXED)) { const t = c.tagName === 'BR' ? 'line break' : c.tagName === 'IMG' ? 'figure' : c.matches('.eq') ? 'equation' : c.textContent.replace(/[\u200b\s]+/g, ' ').trim(); if (t) out.push({ e: c, x: '\ufffc', t }); }
+        else lay(c, up || c.matches('sup,sub'));
+      }
+    };
+    lay(b, false);
+    return out;
+  }
+  const word_ = c => c && !c.e && /[\p{L}\p{N}\p{M}]/u.test(c.x) && !/\p{Script=Han}/u.test(c.x);
+  // The part of a paragraph inside the selection, in whole words, as the text to send and the pieces between its marks.
+  function passage_(b, r) {
+    const all = letters_(b), has = c => { const p = document.createRange(); c.e ? p.selectNode(c.e) : (p.setStart(c.n, c.i), p.setEnd(c.n, c.i + 1)); return r.compareBoundaryPoints(Range.END_TO_START, p) < 0 && r.compareBoundaryPoints(Range.START_TO_END, p) > 0; };
+    let a = all.findIndex(has), z = all.findLastIndex(has) + 1;
+    if (a < 0) return null;
+    while (a && word_(all[a]) && word_(all[a - 1])) a--;
+    while (z < all.length && word_(all[z - 1]) && word_(all[z])) z++;
+    while (a < z && /\s/.test(all[a].x)) a++;
+    while (z > a && /\s/.test(all[z - 1].x)) z--;
+    // `gaps` has what stands before each piece, for new words where the piece is empty.
+    const own = all.slice(a, z), parts = [[]], gaps = [null];
+    let text = '', marks = 0;
+    for (let i = 0; i < own.length;) {
+      const c = own[i];
+      let k = i;
+      if (!c.e && !/\s/.test(c.x)) { while (k < own.length && !own[k].e && /[^\s,;()[\]]/.test(own[k].x)) k++; if (!own.slice(i, k).some(x => x.up)) k = i; }
+      if (c.e || k > i) {
+        const t = c.e ? c.t : own.slice(i, k).map(x => x.x).join('');
+        text += `\u27e6${++marks}:${t.replace(/[\u27e6\u27e7]/g, '').slice(0, 160)}\u27e7`;
+        parts.push([]);
+        i = c.e ? i + 1 : k;
+        gaps.push(own[i - 1]);
+      } else {
+        // A word goes as a whole, so that the search for raised letters starts only at the start of a word.
+        do { text += own[i].x; parts.at(-1).push(own[i++]); } while (i < own.length && !own[i].e && /[^\s,;()[\]]/.test(own[i].x) && /[^\s,;()[\]]/.test(own[i - 1].x));
+      }
+    }
+    return /\p{L}/u.test(parts.flat().map(c => c.x).join('')) ? { b, text, parts, gaps, own, marks } : null;
+  }
+  const words_ = s => s.match(/\s+|\p{Script=Han}|[\p{L}\p{N}\p{M}]+(?:['’.\-][\p{L}\p{N}\p{M}]+)*|[\s\S]/gu) || [];
+  const alike_ = s => /^\s+$/.test(s) ? ' ' : same_(s);
+  const figures_ = s => (s.match(/\d+(?:[.,]\d+)*/g) || []).sort().join(' ');
+  // What differs between two texts: from and to in the old one, and the new words there.
+  function changes_(old, now) {
+    const a = words_(old), b = words_(now), x = a.map(alike_), y = b.map(alike_), out = [];
+    let s = 0, e = 0;
+    while (s < a.length && s < b.length && x[s] === y[s]) s++;
+    while (e < a.length - s && e < b.length - s && x.at(-1 - e) === y.at(-1 - e)) e++;
+    const n = a.length - s - e, m = b.length - s - e, w = m + 1, t = new Uint16Array((n + 1) * w);
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) t[i * w + j] = x[s + i] === y[s + j] ? t[(i + 1) * w + j + 1] + 1 : Math.max(t[(i + 1) * w + j], t[i * w + j + 1]);
+    for (let i = 0, j = 0; i < n || j < m;) {
+      if (i < n && j < m && x[s + i] === y[s + j]) { i++; j++; continue; }
+      const i0 = i, j0 = j;
+      while ((i < n || j < m) && !(i < n && j < m && x[s + i] === y[s + j])) if (j >= m || i < n && t[(i + 1) * w + j] >= t[i * w + j + 1]) i++; else j++;
+      const last = out.at(-1);
+      // Two changes with only a space between them are read as one.
+      if (last && last[1] < s + i0 && a.slice(last[1], s + i0).every(k => /^\s+$/.test(k))) { last[1] = s + i; last[3] = s + j; } else out.push([s + i0, s + i, s + j0, s + j]);
+    }
+    const at = [0];
+    for (const k of a) at.push(at.at(-1) + k.length);
+    return out.map(([i, k, j, l]) => [at[i], at[k], b.slice(j, l).join('')]);
+  }
+  // The answer in the pieces between the marks, or nothing when a mark or a number is not as it was.
+  function answer_(p, text) {
+    const l = text.trim().split(/\u27e6(\d+)(?::[^\u27e7]*)?\u27e7/), now = l.filter((_, i) => !(i % 2)), ids = l.filter((_, i) => i % 2);
+    if (ids.length !== p.marks || ids.some((k, i) => +k !== i + 1) || /[\u27e6\u27e7]/.test(now.join(''))) return null;
+    const old = p.parts.map(q => q.map(c => c.x).join(''));
+    if (figures_(old.join('\n')) !== figures_(now.join('\n'))) return null;
+    return old.map((o, i) => changes_(o, now[i].replace(/[\r\n]+/g, ' ')));
+  }
+  let polishing = null;
+  function busy_(on) {
+    const b = $('p-ai');
+    b.classList.toggle('busy', on);
+    b.setAttribute('aria-busy', String(on));
+    b.querySelector('.w').textContent = on ? 'Polishing…' : 'Polish';
+    b.title = on ? 'Press to stop' : 'Improve the language of the selected text with Gemini. Its changes are suggestions.';
+  }
+  async function no_key() {
+    if (BESIDE) return say('Enter your Gemini key under Settings first.');
+    const t = tabs_.find(x => x.id === doc.id) || { id: doc.id }, r = getSelection().rangeCount && page_.contains(getSelection().anchorNode) && getSelection().getRangeAt(0), at = r && [path(r.startContainer, r.startOffset), path(r.endContainer, r.endOffset)], id = doc.id;
+    if (!await ask('Connect Gemini first', 'Polishing works with your own Gemini API key. You enter it once, under Settings, and then come back here.', 'Enter the key')) return;
+    if (doc?.id === id && await leave(true) === false) return;
+    await to_key(async () => {
+      await goto_(t);
+      if (doc?.id !== id || !at) return;
+      try { page_.focus({ preventScroll: true }); getSelection().setBaseAndExtent(...find(at[0]), ...find(at[1])); offer_(); } catch { /* the text is shown without the selection */ }
+    });
+  }
+  async function polish_() {
+    if (polishing) { polishing = null; busy_(false); return say('Polishing stopped.'); }
+    if (!doc || final_) return;
+    back_();
+    const s = getSelection();
+    if (!s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode)) return say('Select the text to polish first.');
+    if (!prefs.ai) return no_key();
+    const r = s.getRangeAt(0).cloneRange(), l = chosen_blocks().filter(b => !b.matches('.blank')).map(b => passage_(b, r)).filter(Boolean), long = l.reduce((n, p) => n + p.text.length, 0);
+    if (!l.length) return say('There is no text to polish here.');
+    if (long > 40000) return say('Select less text at a time, up to about ten pages.');
+    const job = polishing = { id: doc.id }, sets = [];
+    let size = 1e9;
+    for (const p of l) { if (size + p.text.length > 6000) { sets.push([]); size = 0; } sets.at(-1).push(p); size += p.text.length; }
+    $('p-say').hidden = true;
+    busy_(true);
+    const got = await Promise.allSettled(sets.map(x => invoke('polish_text', { items: x.map(p => p.text) })));
+    if (polishing !== job) return;
+    polishing = null;
+    busy_(false);
+    const bad = got.find(g => g.status === 'rejected');
+    if (doc?.id !== job.id || final_) return say('The paper was closed before the answer came. Nothing was changed.');
+    let n = 0, left = 0, moved = 0;
+    const edits = [];
+    sets.forEach((x, i) => got[i].status === 'fulfilled' && x.forEach((p, k) => {
+      const e = answer_(p, got[i].value[k]);
+      if (!e) left++;
+      // Text that was changed while Gemini worked stays as it is.
+      else if (!p.b.isConnected || p.own.some(c => c.e ? !p.b.contains(c.e) : !p.b.contains(c.n) || (c.n.data[c.i] === '\n' ? ' ' : c.n.data[c.i]) !== c.x) || p.own.length !== passage_len(p)) moved++;
+      else edits.push([p, e]);
+    }));
+    if (edits.some(([, e]) => e.some(x => x.length))) {
+      const top = $('p-scroll').scrollTop, was = doc.track;
+      mark(true);
+      doc.track = true;
+      for (const [p, e] of edits.reverse()) for (let i = p.parts.length - 1; i >= 0; i--) for (const [a, z, t] of e[i].reverse()) { suggest_(p, i, a, z, t); n++; }
+      doc.track = was;
+      join_(page_);
+      if (!was) doc.see = true;
+      side = 'changes';
+      mode();
+      touched();
+      panel();
+      low_open();
+      getSelection().removeAllRanges();
+      $('p-scroll').scrollTop = top;
+      lines_();
+    }
+    const more = `${left ? ` ${left} ${left === 1 ? 'paragraph was' : 'paragraphs were'} left as ${left === 1 ? 'it was' : 'they were'}, because a number or a citation would have changed.` : ''}${moved ? ` ${moved} ${moved === 1 ? 'paragraph' : 'paragraphs'} changed in the meantime and ${moved === 1 ? 'was' : 'were'} left.` : ''}`;
+    if (bad) return say(`${n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. A part of the text was not polished. ` : ''}${bad.reason}`, true);
+    say(n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'} from Gemini. Accept or reject them under Review.${more}` : more.trim() || 'Gemini found nothing to improve.');
+  }
+  // How many letters lie between the first and the last one that were sent, as the paragraph is now.
+  function passage_len(p) { const all = letters_(p.b), is = (c, d) => c.e ? c.e === d.e : c.n === d.n && c.i === d.i, a = all.findIndex(c => is(p.own[0], c)); return all.findLastIndex(c => is(p.own.at(-1), c)) - a + 1; }
+  function suggest_(p, i, a, z, text) {
+    const l = p.parts[i], s = getSelection();
+    if (z > a) {
+      const parts = [];
+      for (const c of l.slice(a, z)) { const t = parts.at(-1); if (t?.[0] === c.n) t[2] = c.i + 1; else parts.push([c.n, c.i, c.i + 1]); }
+      return swap_({ parts }, text);
+    }
+    // New words between two others stand after the one before them.
+    if (a) s.collapse(l[a - 1].n, l[a - 1].i + 1);
+    else if (l.length) s.collapse(l[0].n, l[0].i);
+    else {
+      const r = document.createRange(), c = p.gaps[i] || p.own[0];
+      if (!p.gaps[i]) c.e ? r.setStartBefore(c.e) : r.setStart(c.n, c.i);
+      else if (c.e) r.setStartAfter(c.e); else r.setStart(c.n, c.i + 1);
+      s.collapse(r.startContainer, r.startOffset);
+    }
+    typed_(text);
+  }
   // ---- How the lines of a paragraph stand between the margins. It is kept as a format of the paragraph, as Word does.
   const SIDES = [['left', 'Align left', '⌘L'], ['center', 'Center', '⌘E'], ['right', 'Align right', '⌘R'], ['justify', 'Justify', '⌘J']];
   const side_of = e => { const a = getComputedStyle(e).textAlign; return a === 'start' || a === '-webkit-auto' ? 'left' : a.replace('-webkit-', ''); };
@@ -2649,7 +2817,7 @@ const Papers = (() => {
   page_.addEventListener('paste', e => {
     e.preventDefault();
     const pic = [...e.clipboardData.files].find(f => f.type.startsWith('image/'));
-    if (pic) { const old = pic_chosen(); return old ? swap_(old, pic) : figure(pic); }
+    if (pic) { const old = pic_chosen(); return old ? swap_pic(old, pic) : figure(pic); }
     const html = e.clipboardData.getData('text/html'), plain = e.clipboardData.getData('text/plain');
     let out = safe(plain).split(/\n{2,}/).map(p => p.replace(/\n/g, ' '));
     if (html) {
@@ -3342,7 +3510,7 @@ const Papers = (() => {
     if (!doc) return;
     const box = $('p-panel'), typing = document.activeElement?.id === 'z-q';
     document.querySelectorAll('#p-tabs [data-side]').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === side));
-    const n = page_.querySelectorAll('ins,del').length;
+    const n = paired_([...page_.querySelectorAll('ins,del')].filter(e => !e.parentElement.closest('ins,del'))).length;
     $('p-nchanges').textContent = n + remarks_().filter(c => !c.dataset.parent && c.dataset.done !== '1').length || '';
     if (page_.querySelector('.remark') || asking) tint(); else for (const k of [...(CSS.highlights?.keys() || [])]) if (k !== 'names') CSS.highlights.delete(k);
     named();
@@ -3392,12 +3560,12 @@ const Papers = (() => {
       box.append(...first, ...notes_.filter(c => !c.dataset.parent || !notes_.some(x => noteId(x) === c.dataset.parent)).sort((a, b) => (a.dataset.done === '1') - (b.dataset.done === '1')).slice(0, 200).flatMap(c => [c, ...notes_.filter(x => x.dataset.parent === noteId(c))]).map(said_));
       if (all.length) box.append(el('h2', '', 'Changes'));
       if (all.length) { const r = el('div', 'acts'); for (const [t, yes] of [['Accept all', true], ['Reject all', false]]) { const b = el('button', 'soft', t); b.onclick = () => { mark(true); [...page_.querySelectorAll('ins,del')].forEach(e => settle_(e, yes)); touched(); panel(); }; r.append(b); } box.append(r); }
-      for (const e of all.slice(0, 200)) {
-        const k = el('div', 'change ' + e.tagName.toLowerCase()), go = el('button', 'quote', e.textContent.replace(/\u200b/g, '').trim().slice(0, 90) || 'Space'), a = el('div', 'links');
-        go.onclick = () => { e.scrollIntoView({ behavior: smooth(), block: 'center' }); e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 1200); };
-        for (const [t, yes] of [['Accept', true], ['Reject', false]]) { const b = el('button', yes ? 'plain' : 'plain away', t); b.onclick = () => { mark(true); settle_(e, yes); touched(); panel(); }; a.append(b); }
+      for (const l of paired_(all).slice(0, 200)) {
+        const e = l[0], k = el('div', 'change ' + (l[1] ? 'both' : e.tagName.toLowerCase())), go = l.map(x => el('button', `quote ${x.tagName === 'INS' ? 'new' : 'old'}`, x.textContent.replace(/\u200b/g, '').trim().slice(0, 90) || 'Space')), a = el('div', 'links');
+        for (const g of go) g.onclick = () => { e.scrollIntoView({ behavior: smooth(), block: 'center' }); e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 1200); };
+        for (const [t, yes] of [['Accept', true], ['Reject', false]]) { const b = el('button', yes ? 'plain' : 'plain away', t); b.onclick = () => { mark(true); l.forEach(x => settle_(x, yes)); touched(); panel(); }; a.append(b); }
         k.dataset.hue = hue(e.dataset.by || '');
-        k.append(el('span', 'small author', `${e.tagName === 'INS' ? 'Added' : 'Deleted'} by ${e.dataset.by || 'someone'}${e.dataset.at ? `, ${when(Date.parse(e.dataset.at) / 1000)}` : ''}`), go, a);
+        k.append(el('span', 'small author', `${l[1] ? 'Replaced' : e.tagName === 'INS' ? 'Added' : 'Deleted'} by ${e.dataset.by || 'someone'}${e.dataset.at ? `, ${when(Date.parse(e.dataset.at) / 1000)}` : ''}`), ...go, a);
         box.append(k);
       }
     }
@@ -3415,6 +3583,12 @@ const Papers = (() => {
   $('w-fold').append(icon('tuck'));
   $('w-fold').onclick = () => { localStorage.noname = localStorage.noname === 'yes' ? '' : 'yes'; named(); };
   $('w-name').onchange = () => set_prefs('set_author', { name: $('w-name').value });
+  // Words that one person deleted and the new ones right after them are one change.
+  function paired_(all) {
+    const out = [];
+    for (const e of all) { const p = out.at(-1); if (p && !p[1] && e.tagName === 'INS' && p[0].tagName === 'DEL' && p[0].dataset.by === e.dataset.by && next_(p[0], 'nextSibling') === e) p.push(e); else out.push([e]); }
+    return out;
+  }
   function settle_(e, yes) {
     if (!e.isConnected) return;
     if ((e.tagName === 'INS') === yes) e.replaceWith(...e.childNodes); else e.remove();
@@ -3941,7 +4115,7 @@ const Papers = (() => {
     try {
       if (place === 'template') await takeTemplate(f);
       else if (place === 'figure') { to_spot(); await figure(f, series_); }
-      else if (place === 'swap') { if (swap_of?.isConnected) await swap_(swap_of, f); swap_of = null; }
+      else if (place === 'swap') { if (swap_of?.isConnected) await swap_pic(swap_of, f); swap_of = null; }
       else if (place === 'supp') await add_supp(all);
       else { const to = into_; into_ = ''; await take_in(all, to, true); }
     } catch (e) { say(String(e), true); }
@@ -3998,7 +4172,7 @@ const Papers = (() => {
     const cap = all[0].closest('figure')?.querySelector('figcaption')?.textContent || '', rest = c.textContent.replace(/\u200b/g, '').trim();
     return !rest || cap.includes(rest) ? all[0] : null;
   }
-  async function swap_(i, f) {
+  async function swap_pic(i, f) {
     try {
       const src = await picture_(f), wide = i.offsetWidth;
       mark(true);
@@ -4031,7 +4205,9 @@ const Papers = (() => {
   $('p-eq').onclick = () => equation();
   $('p-cite').onclick = () => { side = 'refs'; low_open(); panel(); $('z-q').focus(); };
   $('p-note-add').onclick = $('p-say').onclick = comment;
-  $('p-say').onmousedown = e => e.preventDefault();
+  $('p-say').onmousedown = $('p-better').onmousedown = $('p-ai').onmousedown = e => e.preventDefault();
+  $('p-ai').onclick = $('p-better').onclick = polish_;
+  if (WEB) { $('p-ai').remove(); $('p-better').remove(); }
   page_.addEventListener('click', e => { const c = e.target.closest('.remark'); if (!c) return; side = 'changes'; low_open(); panel(); tint(c); const k = $('p-panel').querySelector(`[data-of="${noteId(c)}"]`); k?.scrollIntoView({ behavior: smooth(), block: 'center' }); k?.classList.add('flash'); setTimeout(() => k?.classList.remove('flash'), 1200); });
   document.addEventListener('mouseup', () => setTimeout(offer_));
   page_.addEventListener('keyup', e => { if (e.shiftKey || !$('p-say').hidden) offer_(); });
