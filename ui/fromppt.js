@@ -406,10 +406,15 @@ const FROMPPT = (() => {
       if (best && best[0] < (to ? Math.max(6, Math.min(best[1].w, best[1].h) * .5) : 1)) o[e] = { id: best[1].id, s: best[2] };
       else if (!bentOf(o)) delete at.s;
     }
-    // A line that ran level or upright still does: an end that would make it lean is let go.
-    for (const [o, [a, b]] of was) if (o.kind === 'straight') for (const i of ['x', 'y']) if (Math.abs(a[i] - b[i]) < .1) {
-      const place = e => { const t = o[e].id && items.find(x => x.id === o[e].id); return t ? F.port(t, o[e].s)[i === 'x' ? 0 : 1] : o[e][i]; };
-      if (Math.abs(place('a') - place('b')) > .15) { const said = e => ends.some(x => x[0] === o && x[1] === e && x[2] && glue.has(x[2])), e = o.b.id && !(said('b') && !said('a')) ? 'b' : 'a', keep = e === 'a' ? 'b' : 'a'; o[e] = { ...(e === 'a' ? a : b), [i]: place(keep) }; delete o[e].s; }
+    // A line that ran level or upright still does: its ends hold on beside the middle of a side where they must.
+    for (const [o, was_] of was) if (o.kind === 'straight') for (const [i, sides] of [['x', 'ns'], ['y', 'ew']]) if (Math.abs(was_[0][i] - was_[1][i]) < .1) {
+      const of = e => o[e].id && items.find(x => x.id === o[e].id), place = e => of(e) ? F.port(of(e), o[e].s)[i === 'x' ? 0 : 1] : o[e][i];
+      if (Math.abs(place('a') - place('b')) <= .15) continue;
+      ['a', 'b'].forEach((e, n) => {
+        const t = of(e), by = was_[n][i] - place(e), size = i === 'x' ? 'w' : 'h';
+        if (t && !t.turn && sides.includes(o[e].s) && was_[n][i] >= t[i] && was_[n][i] <= t[i] + t[size]) { if (Math.abs(by) > .02) o[e].k = by; }
+        else if (t) { o[e] = { ...was_[n] }; delete o[e].s; }
+      });
     }
     for (const o of items) if (o.over !== undefined) { if (o.a.s === o.b.s) o.m = o.over - 4; delete o.over; }
     // Letters that are a little too large for their shape here become smaller.

@@ -217,7 +217,9 @@ const Figures = (() => {
     const down = Math.max(b.y - a.y - a.h, a.y - b.y - b.h), over = Math.max(b.x - a.x - a.w, a.x - b.x - b.w), up = down >= over;
     const [ax, ay] = A ? heart(A) : [l.a.x, l.a.y], [bx, by] = B ? heart(B) : [l.b.x, l.b.y];
     const sa = l.a.s || (up ? by >= ay ? 's' : 'n' : bx >= ax ? 'e' : 'w'), sb = l.b.s || (up ? by >= ay ? 'n' : 's' : bx >= ax ? 'w' : 'e');
-    return { p: A ? port(A, sa) : [l.a.x, l.a.y], q: B ? port(B, sb) : [l.b.x, l.b.y], sa, sb };
+    // An end can hold on beside the middle of a side: k says how far, in millimetres.
+    const grip = (o, s, k) => { const p = port(o, s), i = s === 'n' || s === 's' ? 0 : 1; if (k && !o.turn) p[i] = Math.max(i ? o.y : o.x, Math.min(i ? o.y + o.h : o.x + o.w, p[i] + k)); return p; };
+    return { p: A ? grip(A, sa, l.a.k) : [l.a.x, l.a.y], q: B ? grip(B, sb, l.b.k) : [l.b.x, l.b.y], sa, sb };
   }
   function route(d, l) {
     const { p, q, sa, sb } = ends(d, l), G = 4, m = l.m || 0, V = s => s === 'n' || s === 's';
@@ -482,7 +484,7 @@ const Figures = (() => {
     const k = w / d.w, f = size / d.size;
     d.w = w; d.h = Math.max(10, d.h * k); d.size = size;
     for (const o of d.items) {
-      if (o.t === 'line') { for (const e of [o.a, o.b]) if (!e.id) { e.x *= k; e.y *= k; } for (const x of ['m', 'lx', 'ly']) if (o[x]) o[x] *= k; }
+      if (o.t === 'line') { for (const e of [o.a, o.b]) if (!e.id) { e.x *= k; e.y *= k; } else if (e.k) e.k *= k; for (const x of ['m', 'lx', 'ly']) if (o[x]) o[x] *= k; }
       else { for (const x of 'xywh') o[x] *= k; if (o.deep) o.deep *= k; }
       if (o.size) o.size = Math.round(o.size * f * 2) / 2;
     }
@@ -890,7 +892,7 @@ const Figures = (() => {
     },
   };
   const extent = all => { const b = all.map(o => bounds({ items: all, size: 8, lw: 1, styles: {} }, o)), x = Math.min(...b.map(b => b.x)), y = Math.min(...b.map(b => b.y)); return { x, y, w: Math.max(...b.map(b => b.x + b.w)) - x, h: Math.max(...b.map(b => b.y + b.h)) - y }; };
-  function rounded(o) { for (const e of [o, o.a, o.b]) if (e) for (const x of ['x', 'y', 'w', 'h', 'm', 'deep']) if (typeof e[x] === 'number') e[x] = n_(e[x]); }
+  function rounded(o) { for (const e of [o, o.a, o.b]) if (e) for (const x of ['x', 'y', 'w', 'h', 'm', 'k', 'deep']) if (typeof e[x] === 'number') e[x] = n_(e[x]); }
   // An EMF of a Mac holds the same picture as a PDF, which is drawn here in print quality. Without one its bitmap is taken.
   async function metafile(data, name, r, cut) {
     const raw = Uint8Array.from(atob(data), c => c.charCodeAt(0)), got = /\.pdf$/i.test(name) ? { pdf: raw } : /\.emf$/i.test(name) ? FROMPPT.emf(raw) : null;
