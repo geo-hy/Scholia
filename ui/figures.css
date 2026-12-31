@@ -23,3 +23,6 @@ main{position:relative}
 .fg-list{display:flex;flex-wrap:wrap;gap:12px;padding:12px}.fg-card{position:relative;width:200px}.fg-card>button:first-child{width:100%;display:flex;flex-direction:column;gap:2px;text-align:left;padding:8px;border:1px solid var(--line);border-radius:10px;background:#fff}.fg-card>button:first-child:hover{border-color:var(--line-strong);background:var(--tint)}.fg-card b{font-size:13.5px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fg-card .dots{position:absolute;right:6px;bottom:6px;margin:0;padding:1px 9px;line-height:1.3}
 .fg-pic{height:110px;display:grid;place-items:center;overflow:hidden}.fg-pic img{max-width:100%;max-height:110px}
 @media(max-width:1000px){#title{flex:none}#p-folder,#p-draw,#p-open,#p-new{padding-left:9px;padding-right:9px}}
+
+.fg-from{width:min(720px,92vw)}.fg-from .fg-list{justify-content:flex-start;max-height:56vh;overflow:auto;padding:4px}.fg-from .fg-card>button[aria-pressed=true]{border-color:var(--accent,#2F5597);box-shadow:0 0 0 1px var(--accent,#2F5597)}.fg-from ul{margin:8px 0 16px;padding-left:20px;line-height:1.6}
+.folder-head>b+.soft{margin-left:12px}.fg-from .end{margin-top:12px}

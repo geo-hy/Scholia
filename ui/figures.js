@@ -131,7 +131,7 @@ const Figures = (() => {
   }
 
   // ---- Shapes
-  const deep = o => o.t === 'cube' ? Math.min(4, Math.min(o.w, o.h) * .25) : 0;
+  const deep = o => o.t === 'cube' ? o.deep !== undefined ? Math.min(o.deep, Math.min(o.w, o.h) * .8) : Math.min(4, Math.min(o.w, o.h) * .25) : 0;
   const cap = o => Math.min(3, (o.dir ? o.h : o.w) * .1, (o.dir ? o.w : o.h) * .25);
   const look = (d, o, k) => o[k] || d.styles[o.role]?.[k] || ROLES[o.role][1][k];
   const size_ = (d, o) => (o.size || d.size) * PT;
@@ -458,7 +458,7 @@ const Figures = (() => {
     d.w = w; d.h = Math.max(10, d.h * k); d.size = size;
     for (const o of d.items) {
       if (o.t === 'line') { for (const e of [o.a, o.b]) if (!e.id) { e.x *= k; e.y *= k; } for (const x of ['m', 'lx', 'ly']) if (o[x]) o[x] *= k; }
-      else for (const x of 'xywh') o[x] *= k;
+      else { for (const x of 'xywh') o[x] *= k; if (o.deep) o.deep *= k; }
       if (o.size) o.size = Math.round(o.size * f * 2) / 2;
     }
     fit_text(d.items);
@@ -679,7 +679,30 @@ const Figures = (() => {
     });
   }
   let late = 0;
-  const take = () => { clip = copy(chosen()); };
+  const take = () => { clip = copy(chosen()); mine = null; if (!WEB) invoke('copied', { look: false }).then(c => { mine = c.count; }, () => {}); };
+  // The last copy counts: shapes from here, shapes from PowerPoint, or a picture.
+  let mine = null;
+  async function paste_any(f) {
+    const at = d, c = WEB ? null : await invoke('copied', { look: true }).catch(() => null);
+    if (d !== at) return;
+    if (clip.length && c && c.count === mine) return paste();
+    const S = c?.files && FROMPPT.copied(c.files);
+    if (S) try { if (await paste_shapes(S)) return; } catch (e) { console.error(e); }
+    if (d !== at) return;
+    if (f) picture(f); else paste();
+  }
+  async function paste_shapes(S) {
+    const at = d;
+    await load_math();
+    let k = d.w / (S.w / 36000), got = await FROMPPT.read(S, S.all[0], k, TOOLS_);
+    if (!got.items.length || d !== at) return false;
+    let e = extent(got.items);
+    if (e.w > d.w - 4) { k *= (d.w - 4) / e.w; got = await FROMPPT.read(S, S.all[0], k, TOOLS_); e = extent(got.items); if (d !== at) return false; }
+    for (const o of got.items) { shift(o, (d.w - e.w) / 2 - e.x, Math.max(2, (d.h - e.h) / 2) - e.y); rounded(o); }
+    act(() => { d.items.push(...got.items); sel = new Set(got.items.map(o => o.id)); });
+    say(got.notes.length ? `Pasted from PowerPoint. ${got.notes.join('. ')}.` : 'Pasted from PowerPoint');
+    return true;
+  }
   function paste(by = 5) {
     if (!clip.length) return;
     act(() => {
@@ -710,7 +733,7 @@ const Figures = (() => {
     if (c && k === 'x' && sel.size) return stop(() => { take(); remove(); });
     if (c && k === 'd' && sel.size) return stop(() => { take(); paste(); });
     // A menu that sees nothing to paste into keeps the paste event to itself.
-    if (c && k === 'v' && clip) { clearTimeout(late); late = setTimeout(() => paste(), 150); return; }
+    if (c && k === 'v' && clip) { clearTimeout(late); late = setTimeout(() => paste_any(), 150); return; }
     if (c && k === 'g' && (sel.size > 1)) return stop(group);
     if (c && (k === '=' || k === '+' || k === '-' || k === '0')) return stop(() => k === '0' ? zoom_to(1) : zoom_to(zoom * (k === '-' ? .8 : 1.25)));
     if (c) return;
@@ -729,7 +752,7 @@ const Figures = (() => {
     if (!d || box.hidden || writing || e.target.matches?.('input,textarea,[contenteditable=true]')) return;
     const f = [...e.clipboardData?.files || []].find(f => f.type.startsWith('image/'));
     e.preventDefault(); e.stopPropagation();
-    if (f) picture(f); else paste();
+    paste_any(f);
   }, true);
   box.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => b.dataset.tool === 'image' ? q('pick').click() : use(tool === b.dataset.tool ? 'pick' : b.dataset.tool); });
   q('pick').onchange = () => { const f = q('pick').files[0]; q('pick').value = ''; if (f) picture(f); };
@@ -808,6 +831,102 @@ const Figures = (() => {
     zoom_fit(); render(); side(); desk.focus();
     if (has_math(d)) load_math().then(() => { if (d) { paint(); checks_(); } }, e => say(String(e.message || e), true));
   }
+  // ---- From PowerPoint
+  // What the reader needs to know about shapes here.
+  const TOOLS_ = {
+    roles: ROLES, port, deep,
+    // A formula that is too wide goes on in the next line, before one of its equal signs.
+    broken: (o, room) => o.p.flatMap(runs => {
+      const r = runs.length === 1 && runs[0], tex = r && r.t.match(/^\$(.*)\$$/)?.[1];
+      if (!tex || flow([runs], 1e6, (o.size || 8) * PT, o.bold).w <= (room || lettering({ size: 8 }, o).room) + .3) return [runs];
+      let depth = 0, at = -1;
+      for (let i = 1; i < tex.length; i++) { if (tex.startsWith('\\left', i) && !/[a-z]/i.test(tex[i + 5]) || tex[i] === '{') depth++; else if (tex.startsWith('\\right', i) && !/[a-z]/i.test(tex[i + 6]) || tex[i] === '}') depth--; else if (tex[i] === '=' && !depth) { at = i; break; } }
+      return at < 0 ? [runs] : [[{ ...r, t: `$${tex.slice(0, at).trim()}$` }], [{ ...r, t: `$${tex.slice(at).trim()}$` }]];
+    }),
+    size: (o, room) => flow(o.p, room || 1e6, (o.size || 8) * PT, o.bold),
+    fits: o => { const l = lettering({ size: 8 }, o); return !l || l.f.h <= l.tall + .3 && l.f.w <= l.room + .3; },
+    // A picture as PNG or JPEG, cut and turned as on the slide.
+    picture: async (data, name, cut, r, q, fh, fv) => {
+      const type = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', gif: 'gif', bmp: 'bmp', webp: 'webp', svg: 'svg+xml', tif: 'tiff', tiff: 'tiff', pdf: 'pdf' }[name.split('.').pop().toLowerCase()];
+      if (!type) return null;
+      const src = `data:image/${type};base64,${data}`, i = new Image();
+      if (!await new Promise(ok => { i.onload = () => ok(true); i.onerror = () => ok(false); i.src = src; }) || !i.naturalWidth) return null;
+      const of = k => parseFloat(cut?.getAttribute(k) || 0) / 100000, [l, t] = [of('l'), of('t')], w = i.naturalWidth * (1 - l - of('r')), h = i.naturalHeight * (1 - t - of('b'));
+      if (!(w > 0 && h > 0)) return null;
+      if (/^(png|jpeg)$/.test(type) && !q && !fh && !fv && !cut?.attributes.length && Math.max(w, h) <= 3000) return src;
+      const s = Math.min(type === 'svg+xml' ? 3 : 1, 3000 / Math.max(w, h)), c = document.createElement('canvas'), g = c.getContext('2d'), [a, b] = [Math.max(1, w * s), Math.max(1, h * s)];
+      c.width = q % 2 ? b : a; c.height = q % 2 ? a : b;
+      g.translate(c.width / 2, c.height / 2); g.rotate(q * Math.PI / 2); g.scale(fh ? -1 : 1, fv ? -1 : 1);
+      g.drawImage(i, i.naturalWidth * l, i.naturalHeight * t, w, h, -a / 2, -b / 2, a, b);
+      return c.toDataURL(type === 'jpeg' ? 'image/jpeg' : 'image/png', .92);
+    },
+  };
+  const extent = all => { const b = all.map(o => bounds({ items: all, size: 8, lw: 1, styles: {} }, o)), x = Math.min(...b.map(b => b.x)), y = Math.min(...b.map(b => b.y)); return { x, y, w: Math.max(...b.map(b => b.x + b.w)) - x, h: Math.max(...b.map(b => b.y + b.h)) - y }; };
+  function rounded(o) { for (const e of [o, o.a, o.b]) if (e) for (const x of ['x', 'y', 'w', 'h', 'm', 'deep']) if (typeof e[x] === 'number') e[x] = n_(e[x]); }
+  // A slide as a figure of the full width of a page. What is drawn fills the page, not the empty edge of the slide.
+  async function from_slide(S, name, title, w = 190) {
+    await load_math();
+    let k = w / (S.w / 36000), got = await FROMPPT.read(S, name, k, TOOLS_);
+    if (!got.items.length) return null;
+    k = Math.min(1, k * (w - 4) / Math.max(1, extent(got.items).w));
+    got = await FROMPPT.read(S, name, k, TOOLS_);
+    const e = extent(got.items);
+    for (const o of got.items) shift(o, (w - e.w) / 2 - e.x, 2 - e.y);
+    got.items.forEach(rounded);
+    return { doc: { id: crypto.randomUUID(), kind: 'figure', title: title || 'Figure from PowerPoint', changed: now(), rev: Date.now(), page: 'agu-2', w, h: Math.max(10, Math.ceil(e.h + 4)), size: 8, lw: 1, styles: {}, items: got.items }, notes: got.notes };
+  }
+  const deck = document.createElement('input');
+  deck.type = 'file'; deck.accept = '.pptx,.pptm,.ppsx'; deck.hidden = true; deck.id = 'fg-deck';
+  document.body.append(deck);
+  deck.onchange = () => { const f = deck.files[0]; deck.value = ''; if (f) from_file(f); };
+  async function from_file(f) {
+    const box = el_('dialog', 'fg-from'), h = el_('h1', '', 'From PowerPoint'), p = el_('p', 'small', 'Reading the file…'), list = el_('div', 'fg-list'), end = el_('div', 'end'), go = el_('button', 'go', 'Import'), no = el_('button', 'soft', 'Cancel');
+    go.type = no.type = 'button'; go.disabled = true;
+    end.append(go, no); box.append(h, p, list, end); document.body.append(box);
+    no.onclick = () => box.close(); box.onclose = () => box.remove(); box.showModal();
+    const name = f.name.replace(/\.[^.]+$/, ''), done = new Map(), picked = new Set();
+    try {
+      const data = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result.split(',')[1] || ''); r.onerror = () => bad(new Error('The file could not be read.')); r.readAsDataURL(f); });
+      const S = FROMPPT.slides(await invoke('unpack', { data }));
+      if (!S.all.length) throw new Error('There is no slide in this file.');
+      const make = i => { if (!done.has(i)) done.set(i, from_slide(S, S.all[i], S.all.length > 1 ? `${name}, slide ${i + 1}` : name)); return done.get(i); };
+      const count = () => { go.disabled = !picked.size; go.textContent = picked.size > 1 ? `Import ${picked.size} slides` : 'Import'; };
+      p.textContent = S.all.length > 1 ? 'Choose the slides. Each one becomes a figure that you can change here. Your file stays as it is.' : 'The slide becomes a figure that you can change here. Your file stays as it is.';
+      const cards = S.all.map((n, i) => {
+        const c = el_('div', 'fg-card'), b = el_('button'), pic = el_('span', 'fg-pic');
+        b.type = 'button'; b.setAttribute('aria-pressed', 'false'); b.append(pic, el_('b', '', `Slide ${i + 1}`), el_('span', 'small', FROMPPT.title(S, n)));
+        b.onclick = () => { const on = !picked.has(i); on ? picked.add(i) : picked.delete(i); b.setAttribute('aria-pressed', on); count(); };
+        c.append(b); list.append(c);
+        return { b, pic };
+      });
+      if (cards.length === 1) cards[0].b.click();
+      go.onclick = async () => {
+        go.disabled = true; p.textContent = 'Drawing…';
+        const made = [], notes = [];
+        try {
+          for (const i of [...picked].sort((a, b) => a - b)) {
+            const g = await make(i);
+            if (!g) { notes.push(`Slide ${i + 1}: there is nothing on it that can be drawn here`); continue; }
+            await invoke('paper_save', { kind: 'drawings', doc: g.doc });
+            made.push(g.doc); notes.push(...g.notes.map(t => picked.size > 1 ? `Slide ${i + 1}: ${t}` : t));
+          }
+        } catch (e) { p.textContent = String(e.message || e); go.disabled = false; return; }
+        if (made.length === 1) await open(made[0].id); else draw();
+        if (!notes.length) { box.close(); return say(made.length === 1 ? 'Imported from PowerPoint' : `${made.length} figures imported from PowerPoint`); }
+        p.textContent = made.length ? 'Imported. Some things look different from the slide:' : 'Nothing was imported.';
+        const ul = el_('ul'); ul.append(...notes.map(t => el_('li', '', t))); list.replaceWith(ul);
+        go.remove(); no.textContent = 'Done'; no.className = 'go'; no.focus();
+      };
+      // The pictures come one after the other, so that a long presentation can be used at once.
+      for (let i = 0; i < cards.length && box.open; i++) {
+        const g = await make(i).catch(() => null);
+        if (!g) { cards[i].pic.append(el_('span', 'small', 'Nothing to draw')); continue; }
+        const im = new Image(); im.alt = ''; im.src = URL.createObjectURL(new Blob([svg(g.doc, true)], { type: 'image/svg+xml' })); im.onload = () => URL.revokeObjectURL(im.src);
+        cards[i].pic.append(im);
+        await new Promise(r => setTimeout(r));
+      }
+    } catch (e) { p.textContent = /zip|archive|unpack/i.test(String(e)) ? 'This file could not be opened. Save it as .pptx in PowerPoint and try again.' : String(e.message || e); }
+  }
   // Figures of a paper that were changed since are drawn again when it is opened.
   async function renew(root) {
     for (const id of new Set([...root.querySelectorAll('img[data-figure]')].map(i => i.dataset.figure))) try {
@@ -825,7 +944,8 @@ const Figures = (() => {
   async function shelf(to) {
     if (WEB) return;
     const s = el_('section', 'folder'), h = el_('div', 'folder-head'), t = el_('div', 'fg-list');
-    h.append(el_('b', '', 'Figures'));
+    const ppt = el_('button', 'soft', 'From PowerPoint'); ppt.type = 'button'; ppt.title = 'Make a figure of a slide'; ppt.onclick = () => deck.click();
+    h.append(el_('b', '', 'Figures'), ppt);
     s.append(h, t); to.append(s);
     let all = [];
     try { all = await invoke('papers_list', { kind: 'drawings' }); } catch (e) { return say(String(e), true); }
