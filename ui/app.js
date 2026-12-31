@@ -558,7 +558,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.19';
+const VERSION = '0.20';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -1557,9 +1557,10 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.19', items: [
+const NEWS = { id: '0.20', items: [
+  ['folder', 'Figures in folders', 'Drag a figure to the folder of its paper, or press Move to in its menu. A folder can also start a new figure.'],
   ['papers', 'Write is now Write & Draw', 'Open figures stand in the same row of tabs as papers. Drag the tabs to change their order.'],
-  ['papers', 'Temporary holds figures too', 'New figures wait there, at the foot of the page, until you put them in a paper or drag them to Figures.'],
+  ['papers', 'Temporary holds figures too', 'New figures wait there, at the foot of the page, until you put them in a paper, in a folder or in Figures.'],
   ['papers', 'Figures from PowerPoint', 'Under Write & Draw, press From PowerPoint beside Figures and choose the slides. Each one becomes a figure that you can change.'],
   ['papers', 'Draw concept figures', 'Press New figure under Write & Draw, or Insert and then Draw a figure. Lines hold on to the shapes, and formulas are written between dollar signs.'],
   ['papers', 'Drawings stay up to date', 'Put in paper gives a figure its number and caption. Double-click it in the paper to change it.'],

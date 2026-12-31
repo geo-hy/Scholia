@@ -334,8 +334,9 @@ const Papers = (() => {
           x.setAttribute('aria-label', `More for the folder ${name}`);
           const f = share_of(name);
           if (f) t.append(el('span', 'shared_', wires.get(f.id)?.up ? 'Shared' : 'Shared, offline'));
-          x.onclick = () => menu(x, '', [['start', 'New paper here…'], ['word', 'Open a Word document here…'], null, ...(f ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the folder', 'The papers in it stay']])], '', async k => {
+          x.onclick = () => menu(x, '', [['start', 'New paper here…'], ...(WEB ? [] : [['draw', 'New figure here']]), ['word', 'Open a Word document here…'], null, ...(f ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the folder', 'What is in it stays']])], '', async k => {
             if (k === 'start') return start_in(name);
+            if (k === 'draw') return Figures.open(null, name);
             if (k === 'word') { into_ = name; return choose_word('word'); }
             if (k === 'share') return share_what('f:' + name);
             if (LINKS[k]) return LINKS[k](f);
@@ -343,6 +344,7 @@ const Papers = (() => {
             if (k === 'name' && (!to || to === name)) return;
             if (f) { f.name = f.called = to; await invoke('paper_save', { kind: 'shared', doc: { ...f, title: to } }); wires.get(f.id)?.flush(); if (doc?.shared === f.id) doc.folder = to; }
             for (const p of papers) await invoke('paper_set', { id: p.id, key: 'folder', value: to }).catch(e => say(String(e), true));
+            if (!WEB) await Figures.refolder(name, to).catch(e => say(String(e), true));
             await lists();
             await set_prefs('set_folders', { folders: [...new Set((prefs.folders || []).map(f => f === name ? to : f).filter(Boolean))] });
           });
@@ -368,7 +370,8 @@ const Papers = (() => {
         s.append(few);
         requestAnimationFrame(() => { few.scrollTop = few_; });
       }
-      if (!papers.length && !closed && (real || !waiting_.length)) s.append(el('p', 'small none', real ? 'Empty. Drag a paper here.' : 'Empty. Documents you open and save come here first.'));
+      if (!papers.length && !closed && (real || !waiting_.length)) s.append(el('p', 'small none', real ? WEB ? 'Empty. Drag a paper here.' : 'Empty. Drag a paper or a figure here.' : 'Empty. Documents you open and save come here first.'));
+      if (real) s.dataset.folder = name;
       box.append(s);
     };
     if (!list.length && !waiting_.length && !folders_().length) return box.append(el('p', 'empty', 'No papers yet. Start one from a journal template, or open a Word document.'));
@@ -3314,7 +3317,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { put_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

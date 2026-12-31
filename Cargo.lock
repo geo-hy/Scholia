@@ -3353,7 +3353,7 @@ dependencies = [
 
 [[package]]
 name = "scholia"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "ammonia",
  "base64 0.22.1",

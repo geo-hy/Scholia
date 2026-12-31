@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.20.0: figures in folders
+
+- Figures can be in the same folders as papers. Drag them there, choose "Move to" in their menu, or press "New figure here" in the menu of a folder. A new figure that is put in a paper goes to the folder of that paper.
+- In a shared folder a figure is seen only by you until it is put in a paper.
+- The cards of figures fill the row at every window width, have one height, and show wide and tall figures whole. Long names are cut before the button.
+
 ## 2026-12-30, version 0.19.1: one font for the app
 
 - Dropdown lists, such as the mailbox to send from, open in the app's own menu and font. Before, macOS drew them in another font.
