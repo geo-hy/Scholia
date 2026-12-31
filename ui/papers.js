@@ -3766,7 +3766,7 @@ const Papers = (() => {
   let mark_at = null;
   const to_spot = () => { if (mark_at && page_.contains(mark_at.startContainer)) { caret = mark_at; back_(); } };
   $('p-insert').onclick = () => { mark_at = caret?.cloneRange(); insert_menu(); };
-  const insert_menu = () => menu($('p-insert'), '', [...(WEB ? [] : [['draw', 'Draw a figure…', 'Shapes, lines and formulas']]), ['fig', 'Figure…', 'A picture with a caption'], ['table', 'Table…'], null, ['name', 'Refer to a figure, table or equation…', 'The number follows by itself']], '', k => setTimeout({ draw: () => { spot_drawn = mark_at; Figures.open(); }, fig: () => series_menu($('p-insert'), 'fig', null, figure_), table: () => series_menu($('p-insert'), 'tab', null, size_menu), name: name_menu }[k]));
+  const insert_menu = () => menu($('p-insert'), '', [['fig', 'Figure…', 'A picture with a caption'], ...(WEB ? [] : [['draw', 'Draw a figure…', 'Shapes, lines and formulas']]), ['table', 'Table…'], null, ['name', 'Refer to a figure, table or equation…', 'The number follows by itself']], '', k => setTimeout({ draw: () => { spot_drawn = mark_at; Figures.open(); }, fig: () => series_menu($('p-insert'), 'fig', null, figure_), table: () => series_menu($('p-insert'), 'tab', null, size_menu), name: name_menu }[k]));
   let series_, spot_drawn = null;
   // A drawn figure comes into the paper, or takes the place of its earlier state wherever it stands. Gives how many there were.
   async function put_drawn(x, quiet) {

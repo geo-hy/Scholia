@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.25.1: Figure comes first under Insert
+
+- Write, Insert: Figure stands first, and Draw a figure second.
+
 ## 2026-12-31, version 0.25.0: PDFs and slides in folders, and figures in one line
 
 - Write & Draw: PDFs, PowerPoint slides, Excel files, text and pictures can be kept in a folder beside the papers. Press one to read it in the pane on the right.
