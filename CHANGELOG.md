@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.16.3: the calendar stays in place
+
+- When the window or the side of the calendar is made larger or smaller, the same weeks stay in view. Before, the weeks moved up and down, and the calendar could end up months away.
+
 ## 2026-12-30, version 0.16.2: a better view of the supplement
 
 - Pictures that were dragged from the paper into its supplement stay there. Before, they were lost when the app was opened again. Pictures lost in this way come back by themselves from the original Word file.

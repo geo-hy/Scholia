@@ -775,7 +775,10 @@ function calendar() {
   side();
 }
 const rowOf = s => Math.floor(Math.round((new Date(s + 'T12:00') - new Date(iso(firstDay()) + 'T12:00')) / 864e5) / 7);
-const high = () => $('c-grid').children[0]?.offsetHeight || 1;
+// The exact height of a week. Rounded, the part of a pixel would add up over the weeks above.
+const high = () => $('c-grid').getBoundingClientRect().height / ($('c-grid').children.length / 7) || 1;
+// Where the calendar stands, in weeks. When the window changes its size, the same weeks stay in view.
+let stood = 0, week_high = 0;
 // Scrolls so that the week of a day is the middle row.
 function toDay(s, how = smooth()) { $('c-scroll').scrollTo({ top: rowOf(s) * high() - ($('c-scroll').clientHeight - high()) / 2, behavior: how }); }
 // The month of the middle row, which the title names.
@@ -1616,8 +1619,15 @@ $('c-date').onchange = () => {
   if (picked !== d) pick(d);
   toDay(d);
 };
-$('c-scroll').onscroll = () => { heading(); clearTimeout(calm); calm = setTimeout(() => goal = null, 160); };
-new ResizeObserver(() => { if (page === 'calendar' && !$('cal').hidden && $('c-grid').children.length) toDay(iso(middle()), 'auto'); }).observe($('c-scroll'));
+$('c-scroll').onscroll = () => { const h = high(); if (Math.abs(h - week_high) < .01 && Math.abs($('c-scroll').scrollTop - stood * h) > 1) stood = $('c-scroll').scrollTop / h; heading(); clearTimeout(calm); calm = setTimeout(() => goal = null, 160); };
+new ResizeObserver(() => {
+  if (page !== 'calendar' || $('cal').hidden || !$('c-grid').children.length || !$('c-scroll').clientHeight) return;
+  const h = high();
+  // Only the width has changed: nothing moves.
+  if (Math.abs(h - week_high) < .01) return;
+  if (week_high) $('c-scroll').scrollTop = stood * h; else stood = $('c-scroll').scrollTop / h;
+  week_high = h;
+}).observe($('c-scroll'));
 $('c-grid').onclick = e => {
   const d = e.target.closest('.day'), one = e.target.closest('.ev'), more = e.target.closest('.rest_');
   if (!d) return;
