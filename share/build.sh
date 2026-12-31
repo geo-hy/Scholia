@@ -8,6 +8,8 @@ cp -R ../ui site
 rm -rf site/official
 # So is the PDF reader, as the web page has no mail.
 rm -rf site/pdf site/slides
+# And the letters of formulas in drawn figures, as figures are drawn in the app.
+rm -rf site/math
 # The app to download, if deploy.sh found it.
 if [ -f .app/version.json ]; then mkdir site/app; cp .app/* site/app/; fi
 cp web.js site/web.js

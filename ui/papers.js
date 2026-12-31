@@ -3242,7 +3242,7 @@ const Papers = (() => {
     return old.length;
   }
   const drawn_in = id => page_.querySelector(`img[data-figure="${CSS.escape(id)}"]`)?.dataset.at;
-  page_.addEventListener('dblclick', e => { const i = e.target.closest('img[data-figure]'); if (i) { e.preventDefault(); Figures.open(i.dataset.figure); } });
+  page_.addEventListener('dblclick', e => { const i = e.target.closest('img[data-figure]'); if (i && !WEB) { e.preventDefault(); Figures.open(i.dataset.figure); } });
   const figure_ = s => { series_ = s; place = 'figure'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
   $('p-supp').onclick = supp_menu;
   $('p-eq').onclick = () => equation();

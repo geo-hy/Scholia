@@ -33,6 +33,7 @@ All names, messages and data in these pictures are invented.
 - Contacts that only you add, with suggestions
 - Searches words, titles and people in all mailboxes
 - Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. A document opened from mail is kept only when you save it. Papers go into folders you name, saved files carry the date, and earlier versions are kept
+- Draws the concept figures of a paper: shapes, lines that hold on to them, and formulas, in the widths of the journals. Exports PDF, SVG and PNG
 - Works with several mailboxes over IMAP and SMTP, and finds the servers of many universities from the address
 
 Microsoft 365 mailboxes cannot be connected directly. Their mail can be read through Gmail: see [Connect a mailbox](#connect-a-mailbox).
@@ -129,4 +130,4 @@ The Word templates of Copernicus (EGU), AGU and Science belong to their publishe
 
 ## License
 
-© 2026 Yuan He. All rights reserved. You may read the code here, and download and use the app. You may not change it and pass it on, or use the code in other work, without written permission. Other people's code in this folder keeps its own license: KaTeX (MIT) in `ui/katex.min.js`, pdf.js by Mozilla (Apache 2.0) in `ui/pdf`, pptx-renderer (Apache 2.0, with parts under MPL 2.0) in `ui/slides`.
+© 2026 Yuan He. All rights reserved. You may read the code here, and download and use the app. You may not change it and pass it on, or use the code in other work, without written permission. Other people's code in this folder keeps its own license: KaTeX (MIT) in `ui/katex.min.js`, MathJax (Apache 2.0) in `ui/math`, pdf.js by Mozilla (Apache 2.0) in `ui/pdf`, pptx-renderer (Apache 2.0, with parts under MPL 2.0) in `ui/slides`.

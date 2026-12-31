@@ -2,6 +2,15 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.17.0: draw concept figures
+
+- Press New figure under Write, or Insert and then "Draw a figure…" in a paper. There are boxes, cubes, cylinders, big arrows, braces, text, formulas and pictures. Lines hold on to the shapes and follow them.
+- Colors follow the meaning of a shape, such as data, model or result. Shapes snap into line, and can be aligned, given the same size and grouped.
+- The page has the widths of AGU and Nature, and Checks tells you when letters are too small or do not fit.
+- "Put in paper" gives the figure its number and caption. Double-click it in the paper to change it.
+- Export as PDF, SVG or PNG. In a LaTeX project the figures are PDF files.
+- Formulas in figures are set with MathJax (Apache License 2.0).
+
 ## 2026-12-30, version 0.16.5: meetings that repeat
 
 - A meeting that repeats, such as a weekly one, is in the calendar on every day it takes place, and in the agenda of a group for the next two months. A single meeting that was moved or cancelled is shown that way.

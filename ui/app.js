@@ -526,7 +526,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.16';
+const VERSION = '0.17';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -1523,7 +1523,10 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.16', items: [
+const NEWS = { id: '0.17', items: [
+  ['papers', 'Draw concept figures', 'Press New figure under Write, or Insert and then Draw a figure. Lines hold on to the shapes, and formulas are written between dollar signs.'],
+  ['papers', 'Drawings stay up to date', 'Put in paper gives a figure its number and caption. Double-click it in the paper to change it.'],
+  ['calendar', 'Meetings that repeat', 'A weekly meeting is in the calendar every week, without the ones that were cancelled.'],
   ['papers', 'Figures of every kind', 'Insert asks whether a figure or table is for the main text, Extended Data, the supplement, or a series with a name of your own.'],
   ['papers', 'Refer to them in two steps', 'Insert, then Refer to: choose figure, table or equation first, then the number and caption. The number follows by itself.'],
   ['search', 'Find and replace', 'Press Find in a paper, or Command and F. Replace one place or all of them.'],
@@ -1831,8 +1834,8 @@ $('sign-in').onsubmit = async e => {
     return parent.beside_ready?.();
   }
   // Command W closes the document in front. With nothing to close, the window is put away and the app goes on.
-  listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) return d.close(); if ($('pdf').contains(document.activeElement)) return Viewer.close(); if (await Papers.shut()) return; invoke('put_away'); });
-  if (!/Mac/.test(navigator.platform)) addEventListener('keydown', async e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'w') { e.preventDefault(); const d = document.querySelector('dialog[open]'); if (d) return d.close(); await Papers.shut(); } });
+  listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) return d.close(); if ($('pdf').contains(document.activeElement)) return Viewer.close(); if (Figures.doc) return Figures.shut(); if (await Papers.shut()) return; invoke('put_away'); });
+  if (!/Mac/.test(navigator.platform)) addEventListener('keydown', async e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'w') { e.preventDefault(); const d = document.querySelector('dialog[open]'); if (d) return d.close(); if (Figures.doc) return Figures.shut(); await Papers.shut(); } });
   help('gmail');
   await listen('live', e => { const a = view.accounts.find(a => a.user === e.payload.user); if (a) a.live = e.payload.live; draw(); });
   await listen('changed', () => view.accounts.length && refresh());
