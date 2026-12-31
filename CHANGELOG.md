@@ -2,8 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
-## 2026-12-31, version 0.28.3: availability statements stand on their own in the Nature templates
+## 2026-12-31, version 0.28.3: AI refine has a box of its own
 
+- Write: Refine is called AI refine now, and its suggestions stand in a box of their own at the bottom right, apart from comments and the changes of people. Accept or reject them one by one or all together. Closing the box leaves them in the text. AI refine without a selection, or Review, shows it again.
+- AI refine also gives suggestions for text that is itself still a tracked change of yours. It changed that text directly before.
 - Nature templates: Data availability and Code availability are sections of their own after Methods, as the journals ask and print them. Before, they were parts of Methods and moved with it in the outline.
 
 ## 2026-12-31, version 0.28.2: new versions show up by themselves

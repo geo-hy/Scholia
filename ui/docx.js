@@ -460,7 +460,8 @@ const DOCX = (() => {
         if (c.tagName === 'INS' || c.tagName === 'DEL') {
           const t = c.tagName.toLowerCase(), inner = inline(c, gone || t === 'del');
           // The ends of a comment stand between changes, not inside one.
-          for (const piece of inner.split(/(<w:commentRange(?:Start|End)\b[^>]*\/>)/)) if (piece) out += /^<w:commentRange/.test(piece) || (gone && t === 'del') ? piece : `<w:${t} w:id="${++id}" w:author="${esc(c.dataset.by || 'Author')}" w:date="${esc(c.dataset.at || new Date().toISOString().slice(0, 19) + 'Z')}">${piece}</w:${t}>`;
+          // An insertion inside another one stands beside its parts in the file.
+          for (const piece of inner.split(t === 'ins' ? /(<w:commentRange(?:Start|End)\b[^>]*\/>|<w:ins\b[^>]*>[\s\S]*?<\/w:ins>)/ : /(<w:commentRange(?:Start|End)\b[^>]*\/>)/)) if (piece) out += /^<w:(commentRange|ins\b)/.test(piece) || (gone && t === 'del') ? piece : `<w:${t} w:id="${++id}" w:author="${esc(c.dataset.by || 'Author')}" w:date="${esc(c.dataset.at || new Date().toISOString().slice(0, 19) + 'Z')}">${piece}</w:${t}>`;
           continue;
         }
         if (c.tagName === 'A') {

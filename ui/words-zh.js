@@ -1561,7 +1561,6 @@ Green ⇒ 绿色
 Blue ⇒ 蓝色
 This color is dark. The words on it may be hard to read. ⇒ 这个颜色偏深，上面的文字可能不好认。
 Rest the pointer on the small keyboard at the bottom right of a paper to see them all. ⇒ 把鼠标放到文稿右下角的小键盘图标上，就能看到全部快捷键。
-Refine ⇒ 润色
 Refining… ⇒ 正在润色…
 Press to stop ⇒ 点击停止
 Remove the key ⇒ 移除密钥
@@ -1577,24 +1576,24 @@ Select the text to refine first. ⇒ 请先选中要润色的文字。
 There is no text to refine here. ⇒ 这里没有可以润色的文字。
 Select less text at a time, up to about ten pages. ⇒ 请一次少选一些，最多约十页。
 The paper was closed before the answer came. Nothing was changed. ⇒ 结果返回之前文稿已关闭，没有改动任何内容。
-{} suggestion. Accept or reject them under Review. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。
-{} suggestions. Accept or reject them under Review. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。
+{} suggestion. Accept or reject them under AI refine. ⇒ 共 {} 处建议，请在“AI 润色”中接受或拒绝。
+{} suggestions. Accept or reject them under AI refine. ⇒ 共 {} 处建议，请在“AI 润色”中接受或拒绝。
 Refine your text ⇒ 润色文字
 The key could not be kept in the system keychain: {} ⇒ 密钥无法存入系统钥匙串：{}
 The key could not be removed: {} ⇒ 密钥无法移除：{}
 The answer was too long. Select less text at a time. ⇒ 结果太长，请一次少选一些文字。
 {} paragraph was left as it was, because a number or a citation would have changed. ⇒ {} 段保持原样，因为数字或引用会被改动。
-{} suggestion. Accept or reject them under Review. {} paragraph was left as it was, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
-{} suggestions. Accept or reject them under Review. {} paragraph was left as it was, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
+{} suggestion. Accept or reject them under AI refine. {} paragraph was left as it was, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“AI 润色”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
+{} suggestions. Accept or reject them under AI refine. {} paragraph was left as it was, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“AI 润色”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
 {} paragraphs were left as they were, because a number or a citation would have changed. ⇒ {} 段保持原样，因为数字或引用会被改动。
-{} suggestion. Accept or reject them under Review. {} paragraphs were left as they were, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
-{} suggestions. Accept or reject them under Review. {} paragraphs were left as they were, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
+{} suggestion. Accept or reject them under AI refine. {} paragraphs were left as they were, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“AI 润色”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
+{} suggestions. Accept or reject them under AI refine. {} paragraphs were left as they were, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“AI 润色”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
 {} paragraph changed in the meantime and was left. ⇒ {} 段在此期间被修改过，保持原样。
-{} suggestion. Accept or reject them under Review. {} paragraph changed in the meantime and was left. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
-{} suggestions. Accept or reject them under Review. {} paragraph changed in the meantime and was left. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
+{} suggestion. Accept or reject them under AI refine. {} paragraph changed in the meantime and was left. ⇒ 共 {} 处建议，请在“AI 润色”中接受或拒绝。{} 段在此期间被修改过，保持原样。
+{} suggestions. Accept or reject them under AI refine. {} paragraph changed in the meantime and was left. ⇒ 共 {} 处建议，请在“AI 润色”中接受或拒绝。{} 段在此期间被修改过，保持原样。
 {} paragraphs changed in the meantime and were left. ⇒ {} 段在此期间被修改过，保持原样。
-{} suggestion. Accept or reject them under Review. {} paragraphs changed in the meantime and were left. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
-{} suggestions. Accept or reject them under Review. {} paragraphs changed in the meantime and were left. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
+{} suggestion. Accept or reject them under AI refine. {} paragraphs changed in the meantime and were left. ⇒ 共 {} 处建议，请在“AI 润色”中接受或拒绝。{} 段在此期间被修改过，保持原样。
+{} suggestions. Accept or reject them under AI refine. {} paragraphs changed in the meantime and were left. ⇒ 共 {} 处建议，请在“AI 润色”中接受或拒绝。{} 段在此期间被修改过，保持原样。
 Replaced by {}, {} ⇒ {} 替换，{}
 Replaced by {} ⇒ {} 替换
 Improve the language of the selected text. Its changes are suggestions. ⇒ 改进所选文字的语言，改动以建议的形式出现
@@ -1613,7 +1612,7 @@ Connect a model first ⇒ 请先连接模型
 Refining works with your own API key for Gemini, Claude, OpenAI or another service. You enter it once, under Settings, and then come back here. ⇒ 润色需要您自己的 API 密钥，可用 Gemini、Claude、OpenAI 或其他服务。在设置中填写一次，然后会回到这里。
 Connect a model under Settings first. ⇒ 请先在设置中连接模型。
 No changes suggested for this text. ⇒ 这段文字暂无修改建议。
-Select text in a paper and press Refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change. It needs your own key. ⇒ 在文稿中选中文字，点击“润色”。Gemini、Claude、OpenAI 或其他模型会给出更好的措辞，由您逐条接受或拒绝。需要您自己的密钥。
+Select text in a paper and press AI refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change in the AI refine box at the bottom right. It needs your own key. ⇒ 在文稿中选中文字，点击“AI 润色”。Gemini、Claude、OpenAI 或其他模型会给出更好的措辞，由您在右下角的“AI 润色”框中逐条接受或拒绝。需要您自己的密钥。
 The key could not be read: {}. Enter it again under Settings. ⇒ 无法读取密钥：{}。请在设置中重新填写。
 Enter a key first. ⇒ 请先填写密钥。
 Enter the name of the model. ⇒ 请填写模型名称。
@@ -1642,4 +1641,6 @@ Your work is saved first. Scholia then closes and opens again by itself. ⇒ 会
 New versions show up by themselves ⇒ 新版本会自动提示
 Later ⇒ 稍后
 Improve wording and clarity ⇒ 润色措辞与表达
+AI refine ⇒ AI 润色
+Show AI refine ⇒ 显示 AI 润色
 `;

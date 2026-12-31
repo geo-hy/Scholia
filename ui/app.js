@@ -1834,7 +1834,7 @@ const GUIDE = [
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
 const NEWS = { id: '0.28', items: [
-  ['papers', 'Refine your text', 'Select text in a paper and press Refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change. It needs your own key.'],
+  ['papers', 'Refine your text', 'Select text in a paper and press AI refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change in the AI refine box at the bottom right. It needs your own key.'],
   ['papers', 'Keyboard shortcuts', 'Rest the pointer on the small keyboard at the bottom right of a paper to see them all.'],
   ['folder', 'Keep PDFs and slides with your papers', 'Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right.'],
   ['accounts', 'Updates inside the app', 'When a newer version is out, a small card shows what is new. Press Update there, or later at the bottom left.'],

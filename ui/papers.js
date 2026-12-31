@@ -2277,7 +2277,10 @@ const Papers = (() => {
 
   // ---- Tracked changes
   const mineTag = t => `${t}[data-by="${CSS.escape(me())}"]`;
-  const fresh = t => { const e = document.createElement(t); e.dataset.by = me(); e.dataset.at = new Date().toISOString().slice(0, 19) + 'Z'; return e; };
+  const fresh = t => { const e = document.createElement(t); e.dataset.by = me(); e.dataset.at = new Date().toISOString().slice(0, 19) + 'Z'; if (refining_) e.dataset.ai = '1'; return e; };
+  // What the model suggests stays apart from what the person writes, also where both are side by side.
+  let refining_ = false;
+  const kin_ = t => mineTag(t) + (refining_ ? '[data-ai]' : ':not([data-ai])'), held_ = t => refining_ ? kin_(t) : mineTag(t);
   function strike_(range) {
     // Text of the person's own insertion simply goes. Everything else is marked.
     const nodes = [], walk = document.createTreeWalker(range.commonAncestorContainer.nodeType === 3 ? range.commonAncestorContainer.parentNode : range.commonAncestorContainer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
@@ -2294,22 +2297,22 @@ const Papers = (() => {
         if (from) n = n.splitText(from);
       }
       if (n.parentElement.closest('del')) continue;
-      if (n.parentElement.closest(mineTag('ins'))) { n.remove(); continue; }
+      if (n.parentElement.closest(held_('ins'))) { n.remove(); continue; }
       const prev = n.previousSibling;
-      if (prev?.nodeType === 1 && prev.matches(mineTag('del'))) prev.append(n);
+      if (prev?.nodeType === 1 && prev.matches(kin_('del'))) prev.append(n);
       else { const d = fresh('del'); n.before(d); d.append(n); }
     }
     page_.querySelectorAll('ins:empty,del:empty').forEach(e => e.remove());
   }
   const hollow = n => n?.nodeType === 3 && !n.data.replace(/\u200b/g, '');
   const next_ = (n, k) => { do n = n[k]; while (hollow(n)); return n; };
-  const isOwn = n => n?.nodeType === 1 && n.matches(mineTag('ins'));
+  const isOwn = n => n?.nodeType === 1 && n.matches(kin_('ins'));
   // Puts the caret into an insertion of the person's own: the one it is in or beside, or a new one.
   function intoOwn() {
     const s = getSelection(), n = s.anchorNode, o = s.anchorOffset, e = n?.nodeType === 3 ? n.parentElement : n;
     if (!e || !page_.contains(e)) return;
     const end = x => { let t = x; while (t.lastChild) t = t.lastChild; if (t.nodeType !== 3) { t = document.createTextNode('\u200b'); x.append(t); } s.collapse(t, t.length); }, start = x => { let t = x; while (t.firstChild) t = t.firstChild; if (t.nodeType !== 3) { t = document.createTextNode('\u200b'); x.prepend(t); } s.collapse(t, 0); };
-    if (e.closest(mineTag('ins'))) {
+    if (e.closest(held_('ins'))) {
       if (n.nodeType !== 3) { const t = document.createTextNode('\u200b'); n.insertBefore(t, n.childNodes[o] || null); s.collapse(t, 1); }
       return;
     }
@@ -2325,7 +2328,8 @@ const Papers = (() => {
     if (gone) gone.after(ins);
     else {
       const other = e.closest('ins'), r = s.getRangeAt(0);
-      if (other) { const tail = document.createRange(); tail.setStart(r.startContainer, r.startOffset); tail.setEndAfter(other.lastChild); const rest = other.cloneNode(false); rest.append(tail.extractContents()); other.after(ins); if (rest.textContent) ins.after(rest); } else r.insertNode(ins);
+      // A suggestion stands inside the insertion of a person, which stays one change.
+      if (other && !refining_) { const tail = document.createRange(); tail.setStart(r.startContainer, r.startOffset); tail.setEndAfter(other.lastChild); const rest = other.cloneNode(false); rest.append(tail.extractContents()); other.after(ins); if (rest.textContent) ins.after(rest); } else r.insertNode(ins);
     }
     s.collapse(ins.firstChild, 1);
   }
@@ -2493,7 +2497,7 @@ const Papers = (() => {
     let did = false;
     for (const e of box.querySelectorAll('ins,del')) {
       if (!e.isConnected || e.dataset.xml) continue;
-      for (let n; (n = next_(e, 'nextSibling')) && n.nodeType === 1 && n.tagName === e.tagName && n.dataset.by === e.dataset.by && !n.dataset.xml;) { while (e.nextSibling !== n) e.nextSibling.remove(); e.append(...n.childNodes); n.remove(); did = true; }
+      for (let n; (n = next_(e, 'nextSibling')) && n.nodeType === 1 && n.tagName === e.tagName && n.dataset.by === e.dataset.by && n.dataset.ai === e.dataset.ai && !n.dataset.xml;) { while (e.nextSibling !== n) e.nextSibling.remove(); e.append(...n.childNodes); n.remove(); did = true; }
     }
     if (did && held && a.isConnected) s.collapse(a, Math.min(o, a.length));
   }
@@ -2658,7 +2662,7 @@ const Papers = (() => {
     const b = $('p-ai');
     b.classList.toggle('busy', on);
     b.setAttribute('aria-busy', String(on));
-    b.querySelector('.w').textContent = on ? 'Refining…' : 'Refine';
+    b.querySelector('.w').textContent = on ? 'Refining…' : 'AI refine';
     b.title = on ? 'Press to stop' : 'Improve wording and clarity';
   }
   async function no_key() {
@@ -2677,7 +2681,7 @@ const Papers = (() => {
     if (!doc || final_) return;
     back_();
     const s = getSelection();
-    if (!s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode)) return say('Select the text to refine first.');
+    if (!s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode)) return page_.querySelector('[data-ai]') && refine_shut.has(doc.id) ? refine_show() : say('Select the text to refine first.');
     if (!prefs.helpers?.[prefs.helper]) return no_key();
     const r = s.getRangeAt(0).cloneRange(), l = chosen_blocks().filter(b => !b.matches('.blank')).map(b => passage_(b, r)).filter(Boolean), long = l.reduce((n, p) => n + p.text.length, 0);
     if (!l.length) return say('There is no text to refine here.');
@@ -2706,22 +2710,24 @@ const Papers = (() => {
       const top = $('p-scroll').scrollTop, was = doc.track;
       mark(true);
       doc.track = true;
-      for (const [p, e] of edits.reverse()) for (let i = p.parts.length - 1; i >= 0; i--) for (const [a, z, t] of e[i].reverse()) { suggest_(p, i, a, z, t); n++; }
+      refining_ = true;
+      try { for (const [p, e] of edits.reverse()) for (let i = p.parts.length - 1; i >= 0; i--) for (const [a, z, t] of e[i].reverse()) { suggest_(p, i, a, z, t); n++; } } finally { refining_ = false; }
       doc.track = was;
       join_(page_);
       if (!was) doc.see = true;
-      side = 'changes';
+      refine_shut.delete(doc.id);
       mode();
       touched();
       panel();
       low_open();
+      $('p-refine-list').scrollTop = 0;
       getSelection().removeAllRanges();
       $('p-scroll').scrollTop = top;
       lines_();
     }
     const more = `${left ? ` ${left} ${left === 1 ? 'paragraph was' : 'paragraphs were'} left as ${left === 1 ? 'it was' : 'they were'}, because a number or a citation would have changed.` : ''}${moved ? ` ${moved} ${moved === 1 ? 'paragraph' : 'paragraphs'} changed in the meantime and ${moved === 1 ? 'was' : 'were'} left.` : ''}`;
     if (bad) return say(`${n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. A part of the text was not refined. ` : ''}${bad.reason}`, true);
-    say(n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. Accept or reject them under Review.${more}` : more.trim() || 'No changes suggested for this text.');
+    say(n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. Accept or reject them under AI refine.${more}` : more.trim() || 'No changes suggested for this text.');
   }
   // How many letters lie between the first and the last one that were sent, as the paragraph is now.
   function passage_len(p) { const all = letters_(p.b), is = (c, d) => c.e ? c.e === d.e : c.n === d.n && c.i === d.i, a = all.findIndex(c => is(p.own[0], c)); return all.findLastIndex(c => is(p.own.at(-1), c)) - a + 1; }
@@ -3513,7 +3519,8 @@ const Papers = (() => {
     if (!doc) return;
     const box = $('p-panel'), typing = document.activeElement?.id === 'z-q';
     document.querySelectorAll('#p-tabs [data-side]').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === side));
-    const n = paired_([...page_.querySelectorAll('ins,del')].filter(e => !e.parentElement.closest('ins,del'))).length;
+    refine_();
+    const n = paired_(own_marks()).length;
     $('p-nchanges').textContent = n + remarks_().filter(c => !c.dataset.parent && c.dataset.done !== '1').length || '';
     if (page_.querySelector('.remark') || asking) tint(); else for (const k of [...(CSS.highlights?.keys() || [])]) if (k !== 'names') CSS.highlights.delete(k);
     named();
@@ -3555,24 +3562,44 @@ const Papers = (() => {
       if (!hits.length) seek(asked_); else found();
     }
     if (side === 'changes') {
-      const all = [...page_.querySelectorAll('ins,del')].filter(e => !e.parentElement.closest('ins,del'));
+      const all = own_marks();
       const notes_ = remarks_(), first = [el('h2', '', 'Comments')];
       if (asking) first.push(el('p', 'small of', `“${asking.range.toString().replace(/\u200b/g, '').trim().slice(0, 80)}”`), sheet_(asking.text, 'Comment', v => asking.text = v, put_, () => { asking = null; panel(); }));
       else { const b = el('button', 'soft', 'Add a comment'); b.onmousedown = e => e.preventDefault(); b.onclick = comment; first.push(b); }
       if (!notes_.length && !asking) first.push(el('p', 'small', 'Select words in the page, then press Comment.'));
       box.append(...first, ...notes_.filter(c => !c.dataset.parent || !notes_.some(x => noteId(x) === c.dataset.parent)).sort((a, b) => (a.dataset.done === '1') - (b.dataset.done === '1')).slice(0, 200).flatMap(c => [c, ...notes_.filter(x => x.dataset.parent === noteId(c))]).map(said_));
       if (all.length) box.append(el('h2', '', 'Changes'));
-      if (all.length) { const r = el('div', 'acts'); for (const [t, yes] of [['Accept all', true], ['Reject all', false]]) { const b = el('button', 'soft', t); b.onclick = () => { mark(true); [...page_.querySelectorAll('ins,del')].forEach(e => settle_(e, yes)); touched(); panel(); }; r.append(b); } box.append(r); }
-      for (const l of paired_(all).slice(0, 200)) {
-        const e = l[0], k = el('div', 'change ' + (l[1] ? 'both' : e.tagName.toLowerCase())), go = l.map(x => el('button', `quote ${x.tagName === 'INS' ? 'new' : 'old'}`, x.textContent.replace(/\u200b/g, '').trim().slice(0, 90) || 'Space')), a = el('div', 'links');
-        for (const g of go) g.onclick = () => { e.scrollIntoView({ behavior: smooth(), block: 'center' }); e.classList.add('flash'); setTimeout(() => e.classList.remove('flash'), 1200); };
-        for (const [t, yes] of [['Accept', true], ['Reject', false]]) { const b = el('button', yes ? 'plain' : 'plain away', t); b.onclick = () => { mark(true); l.forEach(x => settle_(x, yes)); touched(); panel(); }; a.append(b); }
-        k.dataset.hue = hue(e.dataset.by || '');
-        k.append(el('span', 'small author', `${l[1] ? 'Replaced' : e.tagName === 'INS' ? 'Added' : 'Deleted'} by ${e.dataset.by || 'someone'}${e.dataset.at ? `, ${when(Date.parse(e.dataset.at) / 1000)}` : ''}`), ...go, a);
-        box.append(k);
-      }
+      if (all.length) { const r = el('div', 'acts'); for (const [t, yes] of [['Accept all', true], ['Reject all', false]]) { const b = el('button', 'soft', t); b.onclick = () => { mark(true); [...page_.querySelectorAll('ins:not([data-ai]),del:not([data-ai])')].forEach(e => settle_(e, yes)); touched(); panel(); }; r.append(b); } box.append(r); }
+      box.append(...paired_(all).slice(0, 200).map(l => card_(l, true)));
+      if (refine_shut.has(doc.id) && page_.querySelector('[data-ai]')) { const b = el('button', 'soft', 'Show AI refine'); b.onclick = refine_show; box.append(el('h2', '', 'AI refine'), b); }
     }
   }
+  // The words of a change, without new words that the model suggests inside it.
+  const worded_ = x => { if (!x.dataset.ai && x.querySelector('ins[data-ai]')) { x = x.cloneNode(true); x.querySelectorAll('ins[data-ai]').forEach(i => i.remove()); } return x.textContent.replace(/\u200b/g, '').trim(); };
+  // One change with its old and new words. `who` says who made it.
+  function card_(l, who) {
+    const e = l[0], k = el('div', 'change ' + (l[1] ? 'both' : e.tagName.toLowerCase())), go = l.map(x => el('button', `quote ${x.tagName === 'INS' ? 'new' : 'old'}`, worded_(x).slice(0, 90) || 'Space')), a = el('div', 'links');
+    for (const g of go) g.onclick = () => { e.scrollIntoView({ behavior: smooth(), block: 'center' }); l.forEach(x => x.classList.add('flash')); setTimeout(() => l.forEach(x => { x.classList.remove('flash'); if (!x.className) x.removeAttribute('class'); }), 1200); };
+    for (const [t, yes] of [['Accept', true], ['Reject', false]]) { const b = el('button', yes ? 'plain' : 'plain away', t); b.onclick = () => { mark(true); l.forEach(x => settle_(x, yes)); touched(); panel(); }; a.append(b); }
+    if (who) { k.dataset.hue = hue(e.dataset.by || ''); k.append(el('span', 'small author', `${l[1] ? 'Replaced' : e.tagName === 'INS' ? 'Added' : 'Deleted'} by ${e.dataset.by || 'someone'}${e.dataset.at ? `, ${when(Date.parse(e.dataset.at) / 1000)}` : ''}`)); }
+    k.append(...go, a);
+    return k;
+  }
+  const own_marks = () => [...page_.querySelectorAll('ins:not([data-ai]),del:not([data-ai])')].filter(e => !e.parentElement.closest('ins,del'));
+  // ---- The suggestions of the model have a box of their own at the foot of the right side, apart from comments and the changes of people.
+  // Closing it leaves them in the text. Refine without a selection, or Review, shows it again.
+  const refine_shut = new Set();
+  const refine_marks = () => [...page_.querySelectorAll('ins[data-ai],del[data-ai]')].filter(e => !e.parentElement.closest('[data-ai]'));
+  function refine_() {
+    const box = $('p-refine'), list = $('p-refine-list'), all = refine_shut.has(doc.id) ? [] : paired_(refine_marks()), was = list.scrollTop;
+    box.hidden = !all.length;
+    $('p-refine-n').textContent = all.length || '';
+    list.replaceChildren(...all.slice(0, 200).map(l => card_(l)));
+    list.scrollTop = was;
+  }
+  function refine_show() { refine_shut.delete(doc.id); low_open(); panel(); }
+  $('p-refine-x').onclick = () => { refine_shut.add(doc.id); panel(); };
+  for (const [id, yes] of [['p-refine-all', true], ['p-refine-none', false]]) $(id).onclick = () => { mark(true); refine_marks().forEach(e => settle_(e, yes)); touched(); panel(); };
   // The name stays below the list, however long that is.
   function named() {
     const low = localStorage.noname === 'yes', b = $('w-fold');
@@ -3589,7 +3616,7 @@ const Papers = (() => {
   // Words that one person deleted and the new ones right after them are one change.
   function paired_(all) {
     const out = [];
-    for (const e of all) { const p = out.at(-1); if (p && !p[1] && e.tagName === 'INS' && p[0].tagName === 'DEL' && p[0].dataset.by === e.dataset.by && next_(p[0], 'nextSibling') === e) p.push(e); else out.push([e]); }
+    for (const e of all) { const p = out.at(-1); if (p && !p[1] && e.tagName === 'INS' && p[0].tagName === 'DEL' && p[0].dataset.by === e.dataset.by && p[0].dataset.ai === e.dataset.ai && next_(p[0], 'nextSibling') === e) p.push(e); else out.push([e]); }
     return out;
   }
   function settle_(e, yes) {
@@ -3877,7 +3904,7 @@ const Papers = (() => {
   }
   // One place gets its new words in the way the paper is written now: tracked, in the color of a revision, or plainly.
   function swap_(h, text) {
-    const r = range_(h), s = getSelection(), own = doc.track && h.parts.every(([n]) => n.parentElement.closest(mineTag('ins')));
+    const r = range_(h), s = getSelection(), own = doc.track && h.parts.every(([n]) => n.parentElement.closest(held_('ins')));
     if (doc.track && !own) {
       strike_(r);
       if (text) { s.collapse(r.endContainer, r.endOffset); typed_(text); }
