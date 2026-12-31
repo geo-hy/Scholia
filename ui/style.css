@@ -410,3 +410,4 @@ html:lang(zh-CN) #p-page .refs.blank::after{content:"文稿中引用的文献会
 #p-ai.busy{color:var(--accent);animation:busy_ 1.6s ease-in-out infinite}@keyframes busy_{50%{opacity:.45}}@media (prefers-reduced-motion:reduce){#p-ai.busy{animation:none}}
 #ai-box .manner>.go,#ai-box .manner>.soft{justify-self:start}
 .change.both .quote.old{background:#F4E2DC;color:#8A4534;text-decoration:line-through}.change.both .quote.new{background:#E4ECDA;color:#33471F}
+#ver{margin:4px 0 0 7px;font-size:12px;font-weight:500;letter-spacing:0;color:var(--muted);font-variant-numeric:tabular-nums}#ver:empty{display:none}

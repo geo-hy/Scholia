@@ -672,7 +672,7 @@ function newest() {
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
 let VERSION = '';
-invoke('version').then(v => { VERSION = String(v || ''); }, () => {});
+invoke('version').then(v => { VERSION = String(v || ''); $('ver').textContent = VERSION; $('ver').title = `Version ${VERSION}`; }, () => {});
 // ---- A newer version. The app looks for one at the start and a few times a day, says so quietly, and changes nothing until it is told to.
 let next_ = null, part_ = null;
 async function look_new(asked) {

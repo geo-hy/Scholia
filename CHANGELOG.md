@@ -2,12 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
-## 2026-12-31, version 0.27.0: polish text with Gemini, and Replace works again
+## 2026-12-31, version 0.27.1: polish text with Gemini, and Replace works again
 
 - Write: select text and press Polish. Gemini 4 Neon improves the language, and each change comes as a suggestion to accept or reject. Citations, equations and numbers stay as they are: a paragraph in which one would change is left alone.
 - Polishing needs your own Gemini API key. If there is none yet, a small window leads to the place for it under Settings and back to the paper. The key is kept in the system keychain. Effort is Low, or Medium if you choose it.
 - Review: a word that was replaced by another is one change, with one Accept and one Reject.
 - Find and replace: Replace and Replace all did nothing since version 0.21.0. They work again.
+- The version of the app stands next to its name at the top left.
 
 ## 2026-12-31, version 0.26.0: highlights, and a list of shortcuts at hand
 
