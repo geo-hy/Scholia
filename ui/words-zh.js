@@ -1529,4 +1529,26 @@ Keep PDFs and slides with your papers ⇒ 把 PDF 和幻灯片与文稿放在一
 Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right. ⇒ 在“写作与绘图”中点“打开文件”，或把电脑上的文件拖到文件夹上。点一下文件，就能在右侧阅读。
 Updates inside the app ⇒ 应用内更新
 When a newer version is out, it says so at the bottom left. Press it to see what changed and to update. ⇒ 有新版本时，左下角会出现提示。点一下可以查看更新内容并更新。
+
+Keyboard shortcuts ⇒ 键盘快捷键
+Put the format on other text ⇒ 把格式用到其他文字
+Paragraphs ⇒ 段落
+Heading 1, 2, 3 ⇒ 一、二、三级标题
+Numbered list ⇒ 编号列表
+Indent, or take it back ⇒ 缩进 / 取消缩进
+Suggesting on or off ⇒ 打开或关闭修订模式
+Zoom in, zoom out, 100% ⇒ 放大、缩小、100%
+Close what is in front ⇒ 关闭当前页面
+This list ⇒ 显示本列表
+App ⇒ 应用
+Save as ⇒ 另存为
+Bold ({}) ⇒ 加粗（{}）
+Italic ({}) ⇒ 斜体（{}）
+Superscript ({}) ⇒ 上标（{}）
+Subscript ({}) ⇒ 下标（{}）
+Equation ({}) ⇒ 公式（{}）
+Cite a work from Zotero ({}) ⇒ 引用 Zotero 中的文献（{}）
+Undo ({}) ⇒ 撤销（{}）
+Redo ({}) ⇒ 重做（{}）
+In a paper, Command and / shows all of them, such as Command and . for superscript. On Windows use Ctrl. ⇒ 在文稿中按 Command 和 / 可查看全部快捷键，例如 Command 和 . 是上标。Windows 上用 Ctrl。
 `;

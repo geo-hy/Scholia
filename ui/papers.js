@@ -1,5 +1,6 @@
 // Writing papers: the list, the page, templates, citations from Zotero, tracked changes, and the ways out to Word, LaTeX and mail.
 const Papers = (() => {
+  const MAC = /Mac/.test(navigator.platform);
   let list = [], own_ = [], doc = null, dirty = false, saving_ = null, caret = null, side = 'checks', past = [], ahead = [], stamp = 0, hits = [], asked_ = '', changedNow = false;
   const page_ = $('p-page');
   const now = () => Math.floor(Date.now() / 1000), read64 = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result.slice(r.result.indexOf(',') + 1)); r.onerror = () => no(`${f.name} could not be read.`); r.readAsDataURL(f); });
@@ -2508,7 +2509,19 @@ const Papers = (() => {
   }
   page_.addEventListener('keydown', e => {
     if (!(e.metaKey || e.ctrlKey)) { if (e.key === 'Tab' && !e.altKey && !e.isComposing && !final_ && !getSelection().anchorNode?.parentElement?.closest('td,th')) { e.preventDefault(); indent_(!e.shiftKey); return; } if (e.key === 'Tab') { const c = getSelection().anchorNode?.parentElement?.closest('td'); if (c) { e.preventDefault(); const all = [...c.closest('table').querySelectorAll('td')], n = all[all.indexOf(c) + (e.shiftKey ? -1 : 1)]; if (n) getSelection().collapse(n, 0); } } return; }
-    const k = e.key.toLowerCase();
+    if (e.getModifierState('AltGraph')) return;
+    const k = e.key.toLowerCase(), c = e.code, go_ = f => { e.preventDefault(); f(); };
+    if (e.altKey) {
+      const h = { Digit0: 'p', Digit1: 'h2', Digit2: 'h3', Digit3: 'h4' }[c];
+      if (h && !e.shiftKey) go_(() => restyle(h));
+      else if (c === 'KeyE') go_(() => $('p-eq').click());
+      else if (c === 'KeyR') go_(() => $('p-cite').click());
+      return;
+    }
+    if (c === 'Period' && !e.shiftKey) return go_(() => act('superscript'));
+    if (c === 'Comma' && !e.shiftKey) return go_(() => act('subscript'));
+    if (e.shiftKey && (c === 'Digit7' || c === 'Digit8')) return go_(() => list_(c === 'Digit7' ? 'ol' : 'ul'));
+    if (k === 'y' && !MAC) return go_(() => step(ahead, past));
     if (k === 'z') { e.preventDefault(); e.shiftKey ? step(ahead, past) : step(past, ahead); }
     if (e.key === 'Enter') { e.preventDefault(); new_page(e.shiftKey); }
     if (k === 'b' || k === 'i') { e.preventDefault(); act(k === 'b' ? 'bold' : 'italic'); }
@@ -2581,8 +2594,42 @@ const Papers = (() => {
     $('p-style').textContent = { H1: 'Title', H2: 'Heading 1', H3: 'Heading 2', H4: 'Heading 3', LI: 'List', FIGCAPTION: 'Caption' }[h?.tagName] || 'Text';
     for (const [id, c] of [['p-b', 'bold'], ['p-i', 'italic'], ['p-sup', 'superscript'], ['p-sub', 'subscript']]) $(id).setAttribute('aria-pressed', document.queryCommandState(c));
   }
-  function back_() { page_.focus(); if (caret && page_.contains(caret.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(caret); } else getSelection().collapse(page_.lastElementChild, 0); }
-  function act(cmd, v) { back_(); mark(true); document.execCommand('styleWithCSS', false, false); document.execCommand(cmd, false, v); touched(); }
+  // The number of a caption cannot be written in. A selection that was pulled a little into it is cut down by WebKit to that part of the number
+  // as soon as it is set again, so its end is put at the first words of the caption instead.
+  const no_of = n => (n.nodeType === 3 ? n.parentElement : n)?.closest?.('.num');
+  function off_number(r, whole) {
+    let a = no_of(r.startContainer);
+    const z = no_of(r.endContainer);
+    if (r.collapsed || (a && a === z)) return false;
+    // With `whole` the number is left out too when all of one caption is chosen.
+    if (whole && !a) { const c = (r.endContainer.nodeType === 3 ? r.endContainer.parentElement : r.endContainer).closest('figcaption'), n = c?.querySelector('.num'); if (n && c.contains(r.startContainer) && r.comparePoint(n, 0) === 0 && !z) a = n; }
+    if (!a && !z) return false;
+    if (a) {
+      const w = document.createTreeWalker(a.closest('figcaption,p,td') || page_, NodeFilter.SHOW_TEXT);
+      let t;
+      while ((t = w.nextNode())) if (!a.contains(t) && a.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING) break;
+      t ? r.setStart(t, 0) : r.setStartAfter(a);
+    }
+    if (z) r.setEndBefore(z);
+    return true;
+  }
+  document.addEventListener('mouseup', () => setTimeout(() => {
+    const s = getSelection();
+    if (!doc || !s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode) || !page_.contains(s.focusNode)) return;
+    const r = s.getRangeAt(0).cloneRange();
+    if (off_number(r)) { s.removeAllRanges(); s.addRange(r); }
+  }));
+  function back_() { page_.focus(); if (caret && page_.contains(caret.startContainer)) { off_number(caret); const s = getSelection(); s.removeAllRanges(); s.addRange(caret); } else getSelection().collapse(page_.lastElementChild, 0); }
+  function act(cmd, v) {
+    if (caret && page_.contains(caret.startContainer)) off_number(caret, true);
+    back_(); mark(true);
+    // The numbers of captions keep the weight that the journal gives them.
+    const bold = cmd === 'bold' ? [...page_.querySelectorAll('.num')].filter(n => n.closest('b,strong')) : [];
+    document.execCommand('styleWithCSS', false, false);
+    document.execCommand(cmd, false, v);
+    for (const n of bold) if (n.isConnected && !n.closest('b,strong')) { const b = document.createElement('b'); n.before(b); b.append(n); }
+    touched();
+  }
   // Lists are made here and not by the browser: WebKit puts the list inside the paragraph, and such a paragraph falls apart when it is read again.
   function list_(tag) {
     back_();
@@ -3697,12 +3744,27 @@ const Papers = (() => {
     $('inkd').showModal();
   }
   $('p-stop').onclick = () => mode(final_ && doc.track ? 'track' : doc.pen ? 'rev' : 'edit');
+  // The shortcuts: what they do, the keys, and the button that does the same. Windows has Ctrl for Command and Alt for Option.
+  const KEYS = [
+    ['Text'], ['Bold', '⌘B', 'p-b'], ['Italic', '⌘I', 'p-i'], ['Superscript', '⌘.', 'p-sup'], ['Subscript', '⌘,', 'p-sub'], ['Copy the format', '⌥⌘C'], ['Put the format on other text', '⌥⌘V'],
+    ['Paragraphs'], ['Text', '⌥⌘0'], ['Heading 1, 2, 3', '⌥⌘1, 2, 3'], ['Numbered list', '⇧⌘7'], ['Bullets', '⇧⌘8'], ['Indent, or take it back', 'Tab, ⇧Tab'], ['Page break', '⌘↩'], ['Blank page', '⇧⌘↩'],
+    ['Paper'], ['Equation', '⌥⌘E', 'p-eq'], ['Cite a work from Zotero', '⌥⌘R', 'p-cite'], ['Comment', '⌥⌘M'], ['Suggesting on or off', '⇧⌘E'], ['Find and replace', '⌘F'],
+    ['App'], ['Undo', '⌘Z', 'p-undo'], ['Redo', '⇧⌘Z', 'p-redo'], ['Save', '⌘S'], ['Save as', '⇧⌘S'], ['Zoom in, zoom out, 100%', '⌘+, ⌘−, ⌘0'], ['Close what is in front', '⌘W'], ['This list', '⌘/'],
+  ];
+  const keyed = k => MAC ? k : k.replace('⇧⌘Z', 'Ctrl+Y').replace(/⌥/g, 'Alt+').replace(/⇧/g, 'Shift+').replace(/((?:Alt\+|Shift\+)*)⌘/g, 'Ctrl+$1').replace(/↩/g, 'Enter');
+  for (const [t, k, id] of KEYS) if (id) $(id).title = `${t} (${keyed(k)})`;
+  function keys_() {
+    $('key-list').replaceChildren(...KEYS.flatMap(([t, k]) => k ? [el('dt', '', t), el('dd', '', keyed(k))] : [el('h2', '', t)]));
+    if (!$('keys').open) $('keys').showModal();
+  }
+  $('key-no').onclick = () => $('keys').close();
   $('p-less').onclick = () => bigger(-1);
   $('p-more').onclick = () => bigger(1);
   $('p-zoom').onclick = () => menu($('p-zoom'), '', [['0', 'Fit the window'], ...[.75, 1, 1.25, 1.5, 2].map(z => [String(z), `${z * 100}%`])], String(scale), z => zoom(+z));
   addEventListener('keydown', e => {
     if (!doc || page !== 'papers' || !(e.metaKey || e.ctrlKey) || e.altKey || document.querySelector('dialog[open]')) return;
-    const go_ = { s: e.shiftKey ? () => MORE.as().catch(e => say(String(e), true)) : store_, '=': () => bigger(1), '+': () => bigger(1), '-': () => bigger(-1), 0: () => zoom(1), f: find_open }[e.key.toLowerCase()];
+    if (e.shiftKey && e.key.toLowerCase() === 'e' && !final_) { e.preventDefault(); return mode(doc.track ? 'edit' : 'track'); }
+    const go_ = { '/': keys_, s: e.shiftKey ? () => MORE.as().catch(e => say(String(e), true)) : store_, '=': () => bigger(1), '+': () => bigger(1), '-': () => bigger(-1), 0: () => zoom(1), f: find_open }[e.key.toLowerCase()];
     if (go_) { e.preventDefault(); go_(); }
   });
   $('p-back').onclick = () => go('papers');
@@ -3885,7 +3947,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

@@ -1711,6 +1711,7 @@ const GUIDE = [
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
 const NEWS = { id: '0.25', items: [
+  ['papers', 'Keyboard shortcuts', 'In a paper, Command and / shows all of them, such as Command and . for superscript. On Windows use Ctrl.'],
   ['folder', 'Keep PDFs and slides with your papers', 'Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right.'],
   ['accounts', 'Updates inside the app', 'When a newer version is out, it says so at the bottom left. Press it to see what changed and to update.'],
   ['accounts', 'App in Chinese', 'Choose English or 中文 under Settings, Language. Papers and mail stay in their own language.'],
@@ -1738,7 +1739,7 @@ function guide(all) {
     b.type = 'button';
     x.append(el('b', '', t), el('span', '', d));
     b.append(icon(k), x);
-    b.onclick = () => { $('tour').close(); if (k === 'search') return $('find').focus(); group = null; go(k); };
+    b.onclick = () => { $('tour').close(); if (k === 'search') return $('find').focus(); if (t === 'Keyboard shortcuts') return Papers.keys(); group = null; go(k); };
     return b;
   }));
   $('u-all').hidden = all;

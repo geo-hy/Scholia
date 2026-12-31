@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.25.2: bold in captions, and keyboard shortcuts
+
+- Write: making the words of a caption bold no longer jumps to the number of the figure when the selection touched that number. The number keeps its own weight.
+- Write: shortcuts for superscript (⌘.), subscript (⌘,), headings (⌥⌘1 to 3), text (⌥⌘0), lists (⇧⌘7 and ⇧⌘8), equations (⌥⌘E), citations (⌥⌘R) and suggesting (⇧⌘E). On Windows, Ctrl and Alt. ⌘/ shows all of them.
+
 ## 2026-12-31, version 0.25.1: Figure comes first under Insert
 
 - Write, Insert: Figure stands first, and Draw a figure second.
