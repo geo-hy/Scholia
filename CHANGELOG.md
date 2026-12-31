@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.22.0: move sections in the outline
+
+- Drag a section in the Outline to move it among those of its level, with its text, figures and the sections below it. A right click offers Move up and Move down, and so do Option and the arrow keys. Undo brings the old order back.
+- The numbers follow: those of sections, figures, tables and equations, numbered citations, and the places in the text that name them, such as "Section 3.2" or "Figs 1 and 2".
+- The Outline shows the numbers of the sections.
+- Change the template: headings such as Introduction, Discussion and Methods stay also when nothing is written under them yet. Before, empty ones were left out without a word. What is still left out, or has no heading in the new journal, is named before you agree.
+
 ## 2026-12-31, version 0.21.2: one way to replace a picture
 
 - The button that floated over pictures in a paper is gone, as it covered part of the figure. "Replace the picture…" is in the right-click menu, and pasting over a chosen picture still replaces it.

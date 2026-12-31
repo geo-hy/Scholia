@@ -604,7 +604,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.21';
+const VERSION = '0.22';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -1603,7 +1603,8 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.21', items: [
+const NEWS = { id: '0.22', items: [
+  ['papers', 'Move sections', 'Drag a section in the Outline to another place of its level. Numbers of sections, figures and tables follow, also where the text names them.'],
   ['papers', 'Change the journal', 'Under Page, press Change the template. Sections, styles, citations and limits follow the new journal, and your words stay.'],
   ['papers', 'Replace a picture', 'Right-click a picture in a paper, or choose it and paste. Its number, caption and width stay.'],
   ['papers', 'Copy the format', 'Press the brush beside Undo and then choose other text. Press it twice to use it more than once.'],

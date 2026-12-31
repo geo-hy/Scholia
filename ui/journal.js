@@ -80,7 +80,7 @@ const JOURNAL = (() => {
 
   // `row` makes the piece of page for a row of the template. `o`: map (styles of the journal's file), own (paragraphs carry a style), extra (styles for authors and so on), order (false keeps the order), numbered.
   function build(kids, rows, o) {
-    const src = parts(kids, o.guess !== false), t = places(rows), list = [], note = { left: [], ends: [], fresh: [], also: [] };
+    const src = parts(kids, o.guess !== false), t = places(rows), list = [], note = { left: [], ends: [], fresh: [], also: [], out: [], bare: [] };
     const heads = src.out.filter(s => s.head).map(s => s.name), typed = heads.filter(h => NUMBER.test(h)).length > Math.max(1, heads.length / 3);
     const el_ = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
     const made = r => { const d = document.createElement('template'); d.innerHTML = o.row(r); return d.content.firstElementChild; };
@@ -170,15 +170,17 @@ const JOURNAL = (() => {
       }
       return { list, note };
     }
-    const T = t.out, find = k => T.find(p => p.key === k), used = new Map(T.map(p => [p, []])), mine = src.out.filter(full), home = new Map();
+    const T = t.out, find = k => T.find(p => p.key === k), used = new Map(T.map(p => [p, []])), begun = src.out.some(full), home = new Map();
+    // A heading of the text stays also when nothing is written under it yet: Introduction, Methods, and those of the person's own.
+    const mine = src.out.filter(s => full(s) || begun && s.head && (!s.key || MAIN.has(s.key)));
     const into = { intro: ['intro', 'main'], main: ['main', 'intro'], dataAv: ['dataAv', 'allAv'], codeAv: ['codeAv', 'allAv'], allAv: ['allAv', 'dataAv'], funding: ['funding', 'ack'], refs: ['refs'] };
     const free = [];
     for (const s of mine) {
       const p = s.key && s.key !== 'any' && (into[s.key] || [s.key]).map(find).find(Boolean);
-      if (p) { used.get(p).push(s); home.set(s, p); } else free.push(s);
+      if (p) { used.get(p).push(s); home.set(s, p); if (s.head && !p.head && !p.lead && !p.part) note.bare.push(s.name.replace(NUMBER, '').replace(/[:.]$/, '')); } else free.push(s);
     }
-    // A heading of the person's own without text yet stays as well.
-    for (const s of src.out) if (!mine.includes(s) && s.head && !s.key) free.push(s);
+    for (const s of src.out) if (!mine.includes(s) && s.head) { if (!s.key) free.push(s); else if (!(into[s.key] || [s.key]).some(find)) note.out.push(s.name.replace(NUMBER, '').replace(/[:.]$/, '')); }
+    const line_ = () => { const e = el_('p'); e.append(el_('br')); return wear(e, o.map?.text); };
     const extra = new Map(T.map(p => [p, []])), ends = [], tops = [], start_ = [...T].reverse().find(p => FRONT.has(p.key)), i_ = p => T.indexOf(p), M = find('methods'), src_m = src.out.findIndex(s => s.key === 'methods'), next_ = find('results') || find('discussion'), early = M && next_ && i_(M) < i_(next_);
     const METHOD = /^(\d[\d.]* )?(data|datasets?|materials?|study (area|site|region)s?|sites?|models?|experiments?|statistic|observations?|measurements?|simulations?|set-?up|uncertaint)/i;
     for (const s of src.out.filter(s => free.includes(s))) {
@@ -194,8 +196,8 @@ const JOURNAL = (() => {
       // Where the text has free headings, results and discussion are at home.
       if (s.key && !(find('any') && /^(results|discussion|both|conclusions|data)$/.test(s.key))) note.left.push(s.name.replace(NUMBER, ''));
     }
-    const some = mine.some(s => MAIN.has(s.key)), pics = kids.some(e => e.matches?.('figure,table') || e.querySelector?.('img'));
-    const whole = s => { const back = !MAIN.has(s.key); return [head(s.head || Object.assign(el_('h2'), { textContent: s.name }), 'h2', o.map?.h2, back), ...body(s), ...(s.list ? [s.list] : []), ...text(s.tail || [])]; };
+    const some = mine.some(s => MAIN.has(s.key) && full(s)), pics = kids.some(e => e.matches?.('figure,table') || e.querySelector?.('img'));
+    const whole = s => { const back = !MAIN.has(s.key); return [head(s.head || Object.assign(el_('h2'), { textContent: s.name }), 'h2', o.map?.h2, back), ...(full(s) ? body(s) : [line_()]), ...(s.list ? [s.list] : []), ...text(s.tail || [])]; };
     for (const s of tops) list.push(...whole(s));
     for (const p of T) {
       const l = used.get(p);
@@ -208,6 +210,7 @@ const JOURNAL = (() => {
           if (given[0] !== first || !first) given.unshift(first = wear(el_('p'), style));
           if (p.part) { first.dataset.part = p.part; const cls = p.row[0].match(/\.(\w+)/)?.[1]; if (cls) given.forEach(e => e.tagName === 'P' && e.classList.add(cls)); } else prefix(first, p.lead);
         }
+        if (!given.length && p.head && p.key !== 'refs') given.push(...(p.body.length ? p.body.map(made) : [line_()]));
         list.push(...given);
         if (p.key === 'refs') { const s = l.find(s => s.list); if (s || !given.some(has)) list.push(refs(s)); for (const x of l) if (x.tail) list.push(...text(x.tail)); }
       } else if (p.key === 'refs') { if (p.head) list.push(made(p.head)); list.push(refs()); }

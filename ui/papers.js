@@ -569,7 +569,9 @@ const Papers = (() => {
     const l = [`The sections, headings, styles, citations and limits will follow ${name}. The words of your text stay as they are.`], say_ = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0];
     if (plan.left.length) l.push(`Kept, although this template has no place for ${plan.left.length > 1 ? 'them' : 'it'}: ${say_(plan.left)}.`);
     if (plan.ends.length) l.push(`Moved to the end, as this template does not ask for ${plan.ends.length > 1 ? 'them' : 'it'}: ${say_(plan.ends)}.`);
+    if (plan.bare.length) l.push(`This journal sets no heading over: ${say_(plan.bare)}.`);
     if (plan.fresh.length) l.push(`New places to fill in: ${say_(plan.fresh)}.`);
+    if (plan.out.length) l.push(`Left out, as nothing is written in ${plan.out.length > 1 ? 'them' : 'it'} and this template does not ask for ${plan.out.length > 1 ? 'them' : 'it'}: ${say_(plan.out)}.`);
     if (plan.also.length) l.push(`This template also has: ${say_(plan.also)}.`);
     const how = await ask(`Change to ${name}`, l.join('\n\n'), 'Change this paper', loose_ ? '' : 'Change a copy');
     if (!how || doc !== d) return;
@@ -1137,7 +1139,7 @@ const Papers = (() => {
     fresh_();
     known_ = NUMBERS.items(page_, facts);
     touched();
-    if (side === 'changes') panel();
+    if (side === 'changes' || side === 'outline') panel();
   }
   let later_ = 0;
   let sending_ = 0;
@@ -1226,6 +1228,148 @@ const Papers = (() => {
     known_ = NUMBERS.items(page_, facts);
     tidy();
     marks_of();
+  }
+  // ---- Sections. In the outline a section can be moved among those of its level, with all that is in it. The numbers of sections, and the places that name them, follow.
+  const heads_ = () => [...page_.children].filter(e => e.matches('h2,h3,h4'));
+  const typed_no = h => NUMBERS.read(h).text.match(/^(\s*)(\d+(?:\.\d+)*)(?=\.?\s+\S)/);
+  // The number of each heading: written in it, or set by the look of the paper.
+  function section_nos() {
+    const out = new Map(), n = [0, 0, 0], auto = page_.classList.contains('numbered');
+    for (const h of heads_()) {
+      const m = typed_no(h), k = h.tagName[1] - 2;
+      if (m) { out.set(h, m[2]); continue; }
+      if (!auto || h.matches('h2.plain')) continue;
+      n[k]++; n.fill(0, k + 1);
+      if (n[0] || k === 0) out.set(h, n.slice(0, k + 1).join('.'));
+    }
+    return out;
+  }
+  // A heading with all that belongs to it.
+  function section_of(h) {
+    const out = [h];
+    for (let e = h.nextElementSibling; e && !e.matches('h1,.refs') && !(e.matches('h2,h3,h4') && e.tagName <= h.tagName); e = e.nextElementSibling) out.push(e);
+    return out;
+  }
+  // The sections of the same level under the same heading, in their order.
+  function level_of(h) {
+    const all = heads_(), i = all.indexOf(h), out = [h];
+    for (let k = i - 1; k >= 0 && all[k].tagName >= h.tagName; k--) if (all[k].tagName === h.tagName) out.unshift(all[k]);
+    for (let k = i + 1; k < all.length && all[k].tagName >= h.tagName; k++) if (all[k].tagName === h.tagName) out.push(all[k]);
+    return i < 0 ? [] : out;
+  }
+  const SECTION = /(\b(?:sub)?sections?|\bsect?s?\.|§§?|第)\s*(?=\d)/gi, NEXT_ = /^\s*(?:,\s*(?:and\s+|or\s+)?|and\s+|or\s+|&\s*|–|-|to\s+|through\s+|[、和至])\s*(?=\d)/;
+  // Gives the names of sections in the text their new numbers.
+  function rename_sections(to) {
+    for (const e of page_.querySelectorAll('p,li,td,figcaption,h2,h3,h4')) {
+      if (e.closest('.refs') || e.querySelector('p,li') || !/sect?|§|第/i.test(e.textContent)) continue;
+      const m = NUMBERS.read(e), found = [];
+      for (const x of m.text.matchAll(SECTION)) {
+        // The sections of another text are not ours.
+        if (/(supplementary|supporting(\s+information)?|appendix|SI)\s*$/i.test(m.text.slice(0, x.index))) continue;
+        const l = [], many = /s\.?\s*$|§§/i.test(x[0]);
+        let i = x.index + x[0].length;
+        for (;;) {
+          const n = m.text.slice(i).match(/^\d+(?:\.\d+)*/)?.[0];
+          if (!n || l.length && !many && !n.includes('.')) break;
+          l.push([i, i + n.length, n]);
+          i += n.length;
+          const s = m.text.slice(i).match(NEXT_);
+          if (!s) break;
+          i += s[0].length;
+        }
+        const after = m.text.slice(l.at(-1)?.[1] ?? i);
+        if (x[1] === '第' ? !/^\s*节/.test(after) : /^\s*(of|in)\s+(the\s+)?(ref|suppl|supporting|appendix|SI\b|[A-Z])/.test(after)) continue;
+        found.push(...l);
+      }
+      for (const [a, z, n] of found.reverse()) if (to.has(n)) NUMBERS.put(NUMBERS.read(e), a, z, to.get(n));
+    }
+  }
+  // `at` is the place among the sections of its level.
+  function move_section(h, at) {
+    const l = level_of(h), from = l.indexOf(h);
+    if (from < 0 || final_ || at === from || at < 0 || at >= l.length) return false;
+    mark(true);
+    renumber();
+    const old = section_nos(), slots = l.filter(typed_no).map(x => typed_no(x)[2]), piece = section_of(h);
+    if (at < from) l[at].before(...piece); else section_of(l[at]).at(-1).after(...piece);
+    // Numbers that are written in the headings stay in their order, and take those below along.
+    level_of(h).filter(typed_no).forEach((x, i) => {
+      const was = typed_no(x)[2], now = slots[i];
+      if (was !== now) for (const y of section_of(x).filter(y => y.matches('h2,h3,h4'))) { const m = typed_no(y); if (m && (m[2] === was || m[2].startsWith(was + '.'))) NUMBERS.put(NUMBERS.read(y), m[1].length, m[1].length + m[2].length, now + m[2].slice(was.length)); }
+    });
+    const now = section_nos(), to = new Map();
+    // A number that two headings have says nothing.
+    const twice = [...old.values()].filter((n, i, a) => a.indexOf(n) !== i);
+    for (const [x, n] of old) if (now.get(x) && now.get(x) !== n && !twice.includes(n)) to.set(n, now.get(x));
+    if (to.size) rename_sections(to);
+    const s = getSelection(), q = document.createRange();
+    q.selectNodeContents(h); q.collapse(true);
+    s.removeAllRanges(); s.addRange(q); caret = q.cloneRange();
+    touched(); renumber(); format(); count_();
+    return true;
+  }
+  function outline_(box) {
+    const nos = section_nos(), rows = [], can = !final_ && page_.isContentEditable;
+    for (const h of page_.querySelectorAll('h1,h2,h3,h4')) {
+      const b = el('button', 'line-to ' + h.tagName.toLowerCase()), n = !typed_no(h) && nos.get(h);
+      b.type = 'button';
+      if (n) b.append(el('span', 'no_', n));
+      b.append(text_(h).trim() || 'Title');
+      b.onclick = () => h.scrollIntoView({ behavior: smooth(), block: 'start' });
+      rows.push([h, b]);
+      box.append(b);
+      const l = can && h.parentElement === page_ ? level_of(h) : [];
+      if (l.length < 2) continue;
+      const i = l.indexOf(h), row = x => rows.find(([y]) => y === x)?.[1];
+      const go = at => { const top = box.scrollTop; if (!move_section(h, at)) return; panel(); box.scrollTop = top; const k = [...page_.querySelectorAll('h1,h2,h3,h4')].indexOf(h), c = box.querySelectorAll('.line-to')[k]; c?.focus({ preventScroll: true }); c?.scrollIntoView({ block: 'nearest' }); h.scrollIntoView({ behavior: smooth(), block: 'center' }); flash_(h); };
+      b.classList.add('can_');
+      b.title = 'Drag to move this section among those of its level';
+      b.onkeydown = e => { const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (d && e.altKey) { e.preventDefault(); go(i + d); } };
+      b.oncontextmenu = e => { e.preventDefault(); menu(b, '', [...(i ? [['up', 'Move up']] : []), ...(i < l.length - 1 ? [['down', 'Move down']] : [])], '', k => go(i + (k === 'up' ? -1 : 1))); place_at($('menu'), new DOMRect(e.clientX, e.clientY, 1, 1)); };
+      b.onpointerdown = e => {
+        if (e.button || e.pointerType === 'touch') return;
+        const y0 = e.clientY;
+        let on = false, at = i, line = null, y = y0, turn = 0;
+        // The rows of a section are those of all its headings.
+        const last = x => { const all = section_of(x).filter(z => z.matches('h2,h3,h4')); return row(all.at(-1)); };
+        const see = () => {
+          const v = box.getBoundingClientRect();
+          if (y < v.top + 24) box.scrollTop -= 6; else if (y > v.bottom - 24) box.scrollTop += 6;
+          const edges = [...l.map(x => row(x).getBoundingClientRect().top), last(l.at(-1)).getBoundingClientRect().bottom];
+          const k = edges.reduce((m, z, j) => Math.abs(z - y) < Math.abs(edges[m] - y) ? j : m, 0);
+          at = k > i ? k - 1 : k;
+          line.hidden = at === i;
+          line.style.top = `${edges[k] - v.top + box.scrollTop}px`;
+          turn = requestAnimationFrame(see);
+        };
+        const move = m => {
+          y = m.clientY;
+          if (on || Math.abs(y - y0) < 5) return;
+          on = true;
+          line = el('i', 'drop_');
+          box.append(line);
+          for (const z of section_of(h)) row(z)?.classList.add('taken_');
+          document.documentElement.classList.add('moving_');
+          see();
+        };
+        const end = ok => {
+          removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', no); removeEventListener('keydown', esc, true);
+          cancelAnimationFrame(turn);
+          if (!on) return;
+          line.remove();
+          document.documentElement.classList.remove('moving_');
+          box.querySelectorAll('.taken_').forEach(z => z.classList.remove('taken_'));
+          // Letting go after a move is not a press on the row.
+          const still = c => { c.stopPropagation(); c.preventDefault(); };
+          addEventListener('click', still, { capture: true, once: true });
+          setTimeout(() => removeEventListener('click', still, true));
+          if (ok) go(at);
+        };
+        const up = () => end(true), no = () => end(false), esc = k => { if (k.key === 'Escape') { k.preventDefault(); k.stopPropagation(); end(false); } };
+        addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', no); addEventListener('keydown', esc, true);
+      };
+    }
+    if (rows.some(([, b]) => b.classList.contains('can_'))) box.append(el('p', 'small tip_', 'Drag a section to move it among those of its level. Numbers of sections, figures and tables follow, also in the text.'));
   }
   function put_name(m, n) { const r = document.createRange(), t = NUMBERS.read(m.el); const i = t.text.indexOf('?', m.a); if (i < 0) return; const g = NUMBERS.range(t, i, i + 1); r.setStart(g.startContainer, g.startOffset); g.deleteContents(); r.insertNode(document.createTextNode(String(n))); m.el.normalize(); }
   // The names in the text have a quiet color, and lead to the figure.
@@ -2966,7 +3110,7 @@ const Papers = (() => {
       if (c.t?.source) { const b = el('button', 'plain', `Rules of ${c.t.name}`); b.onclick = () => invoke('open_link', { url: c.t.source }); box.append(b, el('p', 'small', 'Read on the journal’s pages in December 2026. Check them again before you submit.')); }
     }
     if (side === 'outline') {
-      for (const h of page_.querySelectorAll('h1,h2,h3,h4')) { const b = el('button', 'line-to ' + h.tagName.toLowerCase(), text_(h).trim() || 'Title'); b.onclick = () => h.scrollIntoView({ behavior: smooth(), block: 'start' }); box.append(b); }
+      outline_(box);
     }
     if (side === 'refs') {
       const q = el('input'), off = el('p', 'small'), h = el('div');
