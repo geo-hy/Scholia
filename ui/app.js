@@ -880,7 +880,7 @@ function calendar() {
     box.dataset.day = s;
     box.tabIndex = s === (picked || today) ? 0 : -1;
     box.setAttribute('role', 'button');
-    box.setAttribute('aria-label', `${now ? 'Today, ' : ''}${d.toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${things.children.length ? `, ${things.children.length} items` : ''}`);
+    box.setAttribute('aria-label', `${now ? 'Today, ' : ''}${d.toLocaleDateString(LOC(), { weekday: Tongue.now === 'zh' ? 'short' : 'long', month: 'long', day: 'numeric', year: 'numeric' })}${things.children.length ? `, ${things.children.length} items` : ''}`);
     // Three at most. The list of the day has the rest.
     const many_ = things.children.length;
     if (many_ > 3) { while (things.children.length > 2) things.lastChild.remove(); things.append(el('div', 'rest_', `+${many_ - 2} more`)); }
@@ -936,7 +936,7 @@ function side() {
   if (picked) {
     const list = every.filter(e => days(e).includes(picked)), fest = festivals(picked), back = el('button', 'plain back-to', '‹ Coming up');
     back.onclick = () => pick(picked);
-    box.append(back, el('h1', '', new Date(picked + 'T12:00').toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric' }) + (picked === today ? ', today' : '')));
+    box.append(back, el('h1', '', new Date(picked + 'T12:00').toLocaleDateString(LOC(), { weekday: Tongue.now === 'zh' ? 'short' : 'long', month: 'long', day: 'numeric' }) + (picked === today ? ', today' : '')));
     box.append(...list.map(e => card(e, true)));
     for (const f of fest) {
       const k = el('div', 'card');
@@ -962,7 +962,7 @@ function side() {
     const s = iso(plus(new Date(), i));
     for (const f of festivals(s).filter(f => !f.sort)) { const old = fest.find(x => x[0] === s && x[1] === f.name); old ? old[2].push(LANDS[f.land]) : fest.push([s, f.name, [LANDS[f.land]]]); }
   }
-  box.append(el('h2', '', 'Next holidays'), countries(), ...fest.map(([d, n, c]) => { const k = el('div', 'card'); k.append(el('b', '', n), el('div', '', `${dayName(d)}, ${c.join(', ')}`)); return k; }));
+  box.append(el('h2', '', 'Next holidays'), countries(), ...fest.map(([d, n, c]) => { const k = el('div', 'card'); k.append(el('b', '', n), el('div', '', Tongue.now === 'zh' ? `${dayName(d)} · ${c.map(Tongue.say).join('、')}` : `${dayName(d)}, ${c.join(', ')}`)); return k; }));
 }
 function source(e) {
   const m = view.rows.find(m => same(m, e));
@@ -988,14 +988,14 @@ function beside(at) {
 }
 function day_bubble(at, day) {
   const box = $('bubble');
-  box.replaceChildren(el('h2', '', new Date(day + 'T12:00').toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric' })), ...every.filter(e => days(e).includes(day)).map(e => card(e, true)), ...festivals(day).map(f => { const k = el('div', 'card'); k.append(el('b', '', f.name)); return k; }));
+  box.replaceChildren(el('h2', '', new Date(day + 'T12:00').toLocaleDateString(LOC(), { weekday: Tongue.now === 'zh' ? 'short' : 'long', month: 'long', day: 'numeric' })), ...every.filter(e => days(e).includes(day)).map(e => card(e, true)), ...festivals(day).map(f => { const k = el('div', 'card'); k.append(el('b', '', f.name)); return k; }));
   beside(at);
 }
 let bubble_of = null;
 async function bubble(at, e) {
   const box = $('bubble'), m = view.rows.find(m => same(m, e)), facts = el('dl'), acts = el('div', 'acts'), fact = (k, v) => { if (v) facts.append(el('dt', '', k), typeof v === 'string' ? el('dd', '', v) : v); };
   bubble_of = e;
-  const long = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), last = days(e).at(-1);
+  const long = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString(LOC(), { weekday: Tongue.now === 'zh' ? 'short' : 'long', month: 'long', day: 'numeric', year: 'numeric' }), last = days(e).at(-1);
   fact('When', `${long(e.start)}${last > e.start.slice(0, 10) ? ` to ${long(last)}` : ''}`);
   if (e.start.length >= 16) fact('Time', hours(e) + (e.tz ? ', your time' : ''));
   fact('Repeats', REPEAT.said(e));
@@ -1003,7 +1003,7 @@ async function bubble(at, e) {
   fact('Where', where_(e) || (link ? 'Online' : ''));
   if (link) { const d = el('dd'), b = el('button', 'plain link_', link); b.title = join_name(link); b.onclick = () => join_(link); d.append(b); fact('Link', d); }
   if (pay(e)) fact('Amount', e.amount);
-  if (m) fact('From', `${m.name}${m.name === m.addr ? '' : ` <${m.addr}>`}, ${when(m.date)}`);
+  if (m) { const d = el('dd', 'theirs', `${m.name}${m.name === m.addr ? '' : ` <${m.addr}>`}${Tongue.now === 'zh' ? '，' : ', '}`); d.append(el('span', 'day__', when(m.date))); fact('From', d); }
   else if (e.addr) fact('From', e.addr);
   if (e.about) fact('Note', 'Worked out from earlier payments. The amount and the day can differ.');
   box.replaceChildren(el('h2', '', label(e)), facts);
@@ -1427,7 +1427,7 @@ function attached() {
 // The day and time of an invitation, as the writer sees them.
 function meeting(i) {
   const d = new Date(i.start.length > 10 ? i.start : i.start + 'T12:00'), past = new Date(i.start.length > 10 ? i.start : i.start + 'T23:59') < new Date();
-  return `${d.toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric' })}, ${i.start.length > 10 ? `${i.start.slice(11)} to ${i.end.slice(11)}` : 'all day'}${past ? ' (in the past)' : ''}`;
+  return `${d.toLocaleDateString(LOC(), { weekday: Tongue.now === 'zh' ? 'short' : 'long', month: 'long', day: 'numeric' })}, ${i.start.length > 10 ? `${i.start.slice(11)} to ${i.end.slice(11)}` : 'all day'}${past ? ' (in the past)' : ''}`;
 }
 function edited() { note.touched = true; $('w-saved').textContent = ''; attached(); clearTimeout(saving); saving = setTimeout(keep, 800); }
 function invite_() {
@@ -1838,7 +1838,7 @@ function month_of(from, day, done) {
       b.tabIndex = s === iso(now) ? 0 : -1;
       if (s === today) b.classList.add('today');
       if (s === day) b.setAttribute('aria-current', 'date');
-      b.setAttribute('aria-label', d.toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }));
+      b.setAttribute('aria-label', d.toLocaleDateString(LOC(), { weekday: Tongue.now === 'zh' ? 'short' : 'long', month: 'long', day: 'numeric', year: 'numeric' }));
       b.onclick = () => { box.hidePopover(); from.focus(); done(s); };
       grid.append(b);
     }
@@ -2002,11 +2002,11 @@ const HELLO = {
   zh: ['使用方法', '你可以阅读并修改这篇文稿。内容会自动保存，其他人马上就能看到。', [
     ['p-page', '写作', '点一下正文就可以打字。你增加或删除的内容会标上你的名字，其他人可以选择接受或拒绝。'],
     ['p-note-add', '批注', '先选中文字，再点“批注”。'],
-    ['p-mode', '修订模式', '“修订”会标出你的修改。想直接改、不留标记，就在这里选“编辑”。'],
+    ['p-mode', '修订', '“修订”会标出你的修改。想直接改、不留标记，就在这里选“编辑”。'],
     ['p-people', '谁在线', '正在看这篇文稿的人会显示在这里，名字也会出现在他们正在改的那一行旁边。'],
     ['p-save', '保存副本', '点“保存”可以下载 Word 文件。'],
     ['', '你的名字', '你现在显示为“{name}”。点这里可以修改。'],
-    ['get', '下载 app', 'Mac 版和 Windows 版，还带有邮件、期刊模板和 Zotero。'],
+    ['get', '下载应用', 'Mac 版和 Windows 版，还带有邮件、期刊模板和 Zotero。'],
   ], '知道了', 'English'],
 };
 function hello(on = true) {
@@ -2047,8 +2047,8 @@ let app_ = null;
 const GET = {
   en: { title: 'Get the app', text: v => `Scholia ${v} for Mac and Windows. It has everything on this page, and your mail, journal templates and Zotero.`, mac: ['Mac', 'Apple or Intel chip'], win: ['Windows', '10 or 11'],
     how: { mac: 'Open the file and drag Scholia to Applications. It is not signed with an Apple certificate yet, so macOS stops it the first time. Open System Settings, Privacy & Security, and press Open Anyway.', win: 'Run the file. If a blue window appears, press More info, then Run anyway.' }, then: 'To open this paper in the app: Write, New folder, Open a shared folder, and paste this link.', copy: 'Copy the link', no: 'Close' },
-  zh: { title: '下载 app', text: v => `Scholia ${v}，有 Mac 版和 Windows 版。除了网页上的功能，还有邮件、期刊模板和 Zotero。`, mac: ['Mac', 'Apple 或 Intel 芯片'], win: ['Windows', '10 或 11'],
-    how: { mac: '打开文件，把 Scholia 拖到“应用程序”。它还没有 Apple 签名，第一次打开会被拦下。请到“系统设置”的“隐私与安全性”里点“仍要打开”。', win: '运行文件。如果出现蓝色窗口，点“更多信息”，再点“仍要运行”。' }, then: '在 app 里打开这篇文稿：点 Write，再点 New folder，选 Open a shared folder，粘贴这个链接。', copy: '复制链接', no: '关闭' },
+  zh: { title: '下载应用', text: v => `Scholia ${v}，有 Mac 版和 Windows 版。除了网页上的功能，还有邮件、期刊模板和 Zotero。`, mac: ['Mac', 'Apple 或 Intel 芯片'], win: ['Windows', '10 或 11'],
+    how: { mac: '打开文件，把 Scholia 拖到“应用程序”。它还没有 Apple 签名，第一次打开会被拦下。请到“系统设置”的“隐私与安全性”里点“仍要打开”。', win: '运行文件。如果出现蓝色窗口，点“更多信息”，再点“仍要运行”。' }, then: '在 Scholia 应用中打开这篇文稿：点“写作与绘图”→“新建文件夹”→“打开共享文件夹”，粘贴这个链接。应用是英文界面时，对应 Write & Draw → New folder → Open a shared folder。', copy: '复制链接', no: '关闭' },
 };
 function get_app() {
   const zh = (localStorage.helloLang || (/^zh/i.test(navigator.language) ? 'zh' : 'en')) === 'zh', w = GET[zh ? 'zh' : 'en'], here = /Win/i.test(navigator.platform) ? 'win' : 'mac', box = $('get-list'), how = $('get-how');

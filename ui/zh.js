@@ -17,7 +17,7 @@
     for (const line of window.WORDS_ZH.split('\n')) {
       const at = line.indexOf(' ⇒ ');
       if (at < 0) continue;
-      let en = line.slice(0, at), zh = line.slice(at + 3), m = en.match(/^(.*) @(\S+)$/);
+      let en = line.slice(0, at), zh = line.slice(at + 3).replaceAll('钥匙串', /Win/.test(navigator.platform) ? '凭据管理器' : '钥匙串'), m = en.match(/^(.*) @(\S{2,})$/);
       if (m) en = m[1];
       // "~" lets a short form stand for any name, "#" asks for a number.
       const mark = /^[~#](?=\{)/.test(en) ? en[0] : '';

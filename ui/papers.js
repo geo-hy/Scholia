@@ -583,7 +583,7 @@ const Papers = (() => {
     }
     const o = { map, own: !!files, extra, order: rows && !t.supp ? undefined : false, guess: !doc.main && !t.supp, row: r => row_of(r, !!files) }, plan = JOURNAL.build(kids().map(e => e.cloneNode(true)), rows || [], o).note;
     lazy_(true);
-    const l = [`The sections, headings, styles, citations and limits will follow ${name}. The words of your text stay as they are.`], say_ = a => a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0];
+    const l = [`The sections, headings, styles, citations and limits will follow ${name}. The words of your text stay as they are.`], say_ = a => a.length > 1 ? Tongue.now === 'zh' ? `${a.slice(0, -1).join('、')} 和 ${a.at(-1)}` : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}` : a[0];
     if (plan.left.length) l.push(`Kept, although this template has no place for ${plan.left.length > 1 ? 'them' : 'it'}: ${say_(plan.left)}.`);
     if (plan.ends.length) l.push(`Moved to the end, as this template does not ask for ${plan.ends.length > 1 ? 'them' : 'it'}: ${say_(plan.ends)}.`);
     if (plan.bare.length) l.push(`This journal sets no heading over: ${say_(plan.bare)}.`);
@@ -3670,7 +3670,7 @@ const Papers = (() => {
   bar_.addEventListener('wheel', e => { if (bar_.scrollWidth > bar_.clientWidth && Math.abs(e.deltaY) > Math.abs(e.deltaX)) { bar_.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
   new ResizeObserver(ends_).observe(bar_);
   for (const [id, cmd] of [['p-b', 'bold'], ['p-i', 'italic'], ['p-sup', 'superscript'], ['p-sub', 'subscript']]) $(id).onclick = () => act(cmd);
-  $('p-style').onclick = () => menu($('p-style'), '', [['p', 'Text'], ['h2', 'Heading 1'], ['h3', 'Heading 2'], ['h4', 'Heading 3'], ['h1', 'Title']], '', restyle);
+  $('p-style').onclick = () => menu($('p-style'), '', [['p', 'Text'], ['h1', 'Title'], ['h2', 'Heading 1'], ['h3', 'Heading 2'], ['h4', 'Heading 3']], '', restyle);
   $('p-insert').onmousedown = e => e.preventDefault();
   // Closing a menu puts the caret at the start of the page in some engines, so the place is kept until the last choice is made.
   let mark_at = null;

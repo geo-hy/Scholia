@@ -12,11 +12,11 @@ Home ⇒ 居家
 Other ⇒ 其他
 Inbox ⇒ 收件箱
 Search ⇒ 搜索
-Set aside ⇒ 已搁置
+Set aside ⇒ 已收起
 Papers ⇒ 文稿
 Write & Draw ⇒ 写作与绘图
 Trash ⇒ 回收站
-Network ⇒ 人脉
+Network ⇒ 合作圈
 Contacts ⇒ 通讯录
 Calendar ⇒ 日历
 Drafts ⇒ 草稿
@@ -42,7 +42,7 @@ More ⇒ 更多
 Move… ⇒ 移动…
 All mail from {} ⇒ 来自 {} 的所有邮件
 Sort automatically ⇒ 自动分类
-Needs a reply ⇒ 需要回复
+Needs a reply ⇒ 标为待回复
 Mark as read ⇒ 标为已读
 Move ⇒ 移动
 Move mail from {} ⇒ 移动 {} 的邮件
@@ -54,8 +54,8 @@ Back in Needs your reply. ⇒ 已放回“待回复”。
 all {} messages ⇒ 全部 {} 封邮件
 Sort mail from {} automatically? ⇒ 自动分类 {} 的邮件？
 Your earlier choice for this sender is forgotten. ⇒ 之前为这位发件人选的分类会被取消。
-Move {} from {} to {}? ⇒ 把 {}（{}）移到{}？
-You can put it back from Set aside, under Recently removed. ⇒ 可以在“已搁置”的“最近移除”里放回来。
+Move {} from {} to {}? ⇒ 把来自 {1} 的{0}移到{2}？
+You can put it back from Set aside, under Recently removed. ⇒ 可以在“已收起”的“最近移除”里放回来。
 New mail from {} will go there too. Nothing is deleted from your mailbox. ⇒ {} 以后的新邮件也会放到那里。邮箱里的邮件不会被删除。
 New mail from {} will go there too. Nothing is deleted from your mailbox. {} ⇒ {} 以后的新邮件也会放到那里。邮箱里的邮件不会被删除。{}
 All ⇒ 全部
@@ -78,17 +78,17 @@ Show only People and Research ⇒ 只显示个人来信和科研
 Read it ⇒ 查看
 Dismiss ⇒ 忽略
 your own address {} ⇒ 你自己的地址 {}
-{} put “{}” from {} in Junk, which is under Set aside. To stop that, mark it as not spam on the web page of that mailbox. ⇒ {} 把“{}”（来自 {}）放进了垃圾邮件，在“已搁置”里可以看到。想避免这种情况，请在该邮箱的网页上把它标为非垃圾邮件。
+{} put “{}” from {} in Junk, which is under Set aside. To stop that, mark it as not spam on the web page of that mailbox. ⇒ {} 把“{}”（来自 {}）放进了垃圾邮件，在“已收起”里可以看到。想避免这种情况，请在该邮箱的网页上把它标为非垃圾邮件。
 {} messages ⇒ {} 封邮件
 {} message ⇒ {} 封邮件
 Stop hiding ⇒ 不再隐藏
 Always show ⇒ 始终显示
-Nothing has been set aside. ⇒ 没有已搁置的邮件。
+Nothing has been set aside. ⇒ 没有已收起的邮件。
 Reading this folder. ⇒ 正在读取此文件夹。
 Nothing has been sent yet. ⇒ 还没有发送过邮件。
 No junk mail. ⇒ 没有垃圾邮件。
 Moved out of the inbox by you ⇒ 由你移出收件箱
-Nothing yet. Mail you move to Set aside is listed here, up to 20 messages. ⇒ 还没有邮件。你移到“已搁置”的邮件会列在这里，最多 20 封。
+Nothing yet. Mail you move to Set aside is listed here, up to 20 messages. ⇒ 还没有邮件。你移到“已收起”的邮件会列在这里，最多 20 封。
 Put back ⇒ 放回
 Deleted in your mailbox ⇒ 已在邮箱中删除
 The trash is empty. ⇒ 回收站是空的。
@@ -97,7 +97,6 @@ No address yet ⇒ 还没有收件人
 (no subject) ⇒ （无主题）
 Delete ⇒ 删除
 No drafts. They are kept in this app, not in your mailbox. ⇒ 没有草稿。草稿保存在本应用里，不在你的邮箱中。
-{} new {} in your groups ⇒ 你的群组有 {} 封新邮件
 Looking in your mailboxes ⇒ 正在查找你的邮箱
 The last 20 messages of each kind ⇒ 每类最近 20 封邮件
 {} of your latest {} messages, not counted as unread ⇒ 最近 {1} 封邮件中的 {0} 封，不计入未读
@@ -115,7 +114,7 @@ Shared papers are the same for everyone who has the link ⇒ 共享的文稿对�
 Only you can see this group ⇒ 只有你能看到这个群组
 Refreshing ⇒ 正在刷新
 Refresh ⇒ 刷新
-Mail from {} will be set aside. ⇒ {} 的邮件以后会被搁置。
+Mail from {} will be set aside. ⇒ {} 的邮件以后会被收起。
 Mail from {} goes to {}. ⇒ {} 的邮件会放到{}。
 Mail from {} will be in the inbox. ⇒ {} 的邮件会放在收件箱。
 Mail from {} is sorted automatically. ⇒ {} 的邮件会自动分类。
@@ -137,7 +136,7 @@ Reply ⇒ 回复
 Reply all ⇒ 全部回复
 Forward ⇒ 转发
 Show pictures ⇒ 显示图片
-Pictures are off for mail that was set aside, so the sender cannot see that you opened it. ⇒ 已搁置的邮件不加载图片，发件人就不会知道你打开过。
+Pictures are off for mail that was set aside, so the sender cannot see that you opened it. ⇒ 已收起的邮件不加载图片，发件人就不会知道你打开过。
 Open message ⇒ 打开邮件
 Message ⇒ 邮件
 Opening the message. ⇒ 正在打开邮件。
@@ -217,7 +216,7 @@ Shows the number of messages to read. With the icon on, Scholia keeps checking y
 Notifications for new mail ⇒ 新邮件通知
 System Settings ⇒ “系统设置”
 the Windows settings ⇒ Windows 设置
-Only for mail that is worth reading, never for mail that is set aside. If none appear, allow Scholia in {} under Notifications. ⇒ 只提醒值得看的邮件，已搁置的不会提醒。如果收不到，请在{}的“通知”中允许 Scholia。
+Only for mail that is worth reading, never for mail that is set aside. If none appear, allow Scholia in {} under Notifications. ⇒ 只提醒值得看的邮件，已收起的不会提醒。如果收不到，请在{}的“通知”中允许 Scholia。
 New mail ⇒ 新邮件
 Mailboxes ⇒ 邮箱
 Remove ⇒ 移除
@@ -225,7 +224,7 @@ Remove {} ⇒ 移除 {}
 Remove {} from this app? ⇒ 从本应用中移除 {}？
 Your mail stays in the mailbox. This app forgets the password, your choices for its senders, and the events it found there. ⇒ 邮件仍保留在邮箱里。本应用会忘记它的密码、你为发件人选的分类，以及从中找到的日程。
 Add account ⇒ 添加账号
-Scholia {}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind). ⇒ Scholia {}。© 2026 Yuan He。使用 Claude（Anthropic）开发，由 Antigravity（Google DeepMind）审阅设计。
+Scholia {}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind). ⇒ Scholia {} · © 2026 Yuan He。使用 Claude（Anthropic）开发，由 Antigravity（Google DeepMind）审阅设计。
 Your name on tracked changes ⇒ 修订中显示的名字
 Save ⇒ 保存
 Change folder ⇒ 更改文件夹
@@ -389,7 +388,7 @@ Every {} months ⇒ 每 {} 个月
 Cancelled ⇒ 已取消
 cancelled ⇒ 已取消
 until {} ⇒ 直到 {}
-## 通讯录、人脉与搜索
+## 通讯录、合作圈与搜索
 Search by name or address ⇒ 按名字或邮箱搜索
 Search contacts ⇒ 搜索通讯录
 None of your contacts has this name or address. ⇒ 通讯录中没有这个名字或邮箱。
@@ -521,7 +520,7 @@ Nothing in the past. ⇒ 过去没有日程。
 Slide {} could not be drawn. ⇒ 无法显示第 {} 张幻灯片。
 Page {} could not be drawn. ⇒ 无法显示第 {} 页。
 Go to this place ⇒ 跳到此处
-Opening the document. ⇒ 正在打开文档。
+Opening the document. ⇒ 正在打开文件。
 It has no slides. ⇒ 没有幻灯片。
 This PDF has a password ⇒ 这个 PDF 有密码
 That was not right. Password ⇒ 密码不正确，请重试
@@ -598,7 +597,7 @@ Rename the folder ⇒ 重命名文件夹
 Rename this area ⇒ 重命名此区域
 Empty. Drag a paper here. ⇒ 空文件夹。把文稿拖到这里。
 Empty. Drag a paper or a figure here. ⇒ 空文件夹。把文稿或图拖到这里。
-Empty. Documents you open and save come here first. ⇒ 这里是空的。你打开并保存的文档会先放在这里。
+Empty. Documents you open and save come here first. ⇒ 这里是空的。你打开并保存的文稿会先放在这里。
 No papers yet. Start one from a journal template, or open a Word document. ⇒ 还没有文稿。可以用期刊模板新建，也可以打开 Word 文档。
 Not in a folder ⇒ 未归入文件夹
 Delete for good ⇒ 彻底删除
@@ -611,15 +610,15 @@ The trash is empty. Papers and figures you remove stay here for a month. ⇒ 回
 Reading the trash. ⇒ 正在读取回收站。
 ~{} (shared) ⇒ {}（已共享）
 Put it in ⇒ 放入
-Name of this document ⇒ 文档名称
+Name of this document ⇒ 文稿名称
 Close {} ⇒ 关闭 {}
 Close {}? ⇒ 关闭 {}？
-This document was not saved. ⇒ 这份文档还没有保存。
+This document was not saved. ⇒ 这篇文稿还没有保存。
 Its changes were not saved and will be lost. The file in your mail stays as it is. ⇒ 未保存的更改将会丢失，邮件中的原文件不受影响。
 Save {}? ⇒ 保存 {}？
 It came with a message and has changes that are not saved yet. ⇒ 它来自一封邮件，并且有未保存的更改。
 Don’t save ⇒ 不保存
-Open another document ⇒ 打开其他文档
+Open another document ⇒ 打开其他文稿
 Back to your message ⇒ 返回邮件
 Back to {} message ⇒ 返回 {} 邮件
 {} is open. @#status ⇒ {} 已打开。
@@ -656,14 +655,14 @@ Choose the file ⇒ 选择文件
 Open the page ⇒ 打开页面
 When the Word template is saved, choose it here. ⇒ 保存好 Word 模板后，在这里选择它。
 No template was chosen. ⇒ 没有选择模板。
-{} is not the {} template for {}. It can still be used with Upload a template. ⇒ {} 不是 {2} 的 {1} 模板，但仍可以通过“上传模板”使用。
+{} is not the {} template for {}. It can still be used with Upload a template. ⇒ {0} 不是 {1} 的{2}模板，但仍可以通过“上传模板”使用。
 The template of {} is only in the Scholia app. ⇒ {} 的模板只在 Scholia 应用中提供。
 The sections, headings, styles, citations and limits will follow {}. The words of your text stay as they are. ⇒ 章节、标题、样式、引用和字数限制会改为 {} 的要求，正文文字不变。
 Kept, although this template has no place for {}: {}. ⇒ 已保留，虽然这个模板没有{}的位置：{}。
 Moved to the end, as this template does not ask for {}: {}. ⇒ 已移到末尾，因为这个模板不要求{}：{}。
 This journal sets no heading over: {}. ⇒ 该期刊不为以下部分设标题：{}。
 New places to fill in: {}. ⇒ 需要填写的新部分：{}。
-Left out, as nothing is written in {} and this template does not ask for {}: {}. ⇒ 已省略，因为内容为空且这个模板不要求：{2}。
+Left out, as nothing is written in {} and this template does not ask for {}: {}. ⇒ 内容为空，且这个模板不要求，已省略：{2}。
 This template also has: {}. ⇒ 这个模板还包含：{}。
 it ⇒ 它
 them ⇒ 它们
@@ -677,7 +676,7 @@ Rules of {} ⇒ {} 的要求
 Read on the journal’s pages in December 2026. Check them again before you submit. ⇒ 依据 2026 年 12 月期刊网页整理，投稿前请再核对。
 All text ⇒ 全文
 Figures and tables ⇒ 图和表
-Publication units ⇒ 出版单位（PU）
+Publication units ⇒ 出版单元（PU）
 Longest key point ⇒ 最长的要点
 {} words ⇒ {} 词
 {} characters ⇒ {} 个字符
@@ -717,11 +716,11 @@ Revising ⇒ 标色修改
 What you write is in color, without marks ⇒ 新写的文字带颜色，不加修订标记
 Suggesting ⇒ 修订
 Additions and deletions are marked ⇒ 标出增加和删除的内容
-Final view ⇒ 最终视图
+Final view ⇒ 定稿视图
 Marks are hidden, for reading ⇒ 隐藏标记，便于阅读
 What you add or delete is marked as {} ⇒ 你的增删会以“{}”的名义标出
 How your changes are recorded ⇒ 选择如何记录你的更改
-Final view. The marks are hidden, not removed, and the page cannot be changed here. ⇒ 最终视图：标记只是隐藏，并未删除；在这里不能修改正文。
+Final view. The marks are hidden, not removed, and the page cannot be changed here. ⇒ 定稿视图：标记只是隐藏，并未删除；在这里不能修改正文。
 Back to writing ⇒ 返回写作
 Select the words you want to comment on first. ⇒ 请先选中要批注的文字。
 Write a comment ⇒ 写批注
@@ -755,7 +754,7 @@ Which {}? ⇒ 选择哪个{}？
 figure ⇒ 图
 table ⇒ 表
 equation ⇒ 公式
-Refer to ⇒ 引用
+Refer to ⇒ 交叉引用
 Main text ⇒ 正文
 Extended Data ⇒ 扩展数据
 Supplementary ⇒ 补充材料
@@ -765,15 +764,15 @@ Another name… ⇒ 其他名称…
 Another name ⇒ 其他名称
 Such as Appendix Table ⇒ 例如 Appendix Table
 Such as Scheme or Appendix Fig. ⇒ 例如 Scheme 或 Appendix Fig.
-Use letters, spaces and points. ⇒ 只能使用字母、空格和句点。
+Use letters, spaces and points. ⇒ 只能使用英文字母、空格和英文点号（.）。
 This name is already used for {}. ⇒ 这个名称已用于{}。
 {} 1, {} 2 and so on. The text can refer to them in the same way. ⇒ 按 {} 1、{} 2 依次编号，正文中可以用同样的方式引用。
 Use this name ⇒ 使用这个名称
 The numbers in the main paper could not be changed. {} ⇒ 无法更新正文中的编号。{}
-This document is already the supplement of another paper. ⇒ 这份文档已是另一篇文稿的补充材料。
+This document is already the supplement of another paper. ⇒ 这篇文稿已是另一篇文稿的补充材料。
 Supplementary materials ⇒ 补充材料
-Documents that belong to this paper ⇒ 属于这篇文稿的文档
-Save this document first. Then it can have a supplement. ⇒ 请先保存文档，再添加补充材料。
+Documents that belong to this paper ⇒ 附属于这篇文稿的文稿
+Save this document first. Then it can have a supplement. ⇒ 请先保存这篇文稿，再添加补充材料。
 Open beside the paper ⇒ 在文稿旁边打开
 Press to open it beside the paper ⇒ 点击可在文稿旁边打开
 Add Word documents… ⇒ 添加 Word 文档…
@@ -781,11 +780,11 @@ New supplement ⇒ 新建补充材料
 Add from Papers… ⇒ 从“文稿”添加…
 Close the supplement ⇒ 关闭补充材料
 Take one off this paper… ⇒ 取消与本文的关联…
-There is no other document in Papers yet. ⇒ “文稿”中还没有其他文档。
+There is no other document in Papers yet. ⇒ “写作与绘图”中还没有其他文稿。
 Add as a supplement ⇒ 添加为补充材料
 Take off this paper ⇒ 取消与本文的关联
-The document stays in Papers ⇒ 文档仍保留在“文稿”中
-A shared document opens in a tab of its own. ⇒ 共享文档会在单独的标签页中打开。
+The document stays in Papers ⇒ 文稿仍保留在“写作与绘图”中
+A shared document opens in a tab of its own. ⇒ 共享文稿会在单独的标签页中打开。
 Show the tools ⇒ 显示工具栏
 Fold the tools away ⇒ 收起工具栏
 More tools ⇒ 更多工具
@@ -829,7 +828,7 @@ A picture with a caption ⇒ 带图注的图片
 Table… ⇒ 表格…
 Draw a figure… ⇒ 绘图…
 Shapes, lines and formulas ⇒ 图形、线条和公式
-Refer to a figure, table or equation… ⇒ 引用图、表或公式…
+Refer to a figure, table or equation… ⇒ 交叉引用图、表或公式…
 Figure, table, or the number of one in the text ⇒ 插入图、表，或在正文中引用编号
 The number follows by itself ⇒ 编号自动更新
 The picture is replaced. Its number, caption and width stayed. ⌘Z brings the old one back. ⇒ 图片已替换，编号、图注和宽度不变。按 ⌘Z 可以恢复原图。
@@ -861,7 +860,7 @@ Rows and columns ⇒ 行与列
 Cite ⇒ 引用文献
 Cite a work from Zotero ⇒ 从 Zotero 引用文献
 None of the styles for this journal is installed in Zotero. ⇒ Zotero 中没有安装适合这本期刊的样式。
-Leave the final view to add a citation. ⇒ 请先退出最终视图，再添加引用。
+Leave the final view to add a citation. ⇒ 请先退出定稿视图，再添加引用。
 Nothing found in Zotero. ⇒ Zotero 中没有找到。
 Search Zotero ⇒ 搜索 Zotero
 Put the cursor in the text, then press a work to cite it. Press more to add them to the same citation. ⇒ 把光标放在正文中，再点一条文献即可引用。继续点选，会加入同一处引用。
@@ -901,8 +900,8 @@ Save the final version ⇒ 保存定稿
 A new file without marks or comments ⇒ 不含修订和批注的新文件
 Export to LaTeX… ⇒ 导出 LaTeX…
 Print or save as PDF ⇒ 打印或存为 PDF
-Save this document first. ⇒ 请先保存这份文档。
-Make a group first, under Network. ⇒ 请先在“人脉”中新建群组。
+Save this document first. ⇒ 请先保存这篇文稿。
+Make a group first, under Network. ⇒ 请先在“合作圈”中新建群组。
 Copy the link to the folder ⇒ 复制文件夹链接
 Write together… ⇒ 一起写作…
 Share this paper or a folder ⇒ 共享这篇文稿或文件夹
@@ -948,8 +947,8 @@ Color of what you write ⇒ 新写文字的颜色
 For your revisions ⇒ 用于你的修改
 Remove an added color… ⇒ 移除添加的颜色…
 Remove an added color ⇒ 移除添加的颜色
-Citations and figure names in black ⇒ 引用和图表名称用黑色
-Citations and figure names in blue ⇒ 引用和图表名称用蓝色
+Citations and figure names in black ⇒ 引用和图表名称改用黑色
+Citations and figure names in blue ⇒ 引用和图表名称改用蓝色
 Keep them black in the Word file ⇒ 在 Word 文件中保持黑色
 Make them blue in the Word file too ⇒ 在 Word 文件中也用蓝色
 Make all revisions black ⇒ 所有修改改为黑色
@@ -982,7 +981,7 @@ Sharing had a problem: {} ⇒ 共享出现问题：{}
 The folder ⇒ 文件夹
 Your copy stays ⇒ 你的副本仍保留
 Your copies stay ⇒ 你的副本仍保留
-{} is not shared any more. {} {} here. ⇒ {} 已不再共享。{}在这里。
+{} is not shared any more. {} Your copy stays here. ⇒ {} 已不再共享。{}你的副本仍保留在这里。
 ~{} is here ⇒ {} 在线
 Shared by a link ⇒ 通过链接共享
 In the shared folder {} ⇒ 在共享文件夹 {} 中
@@ -1000,7 +999,7 @@ Everyone who has the link can read, change and comment on {}, in a browser or in
 all papers in this folder ⇒ 这个文件夹中的所有文稿
 {} is shared on its own. Stop sharing it first, or take it out of this folder. ⇒ {} 已单独共享。请先停止共享，或把它移出这个文件夹。
 The sharing server does not answer now. The link works as soon as the paper shows “Shared”. ⇒ 共享服务器暂时没有响应。文稿显示“已共享”后，链接就可以使用。
-The link to {} is copied. Whoever has it can read and change {}. ⇒ {} 的链接已复制。拿到链接的人都可以阅读和修改。
+The link to {} is copied. Whoever has it can read and change this paper. ⇒ {} 的链接已复制。拿到链接的人都可以阅读和修改这篇文稿。
 Link to the paper ⇒ 文稿链接
 Link to the folder ⇒ 文件夹链接
 Copy this link ⇒ 复制此链接
@@ -1029,7 +1028,7 @@ The sharing server cannot be reached. ⇒ 无法连接共享服务器。
 Your name ⇒ 你的名字
 Copied. ⇒ 已复制。
 Guest {} ⇒ 访客 {}
-Get the app ⇒ 获取应用
+Get the app ⇒ 下载应用
 Close the guide ⇒ 关闭指南
 Got it ⇒ 知道了
 How this works ⇒ 使用方法
@@ -1095,7 +1094,7 @@ Fill ⇒ 填充
 Left ⇒ 左
 Center ⇒ 居中
 Right ⇒ 右
-Size, pt ⇒ 字号，磅
+Size, pt ⇒ 字号（磅）
 Line spacing ⇒ 行距
 Upright, along the shape ⇒ 沿图形竖排
 Text at the top ⇒ 文字靠上
@@ -1105,18 +1104,18 @@ Arrow at the start ⇒ 起点箭头
 Arrow at the end ⇒ 终点箭头
 With corners ⇒ 折线
 Transparency ⇒ 透明度
-Picture, % ⇒ 图片，%
-Fill, % ⇒ 填充，%
+Picture, % ⇒ 图片（%）
+Fill, % ⇒ 填充（%）
 Size ⇒ 尺寸
-Width, mm ⇒ 宽，毫米
-Height, mm ⇒ 高，毫米
-Angle, ° ⇒ 角度，°
+Width, mm ⇒ 宽（毫米）
+Height, mm ⇒ 高（毫米）
+Angle, ° ⇒ 角度（°）
 Size of the page ⇒ 页面尺寸
 ~{}, {} mm ⇒ {}，{} 毫米
 Fit the height to the drawing ⇒ 高度适应内容
 Usual look ⇒ 默认样式
-Text, pt ⇒ 文字，磅
-Line, pt ⇒ 线条，磅
+Text, pt ⇒ 文字（磅）
+Line, pt ⇒ 线条（磅）
 Nothing to correct. ⇒ 没有需要修改的地方。
 What a journal could send back is listed here. ⇒ 期刊可能退回修改的问题会列在这里。
 And {} more ⇒ 还有 {} 项
@@ -1198,7 +1197,7 @@ Words are smaller than on the slide, so that they fit their shape ⇒ 为适应�
 What Scholia does ⇒ Scholia 能做什么
 New in this version ⇒ 本版本新功能
 Show the whole guide ⇒ 显示完整指南
-Mail worth reading, sorted by kind. The rest waits in Set aside. ⇒ 值得看的邮件按类别排好，其余放在“已搁置”。
+Mail worth reading, sorted by kind. The rest waits in Set aside. ⇒ 值得看的邮件按类别排好，其余放在“已收起”。
 Groups for your projects, with their mail and files. Private to you. ⇒ 按项目建群组，汇总成员的邮件和文件，只有你能看到。
 Concept figures, journal templates, Word files, Zotero, suggestions, comments and shared folders. ⇒ 概念图、期刊模板、Word 文件、Zotero、修订、批注和共享文件夹。
 Flights, bills and invitations are added from your mail. ⇒ 自动加入邮件中的航班、账单和邀请。
@@ -1216,6 +1215,11 @@ Choose whole lines ⇒ 整行选择
 Click to the left of a line. Pull down for more lines, or click twice for the paragraph. ⇒ 点击一行的左侧可选中整行。向下拖动可选多行，双击可选整段。
 Figures in folders ⇒ 图也能放进文件夹
 Drag a figure to the folder of its paper, or press Move to in its menu. A folder can also start a new figure. ⇒ 把图拖进论文所在的文件夹，或在菜单中点“移到”。也可以在文件夹中新建图。
+## 共享：补充
+{} is not shared any more. {} Your copies stay here. ⇒ {} 已不再共享。{}你的副本仍保留在这里。
+manuscripts ⇒ 稿件
+supplementary material ⇒ 补充材料
+The link to {} is copied. Whoever has it can read and change the papers. ⇒ {} 的链接已复制。拿到链接的人都可以阅读和修改其中的所有文稿。
 ## 组合句
 the message ⇒ 这封邮件
 Move the message from {} to {}? ⇒ 把 {} 的这封邮件移到{}？
@@ -1232,11 +1236,11 @@ Saved in {} ⇒ 保存在 {}
 #{} message, with {} ⇒ {} 封邮件，与 {}
 #{} messages, with {} ⇒ {} 封邮件，与 {}
 Mostly with {} and {} ⇒ 主要与 {} 和 {} 往来
-Version {}, edited by {}, {} ⇒ 第 {} 版，由 {} 编辑，{}
-Version {}, sent by {}, {} ⇒ 第 {} 版，由 {} 发送，{}
-Version {}, added by {}, {} ⇒ 第 {} 版，由 {} 添加，{}
-Edited by {}, {} ⇒ 由 {} 编辑，{}
-Sent by {}, {} ⇒ 由 {} 发送，{}
+Version {}, edited by {}, {} ⇒ 第 {} 版，{} 编辑，{}
+Version {}, sent by {}, {} ⇒ 第 {} 版，{} 发送，{}
+Version {}, added by {}, {} ⇒ 第 {} 版，{} 添加，{}
+Edited by {}, {} ⇒ {} 编辑，{}
+Sent by {}, {} ⇒ {} 发送，{}
 Added by {}, {} ⇒ {} 添加，{}
 Added by {} ⇒ {} 添加
 Deleted by {}, {} ⇒ {} 删除，{}
@@ -1313,12 +1317,12 @@ The account was removed, but its password is still in the keychain: {} ⇒ 账�
 The attachment is missing. ⇒ 找不到附件。
 The connection failed while sending: {}. Look in Sent before you try again. ⇒ 发送时连接中断：{}。重试前请先查看“已发送”。
 The connection to the mail server was lost. The app tries again by itself. ⇒ 与邮件服务器的连接已断开，应用会自动重试。
-The document could not be deleted: {} ⇒ 无法删除文档：{}
-The document could not be opened: {} ⇒ 无法打开文档：{}
-The document could not be put back: {} ⇒ 无法放回文档：{}
-The document could not be removed: {} ⇒ 无法移除文档：{}
-The document could not be saved: {} ⇒ 无法保存文档：{}
-The document is damaged: {} ⇒ 文档已损坏：{}
+The document could not be deleted: {} ⇒ 无法删除文稿：{}
+The document could not be opened: {} ⇒ 无法打开文稿：{}
+The document could not be put back: {} ⇒ 无法放回文稿：{}
+The document could not be removed: {} ⇒ 无法移除文稿：{}
+The document could not be saved: {} ⇒ 无法保存文稿：{}
+The document is damaged: {} ⇒ 文稿已损坏：{}
 The draft could not be saved: {} ⇒ 无法保存草稿：{}
 The figure could not be read: {} ⇒ 无法读取这张图：{}
 The file could not be saved: {} ⇒ 无法保存文件：{}
@@ -1355,7 +1359,7 @@ This version could not be opened: {} ⇒ 无法打开这个版本：{}
 This version is damaged: {} ⇒ 这个版本已损坏：{}
 Too many files with this name. ⇒ 同名文件太多。
 Unknown change. ⇒ 无法识别的更改。
-Unknown document. ⇒ 无法识别的文档。
+Unknown document. ⇒ 无法识别的文稿。
 Unknown folder. ⇒ 无法识别的文件夹。
 Unknown request. ⇒ 无法识别的请求。
 Unknown template. ⇒ 无法识别的模板。
@@ -1386,7 +1390,7 @@ Person: {} ⇒ 成员：{}
 ⇄ Supplement ⇒ ⇄ 补充材料
 {}It goes to Trash, under Write & Draw, and stays there for a month. You can put it back until then. ⇒ {}它会移到“写作与绘图”下的回收站，保留一个月，期间可以随时放回。
 It goes to Trash, under Write & Draw, and stays there for a month. You can put it back until then. ⇒ 它会移到“写作与绘图”下的回收站，保留一个月，期间可以随时放回。
-Double-click the text and select the letters first. ⇒ 请先双击文字，再选中字母。
+Double-click the text and select the letters first. ⇒ 请先双击文字，再选中要转换的文字。
 Formula: the selected words, or this line ⇒ 公式：所选文字或这一行
 AGU asks for about 8 pt, and 6 pt for subscripts ⇒ AGU 要求约 8 磅，下标 6 磅
 AGU, full width ⇒ AGU，通栏
@@ -1402,7 +1406,7 @@ Rotate or flip what you chose ⇒ 旋转或翻转所选图形
 .docx, .dotx, .tex or .zip ⇒ .docx、.dotx、.tex 或 .zip
 Science: Supplement ⇒ Science：补充材料
 AGU: JGR, WRR and others ⇒ AGU：JGR、WRR 等
-AGU: Supporting Information ⇒ AGU：支持信息
+AGU: Supporting Information ⇒ AGU：补充材料（Supporting Information）
 EGU: HESS, TC, BG, ACP and others ⇒ EGU：HESS、TC、BG、ACP 等
 EGU: Geoscientific Model Development ⇒ EGU：Geoscientific Model Development
 Single line spacing ⇒ 单倍行距
@@ -1427,20 +1431,20 @@ Survey ⇒ 问卷
 You chose to hide this sender ⇒ 你选择隐藏的发件人
 Abstract due: {} ⇒ 摘要截止：{}
 Application due: {} ⇒ 申请截止：{}
-Proposal due: {} ⇒ 提案截止：{}
+Proposal due: {} ⇒ 项目申请截止：{}
 Registration closes: {} ⇒ 注册截止：{}
 Reply by: {} ⇒ 回复截止：{}
 Review due: {} ⇒ 审稿截止：{}
 Revision due: {} ⇒ 修回截止：{}
 Submission due: {} ⇒ 投稿截止：{}
 Deadline: {} ⇒ 截止日期：{}
-Ride pickup ⇒ 接车
+Ride pickup ⇒ 约车接送
 ~{} bill {} ⇒ {} 账单 {}
 ~{} renews {} ⇒ {} 续费 {}
 #{} items ⇒ {} 项
 or ⇒ 或
 ## 节日
-New Year ⇒ 元旦
+New Year ⇒ 元旦假期
 New Year's Day ⇒ 元旦
 Lunar New Year's Eve ⇒ 除夕
 Spring Festival ⇒ 春节
@@ -1481,4 +1485,6 @@ AGU, one column, {} mm ⇒ AGU，单栏，{} 毫米
 Nature, two columns, {} mm ⇒ Nature，双栏，{} 毫米
 Nature, one column, {} mm ⇒ Nature，单栏，{} 毫米
 Slide, 16:9, {} mm ⇒ 幻灯片，16:9，{} 毫米
+Title @#menu ⇒ 文稿标题
+Title @#p-style ⇒ 文稿标题
 `;

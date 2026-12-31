@@ -393,5 +393,7 @@ dialog.nudge_{animation:nudge_ .28s}@keyframes nudge_{25%{transform:translateX(-
 /* Chinese needs a little more size and room than small Latin capitals, and no space between the letters. */
 :where(html:lang(zh-CN)) h2{font-size:13px;letter-spacing:0}:where(html:lang(zh-CN)) :is(h1,.mark){letter-spacing:0}
 :where(html:lang(zh-CN)) .small{font-size:12.5px}:where(html:lang(zh-CN) :not(#p-page *)):is(p,li){line-height:1.65;text-wrap:pretty}
-html:lang(zh-CN) .to_>.small:first-child{flex:none;width:auto;min-width:46px;white-space:nowrap}
+html:lang(zh-CN) .to_{display:grid;grid-template-columns:52px 1fr;gap:6px 0}html:lang(zh-CN) .to_>.small:first-child{white-space:nowrap}
 html:lang(zh-CN) #p-page .refs.blank::after{content:"文稿中引用的文献会自动列在这里。"}
+#t-bar button,.day__{white-space:nowrap}#c-side{padding-bottom:40px}
+:where(html:lang(zh-CN)) :is(.tip span span,.small,dialog p,.empty p){text-wrap:wrap;text-wrap:pretty}

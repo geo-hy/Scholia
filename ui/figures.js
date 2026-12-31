@@ -1022,7 +1022,7 @@ const Figures = (() => {
   async function open(id, folder) {
     if (d) await shut();
     try {
-      d = id ? await invoke('paper_load', { kind: 'drawings', id }) : { id: crypto.randomUUID(), kind: 'figure', title: 'New figure', ...(folder ? { folder } : { temp: true }), changed: now(), page: 'agu-2', w: 190, h: 110, size: 8, lw: 1, styles: {}, items: [] };
+      d = id ? await invoke('paper_load', { kind: 'drawings', id }) : { id: crypto.randomUUID(), kind: 'figure', title: Tongue.now === 'zh' ? '未命名图' : 'New figure', ...(folder ? { folder } : { temp: true }), changed: now(), page: 'agu-2', w: 190, h: 110, size: 8, lw: 1, styles: {}, items: [] };
     } catch { Papers.drop_tab(id); return say('This figure was drawn on another computer, or it was deleted. It stays in the paper as a picture.', true); }
     sel = new Set(); past = []; ahead = []; tool = 'pick'; dirty = false; stored = !!id; from_paper = !!Papers.doc;
     box.hidden = false;

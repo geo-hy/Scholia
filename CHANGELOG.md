@@ -2,6 +2,14 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.23.1: better Chinese wording
+
+- The Chinese words were reviewed by Antigravity (Google DeepMind) and corrected: clearer names for the parts of the app, one word for one thing, and the usual terms of Word and of Chinese journals.
+- Messages about shared papers, templates and mail addresses now name the right thing in Chinese.
+- Chinese layout: dates are not broken in two, To and Cc stand in line, and notes in Settings use the whole width.
+- A new figure has a Chinese name when the app is in Chinese.
+- In the list of paragraph styles, Title now comes right after Text.
+
 ## 2026-12-31, version 0.23.0: the app in Chinese
 
 - The app can be used in Chinese. Choose English or 中文 under Settings, Language. The choice is used at once, without a restart.
