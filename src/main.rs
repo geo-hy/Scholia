@@ -742,6 +742,8 @@ struct Settings {
     /// The icon in the menu bar, and notices about new mail. Both are on unless switched off.
     no_tray: bool,
     no_notices: bool,
+    /// The words of the app are Chinese.
+    zh: bool,
     /// The person was told that closing the window does not end the app (Windows).
     told_stays: bool,
 }
@@ -785,6 +787,23 @@ fn set_alerts(h: AppHandle, tray: bool, notices: bool) -> Res<Value> {
     app.tray.store(tray, Ordering::SeqCst);
     if !app.notify.swap(notices, Ordering::SeqCst) {
         alerts::ask(&h);
+    }
+    alerts::again(&h);
+    s.shown(&h)
+}
+
+/// Turns the words of the menus and the notices to Chinese or back. The page turns its own.
+#[tauri::command(async)]
+fn set_language(h: AppHandle, zh: bool) -> Res<Value> {
+    let _held = lock(&SETTINGS);
+    let mut s = Settings::load(&h);
+    s.zh = zh;
+    s.save(&h)?;
+    alerts::ZH.store(zh, Ordering::SeqCst);
+    #[cfg(target_os = "macos")]
+    {
+        let g = h.clone();
+        h.run_on_main_thread(move || { menus(&g).ok(); }).ok();
     }
     alerts::again(&h);
     s.shown(&h)
@@ -852,7 +871,7 @@ fn set_size(h: AppHandle, size: f64) -> Res<Value> {
 #[tauri::command(async)]
 fn set_folder(h: AppHandle, usual: bool) -> Res<Value> {
     let picked = if usual { None } else {
-        match h.dialog().file().set_title("Folder for saved papers").blocking_pick_folder() {
+        match h.dialog().file().set_title(alerts::say("Folder for saved papers", "文稿保存位置")).blocking_pick_folder() {
             Some(f) => Some(f.into_path().map_err(|e| e.to_string())?),
             None => return Settings::load(&h).shown(&h),
         }
@@ -951,7 +970,7 @@ fn export(h: AppHandle, files: Vec<papers::Item>, name: String) -> Res<Option<St
     let raw = papers::pack(&files)?;
     let name = clean_name(&name);
     let ext = name.rsplit('.').next().unwrap_or("docx").to_string();
-    let mut d = h.dialog().file().set_title("Export").set_file_name(&name).add_filter(if ext == "zip" { "LaTeX project" } else { "Word document" }, &[ext.as_str()]);
+    let mut d = h.dialog().file().set_title(alerts::say("Export", "导出")).set_file_name(&name).add_filter(if ext == "zip" { alerts::say("LaTeX project", "LaTeX 项目") } else { alerts::say("Word document", "Word 文档") }, &[ext.as_str()]);
     if let Some(dir) = Settings::load(&h).place(&h).ok().filter(|d| d.is_dir()) {
         d = d.set_directory(dir);
     }
@@ -972,7 +991,7 @@ fn export_figure(h: AppHandle, name: String, svg: Option<String>, data: Option<S
         (_, _, Some(d)) => base64::Engine::decode(&base64::engine::general_purpose::STANDARD, d).map_err(|e| e.to_string())?,
         _ => return Err("There is nothing to save.".into()),
     };
-    let mut d = h.dialog().file().set_title("Export the figure").set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]);
+    let mut d = h.dialog().file().set_title(alerts::say("Export the figure", "导出图")).set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]);
     if let Some(dir) = Settings::load(&h).place(&h).ok().filter(|d| d.is_dir()) {
         d = d.set_directory(dir);
     }
@@ -1112,18 +1131,16 @@ fn put_away(w: tauri::Window) {
 /// The menu of the Mac. Close is ours, so that Command W closes one document and not the whole window.
 #[cfg(target_os = "macos")]
 fn menus(h: &AppHandle) -> tauri::Result<()> {
+    use alerts::say;
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem as P, Submenu};
+    // Without a word of our own the system names the item in English.
+    let own = |zh: &'static str| alerts::ZH.load(Ordering::SeqCst).then_some(zh);
     let line = || P::separator(h);
-    let app = Submenu::with_items(h, "Scholia", true, &[&P::about(h, None, None)?, &line()?, &P::services(h, None)?, &line()?, &P::hide(h, None)?, &P::hide_others(h, None)?, &P::show_all(h, None)?, &line()?, &P::quit(h, None)?])?;
-    let file = Submenu::with_items(h, "File", true, &[&MenuItem::with_id(h, "close", "Close", true, Some("CmdOrCtrl+W"))?])?;
-    let edit = Submenu::with_items(h, "Edit", true, &[&P::undo(h, None)?, &P::redo(h, None)?, &line()?, &P::cut(h, None)?, &P::copy(h, None)?, &P::paste(h, None)?, &P::select_all(h, None)?])?;
-    let window = Submenu::with_items(h, "Window", true, &[&P::minimize(h, None)?, &P::maximize(h, None)?, &P::fullscreen(h, None)?])?;
+    let app = Submenu::with_items(h, "Scholia", true, &[&P::about(h, own("关于 Scholia"), None)?, &line()?, &P::services(h, own("服务"))?, &line()?, &P::hide(h, own("隐藏 Scholia"))?, &P::hide_others(h, own("隐藏其他"))?, &P::show_all(h, own("全部显示"))?, &line()?, &P::quit(h, own("退出 Scholia"))?])?;
+    let file = Submenu::with_items(h, say("File", "文件"), true, &[&MenuItem::with_id(h, "close", say("Close", "关闭"), true, Some("CmdOrCtrl+W"))?])?;
+    let edit = Submenu::with_items(h, say("Edit", "编辑"), true, &[&P::undo(h, own("撤销"))?, &P::redo(h, own("重做"))?, &line()?, &P::cut(h, own("剪切"))?, &P::copy(h, own("复制"))?, &P::paste(h, own("粘贴"))?, &P::select_all(h, own("全选"))?])?;
+    let window = Submenu::with_items(h, say("Window", "窗口"), true, &[&P::minimize(h, own("最小化"))?, &P::maximize(h, own("缩放"))?, &P::fullscreen(h, own("进入全屏幕"))?])?;
     h.set_menu(Menu::with_items(h, &[&app, &file, &edit, &window])?)?;
-    h.on_menu_event(|h, e| {
-        if e.id() == "close" {
-            h.emit("close-one", ()).ok();
-        }
-    });
     Ok(())
 }
 
@@ -1134,8 +1151,6 @@ fn main() {
     let b = b.plugin(tauri_plugin_single_instance::init(|h, _, _| alerts::front(h)));
     b.plugin(tauri_plugin_dialog::init())
         .setup(|a| {
-            #[cfg(target_os = "macos")]
-            menus(a.handle())?;
             let dir = a.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             take_over(&dir);
@@ -1145,6 +1160,16 @@ fn main() {
             let drafts = std::fs::read(dir.join("drafts.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
             a.manage(App { dir, accounts: Mutex::new(accounts.clone()), drafts: Mutex::new(drafts), attempt: AtomicU64::new(0), tray: AtomicBool::new(true), notify: AtomicBool::new(true), heads: Mutex::new(None), told: Mutex::new(vec![]), pressed: Mutex::new(None) });
             let set = Settings::load(a.handle());
+            alerts::ZH.store(set.zh, Ordering::SeqCst);
+            #[cfg(target_os = "macos")]
+            {
+                menus(a.handle())?;
+                a.handle().on_menu_event(|h, e| {
+                    if e.id() == "close" {
+                        h.emit("close-one", ()).ok();
+                    }
+                });
+            }
             a.state::<App>().tray.store(!set.no_tray, Ordering::SeqCst);
             a.state::<App>().notify.store(!set.no_notices, Ordering::SeqCst);
             alerts::start(a.handle());
@@ -1160,7 +1185,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]

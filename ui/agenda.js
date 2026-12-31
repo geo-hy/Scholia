@@ -108,8 +108,8 @@ const DATES = (() => {
     const k = el('div', 'date-row'), d = new Date(x.day + 'T12:00'), left = el('div', 'date-day'), t = el('div', 'date-what'), head = el('div', 'who'), acts = el('div', 'acts_');
     const act = (label_, go) => { const b = el('button', 'soft', label_); b.setAttribute('aria-label', `${label_}: ${x.title}`); b.onclick = async () => { b.disabled = true; try { await go(); } catch (e) { say(String(e), true); } b.disabled = false; }; acts.append(b); };
     if (x.day === iso(new Date())) left.classList.add('today');
-    left.append(el('b', '', d.getDate()), el('span', '', d.toLocaleDateString('en', { weekday: 'short' })));
-    head.append(el('b', '', x.title), el('span', `date-sort ${x.sort.toLowerCase()}`, x.sort));
+    left.append(el('b', '', d.getDate()), el('span', '', d.toLocaleDateString(LOC(), { weekday: 'short' })));
+    head.append(el('b', 'theirs', x.title), el('span', `date-sort ${x.sort.toLowerCase()}`, x.sort));
     if (x.off) { k.classList.add('off'); head.append(el('span', 'date-sort cancelled', 'Cancelled')); }
     t.append(head);
     const line_ = x.event ? [x.event.kind === 'due' ? '' : x.time, x.until > x.day ? `until ${dayName(x.until)}` : '', x.text].filter(Boolean).join(', ') : `${x.time ? `${x.time}, ` : ''}${x.text ? `“${x.text.length > 150 ? x.text.slice(0, 149).trimEnd() + '…' : x.text}” ` : ''}${x.by === 'you' ? 'You' : x.by}, ${when(x.mail.date)}`;
@@ -135,7 +135,7 @@ const DATES = (() => {
   function show(box, g, list, span, words, wait) {
     let month_ = '';
     for (const x of within(list, span).slice(0, 200)) {
-      const m = new Date(x.day + 'T12:00').toLocaleDateString('en', { month: 'long', year: 'numeric' });
+      const m = new Date(x.day + 'T12:00').toLocaleDateString(LOC(), { month: 'long', year: 'numeric' });
       if (m !== month_) { month_ = m; box.append(el('h2', 'date-month', m)); }
       box.append(row(g, x));
     }

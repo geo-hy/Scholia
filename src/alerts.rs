@@ -1,7 +1,7 @@
 //! The small icon in the menu bar (Mac) or near the clock (Windows), and the notices about new mail.
 use crate::{lock, App};
 use serde_json::{json, Value};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::{image::Image, tray::TrayIconBuilder, AppHandle, Emitter, Manager};
 
@@ -40,6 +40,13 @@ fn press(h: &AppHandle, what: Value) {
     h.emit("pressed", ()).ok();
 }
 
+/// The words of the menus and the notices are Chinese.
+pub static ZH: AtomicBool = AtomicBool::new(false);
+
+pub fn say(en: &'static str, zh: &'static str) -> &'static str {
+    if ZH.load(Ordering::SeqCst) { zh } else { en }
+}
+
 /// "3 user@place" as the name of a message.
 fn wanted(id: &str) -> Option<Value> {
     let (uid, acct) = id.split_once(' ')?;
@@ -53,12 +60,13 @@ fn short(s: &str, most: usize) -> String {
 
 fn label(m: &Head) -> String {
     // A single & would underline the next letter.
-    format!("{}:  {}", short(&m.name, 26), short(if m.subject.trim().is_empty() { "(no subject)" } else { &m.subject }, 44)).replace('&', "&&")
+    format!("{}:  {}", short(&m.name, 26), short(if m.subject.trim().is_empty() { say("(no subject)", "（无主题）") } else { &m.subject }, 44)).replace('&', "&&")
 }
 
 fn count(n: usize) -> String {
     match n {
-        0 => "Nothing to read".into(),
+        0 => say("Nothing to read", "没有待读邮件").into(),
+        n if ZH.load(Ordering::SeqCst) => format!("{n} 封待读邮件"),
         1 => "1 message to read".into(),
         n => format!("{n} messages to read"),
     }
@@ -87,10 +95,10 @@ fn menu(h: &AppHandle, heads: &[Head]) -> tauri::Result<Menu<tauri::Wry>> {
         m.append(&MenuItem::with_id(h, format!("mail {}", x.id()), label(x), true, None::<&str>)?)?;
     }
     m.append(&PredefinedMenuItem::separator(h)?)?;
-    m.append(&MenuItem::with_id(h, "tray-open", "Open Scholia", true, None::<&str>)?)?;
-    m.append(&MenuItem::with_id(h, "tray-new", "New message", true, None::<&str>)?)?;
+    m.append(&MenuItem::with_id(h, "tray-open", say("Open Scholia", "打开 Scholia"), true, None::<&str>)?)?;
+    m.append(&MenuItem::with_id(h, "tray-new", say("New message", "写邮件"), true, None::<&str>)?)?;
     m.append(&PredefinedMenuItem::separator(h)?)?;
-    m.append(&MenuItem::with_id(h, "tray-quit", "Quit Scholia", true, None::<&str>)?)?;
+    m.append(&MenuItem::with_id(h, "tray-quit", say("Quit Scholia", "退出 Scholia"), true, None::<&str>)?)?;
     Ok(m)
 }
 
@@ -171,6 +179,9 @@ pub fn tell(h: &AppHandle, new: Vec<Head>) {
         }
         let more = names.len().saturating_sub(3);
         names.truncate(3);
+        if ZH.load(Ordering::SeqCst) {
+            return system::notice(h, "", &format!("{} 封新邮件", new.len()), &(names.join("、") + &if more > 0 { format!("等 {} 人", more + 3) } else { String::new() }), "");
+        }
         return system::notice(h, "", &format!("{} new messages", new.len()), &(names.join(", ") + &if more > 0 { format!(" and {more} more") } else { String::new() }), "");
     }
     for x in &new {
@@ -205,7 +216,7 @@ pub fn ask(h: &AppHandle) {
 /// On Windows the app goes on near the clock when its window is closed. The first time it says so.
 #[cfg(windows)]
 pub fn stays(h: &AppHandle) {
-    system::notice(h, "", "Scholia is still running", "It goes on checking your mail. To end it, press its icon near the clock with the right button and choose Quit.", "");
+    system::notice(h, "", say("Scholia is still running", "Scholia 仍在运行"), say("It goes on checking your mail. To end it, press its icon near the clock with the right button and choose Quit.", "它会继续查收邮件。要退出，请右键点击时钟旁的图标，然后选择“退出 Scholia”。"), "");
 }
 
 #[cfg(target_os = "macos")]

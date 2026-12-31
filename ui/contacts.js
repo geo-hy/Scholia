@@ -45,7 +45,7 @@ function offer(field, list, pick) {
   const show = () => [...box.children].forEach((b, i) => { b.setAttribute('aria-selected', i === now); if (i === now) b.scrollIntoView({ block: 'nearest' }); });
   box.replaceChildren(...list.map((p, i) => {
     const b = el('div', 'hint'), t = el('div');
-    t.append(el('b', '', p.name), el('span', 'small', p.name === p.addr ? '' : p.addr));
+    t.append(el('b', 'theirs', p.name), el('span', 'small', p.name === p.addr ? '' : p.addr));
     b.append(emblem(p.addr), t);
     b.setAttribute('role', 'option');
     b.onmousedown = e => { e.preventDefault(); box.hidden = true; pick(p); };
@@ -90,7 +90,7 @@ function people(box) {
       // One line for every person: the first group, and how many more. The whole list is in the tip and on the card.
       const in_ = el('span', 'small in_', inside.length > 1 ? `${inside[0]} +${inside.length - 1}` : inside[0] || '');
       if (inside.length) in_.title = inside.join('\n');
-      t.append(el('b', '', p.name), el('span', 'small', p.addr));
+      t.append(el('b', 'theirs', p.name), el('span', 'small', p.addr));
       b.append(emblem(p.addr), t, in_, much_(p));
       b.onclick = () => person(b, p.addr, p.name);
       x.setAttribute('aria-label', `Edit ${p.name}`);
@@ -103,7 +103,7 @@ function people(box) {
     list.append(el('h2', '', 'Suggested'));
     for (const p of near.slice(0, all_near || sought ? 200 : 8)) {
       const item = el('div', 'item'), b = el('button', 'contact'), t = el('div'), y = el('button', 'soft', 'Add'), x = el('button', 'plain', 'Dismiss'), a = el('div', 'near');
-      t.append(el('b', '', p.name), el('span', 'small', p.addr));
+      t.append(el('b', 'theirs', p.name), el('span', 'small', p.addr));
       b.append(emblem(p.addr), t, much_(p));
       b.onclick = () => person(b, p.addr, p.name);
       y.setAttribute('aria-label', `Add ${p.name} to your contacts`);

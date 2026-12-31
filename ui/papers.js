@@ -247,7 +247,7 @@ const Papers = (() => {
     if (!same_.length) return '';
     return `-${day_(p)}${same_.some(q => day_(q) === day_(p)) ? ` ${new Date(p.changed * 1000).toTimeString().slice(0, 5)}` : ''}`;
   }
-  const called_ = p => { const b = el('b', '', named_(p)), a = apart(p); if (a) b.append(el('span', 'day_of', a)); return b; };
+  const called_ = p => { const b = el('b', 'theirs', named_(p)), a = apart(p); if (a) b.append(el('span', 'day_of', a)); return b; };
   const area = () => localStorage.area || 'Temporary';
   const named_ = p => p.label || p.title || 'Untitled', sort_ = p => TEMPLATES.find(t => t.id === p.template)?.name || own_.find(t => t.id === p.template)?.title || (p.kind === 'word' ? 'Word document' : 'Paper');
   const folders_ = () => [...new Set([...(prefs.folders || []), ...list.map(p => p.folder).filter(Boolean)])];
@@ -292,7 +292,7 @@ const Papers = (() => {
     $('v-title').textContent = `Earlier versions of ${named_(p)}`;
     $('v-list').replaceChildren(...(all.length ? all.map(at => {
       const r = el('div', 'v-row'), a = el('button', 'soft', 'Go back to this'), b = el('button', 'plain', 'Delete');
-      r.append(el('span', '', new Date(at * 1000).toLocaleString('en', { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })), el('span', 'small grow', since(at)), b, a);
+      r.append(el('span', '', new Date(at * 1000).toLocaleString(LOC(), { weekday: 'short', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })), el('span', 'small grow', since(at)), b, a);
       a.type = b.type = 'button';
       a.onclick = async () => {
         $('vers').close();
@@ -331,7 +331,7 @@ const Papers = (() => {
     };
     const unsaved = p => {
       const item = el('div', 'item doc-row'), b = el('button', 'paper-row'), x = el('button', 'soft', 'Discard');
-      b.append(el('span', 'sheet word', 'Word'), el('b', '', named_(p)), el('span', 'kind_ not_', 'Not saved'), el('span', 'time_', since(p.changed)));
+      b.append(el('span', 'sheet word', 'Word'), el('b', 'theirs', named_(p)), el('span', 'kind_ not_', 'Not saved'), el('span', 'time_', since(p.changed)));
       b.onclick = () => openWaiting(p.id);
       x.setAttribute('aria-label', `Discard the changes to ${named_(p)}`);
       x.onclick = async () => { if (!await ask(`Discard the changes to ${named_(p)}?`, 'The file in your mail stays as it is.', 'Discard')) return; await invoke('unsaved_drop', { id: p.id }).catch(e => say(String(e), true)); await lists(); draw(); };
@@ -342,7 +342,7 @@ const Papers = (() => {
       const s = el('section', real ? 'folder' : 'folder area_'), closed = localStorage[`closed-${name}`] === 'yes';
       {
         const h = el('div', 'folder-head'), t = el('button', 'plain'), x = el('button', 'soft dots');
-        t.append(icon(real ? 'folder' : 'papers'), el('b', '', real ? name : area()), el('span', 'small', String(papers.length + (real ? 0 : waiting_.length))), ...(real ? [] : [el('span', 'small', 'Until you put them in a folder, or in Figures')]));
+        t.append(icon(real ? 'folder' : 'papers'), el('b', real ? 'theirs' : '', real ? name : area()), el('span', 'small', String(papers.length + (real ? 0 : waiting_.length))), ...(real ? [] : [el('span', 'small', 'Until you put them in a folder, or in Figures')]));
         t.setAttribute('aria-expanded', String(!closed));
         t.onclick = () => { localStorage[`closed-${name}`] = closed ? '' : 'yes'; draw(); };
         h.append(t);
@@ -402,7 +402,7 @@ const Papers = (() => {
   function bin(box) {
     for (const p of gone_ || []) {
       const item = el('div', 'item'), b = el('div', 'paper-row'), t = el('div'), y = el('button', 'soft', 'Put back'), x = el('button', 'plain', 'Delete for good'), a = el('div', 'near');
-      t.append(el('b', '', named_(p)), el('span', 'small', `Removed ${since(p.gone)}. Deleted by itself ${new Date((p.gone + 30 * 86400) * 1000).toLocaleDateString('en', { month: 'long', day: 'numeric' })}.`));
+      t.append(el('b', 'theirs', named_(p)), el('span', 'small', `Removed ${since(p.gone)}. Deleted by itself ${new Date((p.gone + 30 * 86400) * 1000).toLocaleDateString(LOC(), { month: 'long', day: 'numeric' })}.`));
       b.append(el('span', 'sheet word', p.kind === 'word' ? 'Word' : 'Paper'), t);
       y.setAttribute('aria-label', `Put back ${p.title || 'Untitled'}`);
       x.setAttribute('aria-label', `Delete ${p.title || 'Untitled'} for good`);
@@ -422,7 +422,7 @@ const Papers = (() => {
   function nav() {
     $('p-recent').replaceChildren(...list.slice(0, 3).map(p => {
       const b = el('button');
-      b.append(el('em', '', named_(p)));
+      b.append(el('em', 'theirs', named_(p)));
       b.title = named_(p) + apart(p);
       if (doc?.id === p.id) b.setAttribute('aria-current', 'page');
       b.onclick = () => openId(p.id);
@@ -2069,7 +2069,7 @@ const Papers = (() => {
     plus.setAttribute('aria-label', plus.title);
     plus.onclick = () => menu(plus, '', [['new', 'New paper…'], ...(WEB ? [] : [['draw', 'New figure']]), ['word', 'Open a Word document…'], ...list.filter(p => !tabs_.some(t => t.id === p.id)).slice(0, 8).map(p => ['p:' + p.id, named_(p) + apart(p)])], '', k => k === 'new' ? start_in(doc?.folder || '') : k === 'draw' ? Figures.open() : k === 'word' ? setTimeout(() => open_where(plus)) : openId(k.slice(2)));
     box.replaceChildren(...tabs_.map(t => {
-      const p = list.find(p => p.id === t.id), on = front_tab() === t.id, k = el('div', 'tab_' + (on ? ' on' : '')), b = el('button', '', (doc?.id === t.id ? named_(doc) : p ? named_(p) : t.name) + (p ? apart(p) : '')), x = el('button', 'x_', '×');
+      const p = list.find(p => p.id === t.id), on = front_tab() === t.id, k = el('div', 'tab_' + (on ? ' on' : '')), b = el('button', 'theirs', (doc?.id === t.id ? named_(doc) : p ? named_(p) : t.name) + (p ? apart(p) : '')), x = el('button', 'x_', '×');
       k.dataset.id = t.id;
       b.title = b.textContent;
       if (t.loose) b.append(el('i', '', ' not saved'));
@@ -3061,7 +3061,7 @@ const Papers = (() => {
     if (!box) return;
     box.replaceChildren(...hits.map(x => {
       const b = el('button', 'hit'), d = x.data, who = (d.creators || []).map(c => c.lastName || c.name).filter(Boolean);
-      b.append(el('b', '', d.title || d.shortTitle || 'Untitled'), el('span', 'small', `${who.length > 2 ? `${who[0]} et al.` : who.join(' and ')}${d.date ? `, ${(d.date.match(/\d{4}/) || [d.date])[0]}` : ''}${d.publicationTitle ? `, ${d.publicationTitle}` : ''}`));
+      b.append(el('b', 'theirs', d.title || d.shortTitle || 'Untitled'), el('span', 'small', `${who.length > 2 ? `${who[0]} et al.` : who.join(' and ')}${d.date ? `, ${(d.date.match(/\d{4}/) || [d.date])[0]}` : ''}${d.publicationTitle ? `, ${d.publicationTitle}` : ''}`));
       b.title = [...b.children].map(c => c.textContent).join('\n');
       b.onmousedown = e => e.preventDefault();
       b.onclick = () => (final_ ? Promise.reject('Leave the final view to add a citation.') : cite_(x)).catch(e => say(String(e), true));

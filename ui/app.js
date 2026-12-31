@@ -105,8 +105,8 @@ function say(text, bad) {
 function when(s) {
   if (!(s > 0)) return '—';
   const d = new Date(s * 1000), n = new Date();
-  if (d.toDateString() === n.toDateString()) return d.toLocaleTimeString('en', { hour: '2-digit', minute: '2-digit', hour12: false });
-  return d.toLocaleDateString('en', d.getFullYear() === n.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', year: 'numeric' });
+  if (d.toDateString() === n.toDateString()) return d.toLocaleTimeString(LOC(), { hour: '2-digit', minute: '2-digit', hour12: false });
+  return d.toLocaleDateString(LOC(), d.getFullYear() === n.getFullYear() ? { month: 'short', day: 'numeric' } : { month: 'short', year: 'numeric' });
 }
 // A short name for a mailbox: Gmail, EDU and so on, with a number when there are several of one sort.
 const HOSTS = { 'gmail.com': 'Gmail', 'googlemail.com': 'Gmail', 'outlook.com': 'Outlook', 'hotmail.com': 'Outlook', 'live.com': 'Outlook', 'icloud.com': 'iCloud', 'me.com': 'iCloud', 'qq.com': 'QQ', 'foxmail.com': 'QQ', '163.com': '163', '126.com': '126', 'yahoo.com': 'Yahoo' };
@@ -580,6 +580,22 @@ function sizes() {
   box.append(el('h2', '', 'Text size'), row);
   return box;
 }
+// English or Chinese, for the words of the app only.
+function language() {
+  const box = el('div'), row = el('div', 'sizes tongues');
+  row.setAttribute('role', 'radiogroup');
+  row.setAttribute('aria-label', 'Language');
+  for (const [k, name, code] of [['en', 'English', 'en'], ['zh', '中文', 'zh-CN']]) {
+    const b = el('button', '', name);
+    b.lang = code;
+    b.setAttribute('role', 'radio');
+    b.setAttribute('aria-checked', String(Tongue.now === k));
+    b.onclick = () => { Tongue.set(k); set_prefs('set_language', { zh: k === 'zh' }); };
+    row.append(b);
+  }
+  box.append(el('h2', '', 'Language'), row, el('p', 'small tongue-note', 'Only the words of the app change. Papers and mail stay as they are.'));
+  return box;
+}
 // The icon in the menu bar and the notices about new mail.
 function alerts() {
   const box = el('div'), card = el('div', 'manner alerts_'), mac = /Mac/.test(navigator.platform);
@@ -598,7 +614,7 @@ function alerts() {
   return box;
 }
 function accounts(box) {
-  box.append(sizes(), el('h2', '', 'Mailboxes'));
+  box.append(sizes(), language(), el('h2', '', 'Mailboxes'));
   for (const a of view.accounts) {
     const r = el('div', 'acc'), t = el('div'), x = el('button', 'soft', 'Remove'), name = el('b');
     name.append(mailbox(a.user), a.user);
@@ -625,7 +641,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.22';
+const VERSION = '0.23';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -697,7 +713,7 @@ function sharing() {
         if (k === 'end' && !await ask(`End everything ${x.name} shares?`, 'Their links stop working and the papers are deleted from the server. Everyone keeps the copy they have now.', 'End')) return;
         desk(k[0] === 'm' ? { do: 'most', id: x.id, most: +k.slice(1) } : { do: k, id: x.id });
       });
-      row.append(el('b', '', x.name), el('span', 'small', `${x.off ? 'Stopped. ' : ''}${x.n} of ${x.most} shared`), more);
+      row.append(el('b', 'theirs', x.name), el('span', 'small', `${x.off ? 'Stopped. ' : ''}${x.n} of ${x.most} shared`), more);
       l.append(row);
     }
     if (!codes_.length) l.append(el('p', 'small', 'Nobody else has a code yet. People with a code can share on your server. Everyone they invite needs only the link.'));
@@ -806,7 +822,7 @@ function festivals(d) {
   return Object.keys(LANDS).filter(c => lands.has(c)).flatMap(c => HOLIDAYS(y, c).filter(h => h[0] === d).map(h => ({ land: c, name: h[1], sort: h[2] || '', of: h[3] })));
 }
 const hours = e => e.start.length < 16 ? e.kind === 'due' ? 'Deadline' : 'All day' : e.start.slice(11) + (e.end && e.end.length >= 16 ? ` to ${e.end.slice(0, 10) === e.start.slice(0, 10) ? '' : dayName(e.end) + ' '}${e.end.slice(11)}` : '');
-const dayName = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' });
+const dayName = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString(LOC(), { weekday: 'short', month: 'short', day: 'numeric' });
 const plus = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
 const WEEKS = 157, BEFORE = 52;
@@ -854,8 +870,8 @@ function calendar() {
   for (let i = 0; i < WEEKS * 7; i++) {
     const d = plus(start, i), s = iso(d), now = s === today, fest = festivals(s);
     const box = el('div', `day${s < today ? ' past' : d.getDay() % 6 ? '' : ' free'}${now ? ' now' : ''}${s === picked ? ' picked' : ''}`), top = el('div', 'top'), things = el('div', 'things');
-    const num = d.getDate() === 1 ? el('span', 'first', d.toLocaleDateString('en', { month: 'short' })) : '';
-    top.append(num, el('b', '', d.getDate()));
+    const en = LOC() === 'en', one = d.getDate() === 1, num = one && en ? el('span', 'first', d.toLocaleDateString('en', { month: 'short' })) : '';
+    top.append(num, el('b', '', one && !en ? `${d.getMonth() + 1}月1日` : d.getDate()));
     if (now) top.append(el('em', '', 'Today'));
     for (const e of byDay.get(s) || []) things.append(chip(e));
     const names = new Map();
@@ -864,7 +880,7 @@ function calendar() {
     box.dataset.day = s;
     box.tabIndex = s === (picked || today) ? 0 : -1;
     box.setAttribute('role', 'button');
-    box.setAttribute('aria-label', `${now ? 'Today, ' : ''}${d.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${things.children.length ? `, ${things.children.length} items` : ''}`);
+    box.setAttribute('aria-label', `${now ? 'Today, ' : ''}${d.toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${things.children.length ? `, ${things.children.length} items` : ''}`);
     // Three at most. The list of the day has the rest.
     const many_ = things.children.length;
     if (many_ > 3) { while (things.children.length > 2) things.lastChild.remove(); things.append(el('div', 'rest_', `+${many_ - 2} more`)); }
@@ -887,7 +903,7 @@ let stood = 0, week_high = 0;
 function toDay(s, how = smooth()) { $('c-scroll').scrollTo({ top: rowOf(s) * high() - ($('c-scroll').clientHeight - high()) / 2, behavior: how }); }
 // The month of the middle row, which the title names.
 function middle() { return plus(firstDay(), Math.floor(($('c-scroll').scrollTop + $('c-scroll').clientHeight / 2) / high()) * 7 + 3); }
-function heading() { $('c-title').textContent = middle().toLocaleDateString('en', { month: 'long', year: 'numeric' }); }
+function heading() { $('c-title').textContent = middle().toLocaleDateString(LOC(), { month: 'long', year: 'numeric' }); }
 let goal = null, calm;
 function turn(n) {
   const m = goal || middle();
@@ -920,7 +936,7 @@ function side() {
   if (picked) {
     const list = every.filter(e => days(e).includes(picked)), fest = festivals(picked), back = el('button', 'plain back-to', '‹ Coming up');
     back.onclick = () => pick(picked);
-    box.append(back, el('h1', '', new Date(picked + 'T12:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' }) + (picked === today ? ', today' : '')));
+    box.append(back, el('h1', '', new Date(picked + 'T12:00').toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric' }) + (picked === today ? ', today' : '')));
     box.append(...list.map(e => card(e, true)));
     for (const f of fest) {
       const k = el('div', 'card');
@@ -972,14 +988,14 @@ function beside(at) {
 }
 function day_bubble(at, day) {
   const box = $('bubble');
-  box.replaceChildren(el('h2', '', new Date(day + 'T12:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })), ...every.filter(e => days(e).includes(day)).map(e => card(e, true)), ...festivals(day).map(f => { const k = el('div', 'card'); k.append(el('b', '', f.name)); return k; }));
+  box.replaceChildren(el('h2', '', new Date(day + 'T12:00').toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric' })), ...every.filter(e => days(e).includes(day)).map(e => card(e, true)), ...festivals(day).map(f => { const k = el('div', 'card'); k.append(el('b', '', f.name)); return k; }));
   beside(at);
 }
 let bubble_of = null;
 async function bubble(at, e) {
   const box = $('bubble'), m = view.rows.find(m => same(m, e)), facts = el('dl'), acts = el('div', 'acts'), fact = (k, v) => { if (v) facts.append(el('dt', '', k), typeof v === 'string' ? el('dd', '', v) : v); };
   bubble_of = e;
-  const long = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), last = days(e).at(-1);
+  const long = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), last = days(e).at(-1);
   fact('When', `${long(e.start)}${last > e.start.slice(0, 10) ? ` to ${long(last)}` : ''}`);
   if (e.start.length >= 16) fact('Time', hours(e) + (e.tz ? ', your time' : ''));
   fact('Repeats', REPEAT.said(e));
@@ -1086,6 +1102,7 @@ function draw() {
   $('p-draw').hidden = page !== 'papers' || WEB;
   $('k-new').hidden = page !== 'contacts';
   const team_ = page === 'groups' ? group : null;
+  $('title').className = team_ ? 'theirs' : '';
   $('title').textContent = team_ ? team_.title : NAMES[page] || KINDS[page];
   $('g-back').hidden = $('g-write').hidden = !team_;
   $('g-back').textContent = came_ ? 'Message' : 'Network';
@@ -1203,7 +1220,7 @@ async function read(m) {
   by.disabled = m.folder === 'sent';
   if (m.folder !== 'sent') by.title = 'Mail, files and contact';
   $('r-from').replaceChildren(by);
-  $('r-to').textContent = new Date(m.date * 1000).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' });
+  $('r-to').textContent = new Date(m.date * 1000).toLocaleString(LOC(), { dateStyle: 'medium', timeStyle: 'short' });
   $('r-tools').replaceChildren(...(m.folder ? [] : [tools(m)]));
   $('r-files').replaceChildren();
   $('r-book').replaceChildren();
@@ -1250,7 +1267,7 @@ async function read(m) {
       const c = el('div', 'file-chip'), b = el('button', 'plain', 'Save'), key = `${place_} ${i}`;
       c.dataset.file = key;
       b.setAttribute('aria-label', `Save ${x.name}`);
-      c.append(icon('clip'), el('b', '', x.name), el('span', 'small', size(x.size)));
+      c.append(icon('clip'), el('b', 'theirs', x.name), el('span', 'small', size(x.size)));
       b.onclick = async () => {
         b.disabled = true;
         try { say(`Saved in Downloads as ${await invoke('save_file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i })}.`); } catch (e) { say(String(e), true); }
@@ -1410,7 +1427,7 @@ function attached() {
 // The day and time of an invitation, as the writer sees them.
 function meeting(i) {
   const d = new Date(i.start.length > 10 ? i.start : i.start + 'T12:00'), past = new Date(i.start.length > 10 ? i.start : i.start + 'T23:59') < new Date();
-  return `${d.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric' })}, ${i.start.length > 10 ? `${i.start.slice(11)} to ${i.end.slice(11)}` : 'all day'}${past ? ' (in the past)' : ''}`;
+  return `${d.toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric' })}, ${i.start.length > 10 ? `${i.start.slice(11)} to ${i.end.slice(11)}` : 'all day'}${past ? ' (in the past)' : ''}`;
 }
 function edited() { note.touched = true; $('w-saved').textContent = ''; attached(); clearTimeout(saving); saving = setTimeout(keep, 800); }
 function invite_() {
@@ -1624,7 +1641,8 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.22', items: [
+const NEWS = { id: '0.23', items: [
+  ['accounts', 'App in Chinese', 'Choose English or 中文 under Settings, Language. Papers and mail stay in their own language.'],
   ['papers', 'Move sections', 'Drag a section in the Outline to another place of its level. Numbers of sections, figures and tables follow, also where the text names them.'],
   ['papers', 'Change the journal', 'Under Page, press Change the template. Sections, styles, citations and limits follow the new journal, and your words stay.'],
   ['papers', 'Replace a picture', 'Right-click a picture in a paper, or choose it and paste. Its number, caption and width stay.'],
@@ -1795,7 +1813,7 @@ $('c-grid').onkeydown = e => {
 // A field with a day keeps it as 2027-01-05. The button in front of it shows it in words and opens a month.
 function day_field(input, name) {
   const face = el('button', 'daybox'), raw = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-  const show = () => { const v = raw.get.call(input); face.textContent = v ? new Date(v + 'T12:00').toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'Choose a day'; };
+  const show = () => { const v = raw.get.call(input); face.textContent = v ? new Date(v + 'T12:00').toLocaleDateString(LOC(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'Choose a day'; };
   face.type = 'button';
   face.setAttribute('aria-haspopup', 'dialog');
   face.setAttribute('aria-label', name);
@@ -1811,7 +1829,7 @@ function month_of(from, day, done) {
   let now = new Date(day + 'T12:00');
   const paint_ = () => {
     const first = new Date(now.getFullYear(), now.getMonth(), 1, 12), head = el('div', 'd-head'), grid = el('div', 'd-grid'), step = (cls, name, n) => { const b = el('button', `soft step ${cls}`); b.type = 'button'; b.setAttribute('aria-label', name); b.onclick = () => { now = new Date(now.getFullYear(), now.getMonth() + n, 1, 12); paint_(); }; return b; };
-    head.append(el('b', '', first.toLocaleDateString('en', { month: 'long', year: 'numeric' })), step('', 'Previous month', -1), step('next', 'Next month', 1));
+    head.append(el('b', '', first.toLocaleDateString(LOC(), { month: 'long', year: 'numeric' })), step('', 'Previous month', -1), step('next', 'Next month', 1));
     for (const d of ['S', 'M', 'T', 'W', 'T', 'F', 'S']) grid.append(el('span', '', d));
     for (let i = 0; i < 42; i++) {
       const d = plus(first, i - first.getDay()), s = iso(d), b = el('button', d.getMonth() === first.getMonth() ? '' : 'other', d.getDate());
@@ -1820,7 +1838,7 @@ function month_of(from, day, done) {
       b.tabIndex = s === iso(now) ? 0 : -1;
       if (s === today) b.classList.add('today');
       if (s === day) b.setAttribute('aria-current', 'date');
-      b.setAttribute('aria-label', d.toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }));
+      b.setAttribute('aria-label', d.toLocaleDateString(LOC(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }));
       b.onclick = () => { box.hidePopover(); from.focus(); done(s); };
       grid.append(b);
     }
@@ -1982,11 +2000,11 @@ const HELLO = {
     ['get', 'Get the app', 'Scholia for Mac and Windows, with mail, journal templates and Zotero.'],
   ], 'Got it', '中文'],
   zh: ['使用方法', '你可以阅读并修改这篇文稿。内容会自动保存，其他人马上就能看到。', [
-    ['p-page', '修改', '点一下正文就可以打字。你增加或删除的内容会标上你的名字，其他人可以选择接受或拒绝。'],
-    ['p-note-add', '批注', '先选中文字，再点 Comment。'],
-    ['p-mode', '修订模式', 'Suggesting 会标出你的修改。想直接改、不留标记，就在这里选 Editing。'],
+    ['p-page', '写作', '点一下正文就可以打字。你增加或删除的内容会标上你的名字，其他人可以选择接受或拒绝。'],
+    ['p-note-add', '批注', '先选中文字，再点“批注”。'],
+    ['p-mode', '修订模式', '“修订”会标出你的修改。想直接改、不留标记，就在这里选“编辑”。'],
     ['p-people', '谁在线', '正在看这篇文稿的人会显示在这里，名字也会出现在他们正在改的那一行旁边。'],
-    ['p-save', '保存副本', '点 Save 可以下载 Word 文件。'],
+    ['p-save', '保存副本', '点“保存”可以下载 Word 文件。'],
     ['', '你的名字', '你现在显示为“{name}”。点这里可以修改。'],
     ['get', '下载 app', 'Mac 版和 Windows 版，还带有邮件、期刊模板和 Zotero。'],
   ], '知道了', 'English'],
@@ -1999,7 +2017,7 @@ function hello(on = true) {
   const head = el('header'), o = el('button', 'plain', other), x = el('button', 'soft x-pdf', '×'), ol = el('ol'), ok = el('button', 'go', done);
   box.lang = lang === 'zh' ? 'zh-CN' : 'en';
   o.lang = lang === 'zh' ? 'en' : 'zh-CN';
-  o.onclick = () => { localStorage.helloLang = lang === 'zh' ? 'en' : 'zh'; hello(); };
+  o.onclick = () => { localStorage.helloLang = lang === 'zh' ? 'en' : 'zh'; Tongue.set(localStorage.helloLang); draw(); hello(); };
   x.setAttribute('aria-label', 'Close the guide');
   x.onclick = ok.onclick = () => hello(false);
   head.append(el('b', '', title), o, x);

@@ -13,7 +13,7 @@ rm -rf site/math
 # The app to download, if deploy.sh found it.
 if [ -f .app/version.json ]; then mkdir site/app; cp .app/* site/app/; fi
 cp web.js site/web.js
-sed -i.old -e 's|<script src="holidays.js">|<script src="web.js"></script><script src="holidays.js">|' -e 's|<head><meta charset="utf-8">|<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="logo.svg"><meta name="robots" content="noindex">|' site/index.html
+sed -i.old -e 's|<script src="words-zh.js">|<script src="web.js"></script><script src="words-zh.js">|' -e 's|<head><meta charset="utf-8">|<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="logo.svg"><meta name="robots" content="noindex">|' site/index.html
 rm site/index.html.old
 cat > site/_headers <<'H'
 /*

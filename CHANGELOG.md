@@ -2,6 +2,14 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.23.0: the app in Chinese
+
+- The app can be used in Chinese. Choose English or 中文 under Settings, Language. The choice is used at once, without a restart.
+- All words of the app follow it: buttons, menus, hints, messages, dates, holidays, the menu bar and the notices about new mail.
+- Mail, papers, figures and the names that people gave stay as they are, and exported files do not change. The words that a journal template asks for stay in English.
+- Chinese text has its own sizes and line heights, and no label is cut off.
+- The web page for shared papers is Chinese when the browser is, or when 中文 is chosen in its guide.
+
 ## 2026-12-31, version 0.22.2: paragraph marks stay in place
 
 - Paragraph marks (¶) could stay behind when lines moved, and stood in the middle of a line or over a picture. They are part of their line now, at the end of their paragraph.

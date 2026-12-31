@@ -37,7 +37,7 @@ function person(at, addr, name) {
   const list = el('div', 'their');
   for (const g of inside) {
     const b = el('button', 'their-group'), fresh = news(g).length, n = el('div');
-    n.append(el('b', '', g.title), el('span', 'small', `${g.members.length} people${fresh ? `, ${fresh} new ${fresh > 1 ? 'files' : 'file'}` : ''}`));
+    n.append(el('b', 'theirs', g.title), el('span', 'small', `${g.members.length} people${fresh ? `, ${fresh} new ${fresh > 1 ? 'files' : 'file'}` : ''}`));
     b.append(faces(g), n);
     b.onclick = () => { box.hidePopover(); enter(g, from); };
     list.append(b);
@@ -351,7 +351,7 @@ function chart(g, out, W) {
     tip.hidden = !n || n.you;
     if (tip.hidden) return;
     const mates = edges.filter(e => e.sort !== 'you' && (e.a === n || e.b === n)).sort((a, b) => b.n - a.n).slice(0, 2).map(e => (e.a === n ? e.b : e.a).name), files = n.files;
-    tip.replaceChildren(el('b', '', n.name), el('span', '', n.id), el('span', '', `${n.n} mail · ${files} ${files === 1 ? 'file' : 'files'}`), ...(mates.length ? [el('span', '', `Mostly with ${mates.join(' and ')}`)] : []));
+    tip.replaceChildren(el('b', 'theirs', n.name), el('span', '', n.id), el('span', '', `${n.n} mail · ${files} ${files === 1 ? 'file' : 'files'}`), ...(mates.length ? [el('span', '', `Mostly with ${mates.join(' and ')}`)] : []));
     const a = n.el.getBoundingClientRect(), b = wrap.getBoundingClientRect(), right = a.right - b.left + 10;
     tip.style.left = `${right + 240 > b.width ? Math.max(8, a.left - b.left - 10 - tip.offsetWidth) : right}px`;
     tip.style.top = `${Math.max(48, Math.min(b.height - tip.offsetHeight - 8, a.top - b.top - 6))}px`;
@@ -371,7 +371,7 @@ function chart(g, out, W) {
     bar.replaceChildren(el('b', '', pinned.name), ...(pinned.out ? [act('Move into group', () => take_in(g, [{ addr: pinned.id, name: pinned.name }]), 'go')] : [act('Mail', see('mail')), act('Files', see('files'))]), act('Write', () => write({ to: pinned.id })), act('More', b => person(b, pinned.id, pinned.name)), act('Clear', () => pin(null), 'plain'));
   };
   for (const n of nodes) {
-    const two = n.you ? 'You' : initials(n.id, n.name), [fill, ink] = FILLS[tone(n.id)];
+    const two = n.you ? Tongue.say('You') : initials(n.id, n.name), [fill, ink] = FILLS[tone(n.id)];
     n.el = svg_('g', { class: `dot_${n.you ? ' you' : n.out ? ' out' : ''}`, transform: `translate(${n.x.toFixed(1)} ${n.y.toFixed(1)})`, ...(n.you ? {} : { tabindex: 0, role: 'button', 'aria-label': `${n.name}, ${n.n} messages` }) },
       svg_('circle', { r: n.r + 5, class: 'halo', style: n.you ? null : `fill:${ink}` }), svg_('circle', { r: n.r, class: 'core', style: n.you ? null : `fill:${fill}` }), ...(n.out ? [svg_('circle', { r: n.r + 3, class: 'ring' })] : []));
     if (n.r >= 12) { const t = svg_('text', { class: 'two', 'text-anchor': 'middle', dy: '.35em', style: `font-size:${n.you ? 11.5 : n.r * .72}px;${n.you ? '' : `fill:${ink}`}` }); t.textContent = two; n.el.append(t); }
@@ -436,7 +436,7 @@ function web(box, g) {
   box.append(h);
   for (const o of out.slice(0, 60)) {
     const item = el('div', 'item'), b = el('button', 'contact'), t = el('div');
-    t.append(el('b', '', o.name), el('span', 'small', `${o.n} ${o.n > 1 ? 'messages' : 'message'}, with ${[...o.to].slice(0, 3).map(nameOf).join(', ')}`));
+    t.append(el('b', 'theirs', o.name), el('span', 'small', `${o.n} ${o.n > 1 ? 'messages' : 'message'}, with ${[...o.to].slice(0, 3).map(nameOf).join(', ')}`));
     b.append(emblem(o.addr, o.name), t);
     b.onclick = () => person(b, o.addr, o.name);
     item.append(b);
@@ -458,7 +458,7 @@ function card_of_group(g) {
   const fresh = news(g).length, mail = g.mail || [], people = `${g.members.length} ${g.members.length === 1 ? 'person' : 'people'}`, names = g.members.map(p => p.name || nameOf(p.addr)).join(', ');
   if (g.auto) {
     const c = el('div', 'group-card suggested'), b = el('button', 'into'), y = el('button', 'soft', 'Add');
-    b.append(el('b', '', g.title), el('span', 'small', names));
+    b.append(el('b', 'theirs', g.title), el('span', 'small', names));
     b.onclick = () => enter(g);
     y.setAttribute('aria-label', `Add ${g.title} to your groups`);
     y.onclick = () => adopt(g);
@@ -467,7 +467,7 @@ function card_of_group(g) {
   }
   const b = el('button', 'group-card'), top = el('div', 'gc-top'), t = el('div'), meta = el('div', 'gc-meta'), n = library(g).length;
   const name_ = el('div', 'gc-name');
-  name_.append(el('b', '', g.title));
+  name_.append(el('b', 'theirs', g.title));
   if (fresh) name_.append(el('span', 'badge', `${fresh} new ${fresh > 1 ? 'files' : 'file'}`));
   t.append(name_, el('span', 'small', names));
   top.append(t, mini(g));

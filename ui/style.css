@@ -387,3 +387,11 @@ nav{overflow:hidden;padding-bottom:0}nav .mark{height:62px}#mid{flex:1;min-heigh
 #p-panel .void_{color:var(--muted);font-style:italic}
 /* Only the lists and the pages scroll, never what holds them. */@media not print{#list,#reader,#cal,#write,#paper{overflow:clip}}
 dialog.nudge_{animation:nudge_ .28s}@keyframes nudge_{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}@media (prefers-reduced-motion:reduce){dialog.nudge_{animation:none}}
+
+/* The choice of the language. */
+.tongues{padding-bottom:8px}.tongues button{height:44px;width:104px;justify-content:center;padding:0}.tongue-note{padding:0 12px 20px}
+/* Chinese needs a little more size and room than small Latin capitals, and no space between the letters. */
+:where(html:lang(zh-CN)) h2{font-size:13px;letter-spacing:0}:where(html:lang(zh-CN)) :is(h1,.mark){letter-spacing:0}
+:where(html:lang(zh-CN)) .small{font-size:12.5px}:where(html:lang(zh-CN) :not(#p-page *)):is(p,li){line-height:1.65;text-wrap:pretty}
+html:lang(zh-CN) .to_>.small:first-child{flex:none;width:auto;min-width:46px;white-space:nowrap}
+html:lang(zh-CN) #p-page .refs.blank::after{content:"文稿中引用的文献会自动列在这里。"}
