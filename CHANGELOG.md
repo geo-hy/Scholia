@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.23.5: a group for sign-in codes, and mark as read
+
+- Inbox: mail with a sign-in code has a group of its own, Codes. It is also found when the subject only says "Do not share" and a number, in English or Chinese. Such mail stood among People before. Codes older than a day are set aside, as before.
+- Inbox: a right click on a group, in the sidebar or in the list, has Mark all as read. A right click on a single message has Mark as read. People and Research do not have it, so that nothing there is missed. The mailbox itself is not changed.
+
 ## 2026-12-31, version 0.23.4: Selecting lines goes on past the edge of the window
 
 - Write: pulling down (or up) in the left margin to select whole lines stopped at the last line in sight. The page now goes on by itself at the edge, faster the further the mouse is out, and the lines that come into sight are selected too. Turning the wheel while pulling works as well.

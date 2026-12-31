@@ -7,7 +7,7 @@ let view = { accounts: [], rows: [], removed: [], events: [], drafts: [], known:
 // A message is known by its account and its number there.
 const same = (a, b) => a.uid === b.uid && a.acct === b.acct;
 const mine = x => !only || x.acct === only;
-const KINDS = { people: 'People', research: 'Research', travel: 'Travel', transfers: 'Transfers', bills: 'Bills and plans', parcels: 'Parcels', security: 'Security', home: 'Home', other: 'Other' };
+const KINDS = { people: 'People', research: 'Research', codes: 'Codes', travel: 'Travel', transfers: 'Transfers', bills: 'Bills and plans', parcels: 'Parcels', security: 'Security', home: 'Home', other: 'Other' };
 // Line drawings on a 20 by 20 grid.
 const ICONS = {
   download: 'M10 3.500v9M6.200 8.900l3.800 3.800 3.800-3.800M4 16.200h12',
@@ -23,6 +23,7 @@ const ICONS = {
   travel: 'M17 3 9 11M17 3l-5 14-3-6-6-3z',
   transfers: 'M3.500 7h12.500M13 4l3 3-3 3M16.500 13H4M7 10l-3 3 3 3',
   bills: 'M5 3h10v14l-2.500-1.500L10 17l-2.500-1.500L5 17zM7.800 7h4.400M7.800 10.500h4.400',
+  codes: 'M10.200 9.800 16.500 3.500M13.600 6.400l2.300 2.300M11.300 13a3.900 3.900 0 1 1-7.800 0 3.900 3.900 0 0 1 7.800 0z',
   parcels: 'M10 2.800 16.500 6.200v7.600L10 17.200l-6.500-3.400V6.200zM3.500 6.200 10 9.700l6.500-3.500M10 9.700v7.500',
   security: 'M10 2.800 16 5v4.500c0 3.700-2.400 6.300-6 7.700-3.600-1.400-6-4-6-7.700V5zM7.500 9.800l1.900 1.900 3.300-3.500',
   home: 'M3 9.500 10 3.500l7 6M5 8v8.500h10V8M8.300 16.500v-4.700h3.400v4.700',
@@ -160,7 +161,21 @@ function row(m) {
   who.firstChild.title = 'Person and groups';
   const item = el('div', 'item');
   item.append(b, tools(m));
+  if (!m.folder && passing(m.kind) && m.place !== 'reply') item.oncontextmenu = e => read_menu(e, b, [m], 'Mark as read');
   return item;
+}
+// Mail of the other groups is often clear from its subject. A right click has it read without opening it.
+const passing = k => k in KINDS && k !== 'people' && k !== 'research';
+function read_menu(e, from, list, name) {
+  e.preventDefault();
+  const fresh = list.filter(m => m.unread);
+  menu(from, '', [fresh.length ? ['read', name] : 'No unread mail here.'], '', async () => {
+    try {
+      for (const a of new Set(fresh.map(m => m.acct))) view = await invoke('set_read', { acct: a, uids: fresh.filter(m => m.acct === a).map(m => m.uid) });
+    } catch (x) { say(String(x), true); }
+    draw();
+  });
+  place_at($('menu'), new DOMRect(e.clientX, e.clientY, 1, 1));
 }
 // What can be done with a message, on its row and in the open message.
 // Where the pane is narrow, all but the answers go into one menu.
@@ -425,7 +440,7 @@ function inbox(box) {
   const copied = m => m.cc && m.kind === 'people', groups = page === 'inbox' ? [['Needs your reply', all.filter(m => m.place === 'reply')], ['Network', all.filter(m => m.place !== 'reply' && copied(m)), 'You are in copy'], ...Object.keys(KINDS).map(k => [KINDS[k], all.filter(m => m.place !== 'reply' && !copied(m) && m.kind === k)])] : [['', all]];
   for (const [name, list, note] of groups) {
     if (!list.length) continue;
-    if (name) { const h = el('h2', name === 'Needs your reply' ? 'reply' : '', name); h.append(el('span', '', list.length), ...(note ? [el('small', '', note)] : [])); box.append(h); }
+    if (name) { const h = el('h2', name === 'Needs your reply' ? 'reply' : '', name); h.append(el('span', '', list.length), ...(note ? [el('small', '', note)] : [])); const k = Object.keys(KINDS).find(k => KINDS[k] === name); if (passing(k)) h.oncontextmenu = e => read_menu(e, h, list, 'Mark all as read'); box.append(h); }
     box.append(...list.map(row));
   }
   if (page === 'inbox') box.prepend(...strays());
@@ -442,6 +457,7 @@ function kinds() {
     b.dataset.go = k;
     b.append(el('span', '', shown().filter(m => m.kind === k && m.unread).length || ''));
     b.onclick = () => go(k);
+    if (passing(k)) b.oncontextmenu = e => read_menu(e, b, shown().filter(m => m.kind === k), 'Mark all as read');
     return b;
   }));
 }

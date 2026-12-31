@@ -4,6 +4,7 @@ window.WORDS_ZH = `
 People ⇒ 个人来信
 Research ⇒ 科研
 Travel ⇒ 出行
+Codes ⇒ 验证码
 Transfers ⇒ 转账
 Bills and plans ⇒ 账单与订阅
 Parcels ⇒ 快递
@@ -44,6 +45,7 @@ All mail from {} ⇒ 来自 {} 的所有邮件
 Sort automatically ⇒ 自动分类
 Needs a reply ⇒ 标为待回复
 Mark as read ⇒ 标为已读
+Mark all as read ⇒ 全部标为已读
 Move ⇒ 移动
 Move mail from {} ⇒ 移动 {} 的邮件
 Flag {} ⇒ 标记 {}

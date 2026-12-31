@@ -67,6 +67,7 @@ pub enum Rule {
 pub enum Kind {
     People,
     Research,
+    Codes,
     Travel,
     Transfers,
     Bills,
@@ -82,7 +83,9 @@ const RESEARCH: &[&str] = &[
 ];
 /// Wording of mass invitations, which often use the same words as real journal mail.
 const SOLICITING: &[&str] = &["call for", "submit your", "special issue", "publish your", "publish with", "征稿"];
-const CODE: &[&str] = &["verification code", "security code", "sign-in code", "login code", "one-time", "passcode", "verify your", "confirm your email", "验证码", "验证您的", "認証コード", "인증번호"];
+const CODE: &[&str] = &["verification code", "security code", "sign-in code", "login code", "one-time code", "one-time pass", "one-time pin", "one-time link", "passcode", "access code", "confirmation code", "authentication code", "verification pin", "verify your email", "verify your", "confirm your email", "验证码", "校验码", "动态码", "验证您的", "認証コード", "인증번호"];
+/// Said next to a code when the subject does not call it one, as in "Do not share: 1234".
+const SECRET: &[&str] = &["do not share", "don't share", "don’t share", "请勿分享", "请勿泄露", "请勿转发", "切勿分享", "切勿泄露"];
 const SECURITY: &[&str] = &["security alert", "new sign-in", "new sign in", "new login", "sign in alert", "suspicious", "added to your account", "password was", "password has", "password reset", "reset your password", "安全提醒", "安全警报"];
 const TRIP_NOW: &[&str] = &["boarding", "check in for", "check-in for", "time to check in", "seat change", "gate change", "travel advisory", "登机", "值机"];
 const TRIP: &[&str] = &["booking confirmation", "reservation confirmed", "reservation confirmation", "your reservation", "itinerary", "your flight", "flight cancel", "flight delay", "航班", "行程", "预订确认"];
@@ -109,6 +112,32 @@ fn has(text: &str, words: &[&str]) -> bool {
     words.iter().any(|w| text.contains(w))
 }
 
+/// Four to eight digits that stand alone, also as "123 456" or "G-123456".
+fn digits(s: &str) -> bool {
+    let c: Vec<char> = s.chars().collect();
+    let mut i = 0;
+    while i < c.len() {
+        if !c[i].is_ascii_digit() { i += 1; continue; }
+        let from = i;
+        while i < c.len() && (c[i].is_ascii_digit() || (c[i] == ' ' || c[i] == '-') && i - from == 3 && c.get(i + 1).is_some_and(|x| x.is_ascii_digit())) { i += 1; }
+        let n = c[from..i].iter().filter(|x| x.is_ascii_digit()).count();
+        let price = from > 0 && "$€£¥.,".contains(c[from - 1]) || c.get(i).is_some_and(|x| ".,%".contains(*x)) && c.get(i + 1).is_some_and(|x| x.is_ascii_digit());
+        if (4..=8).contains(&n) && !price { return true; }
+    }
+    false
+}
+
+/// A mail that brings a code for signing in. What a person writes about codes is not one, unless the code itself is in the subject.
+fn code(m: &Msg, person: bool, known: bool) -> bool {
+    if m.reply { return false; }
+    let s = m.subject.to_lowercase();
+    if has(&s, CODE) { return !(person && known) || digits(&s); }
+    if !digits(&s) { return false; }
+    // "Do not share: 1234" says no more than that. "Please do not share the 2026 draft" does.
+    let rest = SECRET.iter().fold(s.clone(), |t, w| t.replace(w, "")).chars().filter(|c| c.is_alphabetic()).count();
+    has(&s, SECRET) && rest <= 8 || has(&m.excerpt.to_lowercase(), CODE) && !person
+}
+
 fn security(s: &str) -> bool {
     has(s, SECURITY) || s.contains("new") && has(s, &["sign in", "sign-in", "login"])
 }
@@ -132,13 +161,15 @@ pub fn kind(m: &Msg, known: bool) -> Kind {
     let (s, addr) = (m.subject.to_lowercase(), m.addr.to_lowercase());
     let domain = addr.split('@').nth(1).unwrap_or("");
     let person = !role(&addr) && !m.unsubscribe && !m.bulk;
-    if person && (known || m.reply) {
+    if code(m, person, known) {
+        Kind::Codes
+    } else if person && (known || m.reply) {
         Kind::People
     } else if has(&s, RESEARCH) && !has(&s, SOLICITING) {
         Kind::Research
     } else if has(&s, TRANSFER) {
         Kind::Transfers
-    } else if has(&s, CODE) || security(&s) {
+    } else if security(&s) {
         Kind::Security
     } else if has(&m.excerpt.to_lowercase(), &["security incident", "data breach", "unauthorized access"]) {
         Kind::Security
@@ -173,6 +204,10 @@ pub fn place(m: &Msg, rule: Option<Rule>, known: bool, now: i64) -> Place {
         None => {}
     }
     let s = m.subject.to_lowercase();
+    let age = now - m.date;
+    if code(m, person, known) {
+        return if age > DAY { Aside("Old sign-in code") } else { Notice };
+    }
     if person && (known || m.reply) || has(&s, RESEARCH) && !has(&s, SOLICITING) {
         return inbox();
     }
@@ -181,10 +216,6 @@ pub fn place(m: &Msg, rule: Option<Rule>, known: bool, now: i64) -> Place {
         Some("social") => return Aside("Social network"),
         Some("forums") => return Aside("Mailing list"),
         _ => {}
-    }
-    let age = now - m.date;
-    if has(&s, CODE) {
-        return if age > DAY { Aside("Old sign-in code") } else { Notice };
     }
     if security(&s) {
         return Notice;
@@ -312,6 +343,34 @@ mod tests {
         assert_eq!(go(&old(m("noreply@code.example", "Please verify your device"))), Aside("Old sign-in code"));
         assert_eq!(go(&old(sub("c@airline.example", "Your flight is now boarding"))), Aside("Past trip update"));
         assert_eq!(go(&old(sub("c@airline.example", "Check in for your trip to Halifax"))), Aside("Past trip update"));
+    }
+
+    #[test]
+    fn codes_have_their_own_group() {
+        for x in [
+            m("admin@ride.example", "Do not share: 3397"),
+            m("admin@ride.example", "请勿分享：3397"),
+            m("noreply@code.example", "[Code] Please verify your device"),
+            m("hello@bank.example", "123 456 is your verification code"),
+            m("noreply@site.example", "您的验证码"),
+            Msg { excerpt: "Enter this verification code to sign in.".into(), ..m("noreply@site.example", "G-482913") },
+        ] {
+            for known in [false, true] {
+                assert_eq!((kind(&x, known), place(&x, None, known, NOW)), (Kind::Codes, Notice), "{}", x.subject);
+            }
+            assert_eq!(go(&Msg { date: NOW - 3 * DAY, ..x }), Aside("Old sign-in code"));
+        }
+        for x in [
+            m("ann@uni.example", "Please do not share the 2026 draft of our lake paper"),
+            m("ann@uni.example", "One-time meeting about the model"),
+            Msg { reply: true, ..m("ann@uni.example", "Re: Do not share: 3397") },
+            Msg { excerpt: "The verification code of the model is in the folder.".into(), ..m("ann@uni.example", "Model runs 1980 to 2020") },
+        ] {
+            assert_eq!(kind(&x, true), Kind::People, "{}", x.subject);
+        }
+        assert_eq!(kind(&m("admin@site.example", "Your sign-in code"), false), Kind::Codes);
+        assert_eq!(kind(&m("info@points.example", "Alert: New Points sign in"), false), Kind::Security);
+        assert_eq!(kind(&m("notify@payments.example", "Interac e-Transfer: You've received $1500.00"), false), Kind::Transfers);
     }
 
     #[test]

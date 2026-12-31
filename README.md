@@ -23,7 +23,7 @@ All names, messages and data in these pictures are invented.
 
 ## What it does
 
-- Sorts mail by sender and purpose: people, research, travel, transfers, bills, parcels, security, home
+- Sorts mail by sender and purpose: people, research, sign-in codes, travel, transfers, bills, parcels, security, home
 - Sets newsletters, promotions and other bulk mail aside, with one menu to correct any sender
 - Reads trips, invitations, deadlines and payment dates from your mail into a calendar, with holidays of Canada, the United States and China
 - Writes, replies and forwards, with drafts kept on your computer. A message can carry a calendar invitation that others accept in their own mail program

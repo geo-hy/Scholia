@@ -563,6 +563,13 @@ fn set_settled(h: AppHandle, acct: String, uid: u32, settled: bool, read: bool) 
     Ok(view(&h))
 }
 
+/// Messages that need no look are read in this app. The mailbox itself is not changed.
+#[tauri::command(async)]
+fn set_read(h: AppHandle, acct: String, uids: Vec<u32>) -> Res<Value> {
+    h.state::<App>().account(&acct)?.change(|s| s.opened.extend(uids))?;
+    Ok(view(&h))
+}
+
 #[tauri::command(async)]
 fn set_flag(h: AppHandle, acct: String, uid: u32, on: bool) -> Res<Value> {
     h.state::<App>().account(&acct)?.change(|s| s.flags.insert(uid, on))?;
@@ -1185,7 +1192,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]
