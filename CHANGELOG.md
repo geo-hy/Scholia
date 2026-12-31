@@ -2,6 +2,15 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.18.1: more of a slide as it is
+
+- EMF pictures of a slide are imported, in print quality when the EMF holds a PDF, as those made on a Mac do.
+- Arcs with their arrowheads, freehand shapes, triangles, diamonds, hexagons, chevrons, stars and other common shapes keep their form.
+- Shapes, words and pictures that stand at an angle keep it, and every shape has an Angle under Size.
+- Equations with a number at the margin are read as formulas. Words on boxes that lie on top of each other go to the box they stand on.
+- Cubes and cylinders without an outline of their own get a darker one, so that their edges show.
+- A figure that was imported before stays as it was. Import the slide again to get the changes.
+
 ## 2026-12-30, version 0.18.0: figures from PowerPoint
 
 - "From PowerPoint", beside Figures under Write, makes a figure of a slide that can be changed: shapes, colors of the theme, groups, lines that hold on to their shapes, words, formulas and pictures. Choose one slide or several. The file itself is only read.
