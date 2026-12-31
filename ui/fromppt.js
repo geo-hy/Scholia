@@ -98,11 +98,97 @@ const FROMPPT = (() => {
         case 'acc': return `\\${HATS[chr(e, 'chr', '\u0302')] || 'hat'}${g(e, 'e')}`;
         case 'bar': return `\\${chr(e, 'pos', 'bot') === 'top' ? 'overline' : 'underline'}${g(e, 'e')}`;
         case 'm': return `\\begin{matrix}${kids(e, 'mr').map(r => kids(r, 'e').map(all).join('&')).join('\\\\')}\\end{matrix}`;
-        case 'eqArr': return `\\begin{aligned}${kids(e, 'e').map(all).join('\\\\')}\\end{aligned}`;
+        // Here "&" is where the lines meet, and what follows "#" is the number at the margin.
+        case 'eqArr': {
+          const rows = kids(e, 'e').map(x => all(x).replace(/\\#(.*)$/s, (m, no) => no.replace(/\\ |\s/g, '') ? `\\qquad ${no}` : ''));
+          return rows.length === 1 ? rows[0].replace(/\\&/g, '') : `\\begin{aligned}${rows.map(x => x.replace(/\\&/g, '&')).join('\\\\')}\\end{aligned}`;
+        }
         default: return e.localName.endsWith('Pr') ? '' : all(e);
       }
     }
     return all(o).trim();
+  }
+
+  // ---- Shapes that are drawn as a path. Points go from 0 to 1 across the box.
+  // An arc of an ellipse in curves. Angles are in degrees, clockwise from the right.
+  function bow(cx, cy, rx, ry, from, sweep) {
+    const out = [], n = Math.max(1, Math.ceil(Math.abs(sweep) / 60)), k = 4 / 3 * Math.tan(sweep / n * Math.PI / 720), P = a => [Math.cos(a), Math.sin(a)];
+    for (let i = 0; i < n; i++) { const [c, s] = P((from + sweep * i / n) * Math.PI / 180), [d, t] = P((from + sweep * (i + 1) / n) * Math.PI / 180); out.push(['C', cx + rx * (c - k * s), cy + ry * (s + k * c), cx + rx * (d + k * t), cy + ry * (t - k * d), cx + rx * d, cy + ry * t]); }
+    return out;
+  }
+  // The angle as DrawingML counts it, on the ellipse itself.
+  const onto = (a, rx, ry) => { const t = a * Math.PI / 180, v = Math.atan2(rx * Math.sin(t), ry * Math.cos(t)) * 180 / Math.PI; return v + 360 * Math.round((a - v) / 360); };
+  function outline(prst, w, h, adj) {
+    const m = Math.min(w, h), a = (n, d) => adj[n] ?? adj[n === 'adj1' ? 'adj' : n] ?? d, X = v => v * m / 100000 / w, Y = v => v * m / 100000 / h, poly = (...p) => [...p.map((q, i) => [i ? 'L' : 'M', ...q]), ['Z']];
+    switch (prst) {
+      case 'arc': { const s = a('adj1', 16200000) / 60000, e = a('adj2', 0) / 60000, sw = ((e - s) % 360 + 360) % 360 || 360, f = onto(s, w, h), t = onto(s + sw, w, h); return { open: true, path: [['M', .5 + .5 * Math.cos(f * Math.PI / 180), .5 + .5 * Math.sin(f * Math.PI / 180)], ...bow(.5, .5, .5, .5, f, t - f)] }; }
+      case 'triangle': case 'flowChartExtract': return { path: poly([a('adj1', 50000) / 100000, 0], [1, 1], [0, 1]) };
+      case 'rtTriangle': return { path: poly([0, 0], [1, 1], [0, 1]) };
+      case 'diamond': case 'flowChartDecision': return { path: poly([.5, 0], [1, .5], [.5, 1], [0, .5]) };
+      case 'parallelogram': case 'flowChartInputOutput': { const x = Math.min(1, prst[0] === 'p' ? X(a('adj1', 25000)) : .2); return { path: poly([x, 0], [1, 0], [1 - x, 1], [0, 1]) }; }
+      case 'trapezoid': { const x = Math.min(.5, X(a('adj1', 25000))); return { path: poly([x, 0], [1 - x, 0], [1, 1], [0, 1]) }; }
+      case 'pentagon': return { path: poly([.5, 0], [1, .382], [.809, 1], [.191, 1], [0, .382]) };
+      case 'hexagon': case 'flowChartPreparation': { const x = Math.min(.5, prst[0] === 'h' ? X(a('adj1', 25000)) : .2); return { path: poly([x, 0], [1 - x, 0], [1, .5], [1 - x, 1], [x, 1], [0, .5]) }; }
+      case 'octagon': { const x = X(a('adj1', 29289)), y = Y(a('adj1', 29289)); return { path: poly([x, 0], [1 - x, 0], [1, y], [1, 1 - y], [1 - x, 1], [x, 1], [0, 1 - y], [0, y]) }; }
+      case 'plus': { const x = X(a('adj1', 25000)), y = Y(a('adj1', 25000)); return { path: poly([x, 0], [1 - x, 0], [1 - x, y], [1, y], [1, 1 - y], [1 - x, 1 - y], [1 - x, 1], [x, 1], [x, 1 - y], [0, 1 - y], [0, y], [x, y]) }; }
+      case 'chevron': { const x = Math.min(1, X(a('adj1', 50000))); return { path: poly([0, 0], [1 - x, 0], [1, .5], [1 - x, 1], [0, 1], [x, .5]) }; }
+      case 'homePlate': { const x = Math.min(1, X(a('adj1', 50000))); return { path: poly([0, 0], [1 - x, 0], [1, .5], [1 - x, 1], [0, 1]) }; }
+      case 'leftRightArrow': { const x = Math.min(.5, X(a('adj2', 50000))), y = (1 - a('adj1', 50000) / 100000) / 2; return { path: poly([0, .5], [x, 0], [x, y], [1 - x, y], [1 - x, 0], [1, .5], [1 - x, 1], [1 - x, 1 - y], [x, 1 - y], [x, 1]) }; }
+      case 'upDownArrow': { const y = Math.min(.5, Y(a('adj2', 50000))), x = (1 - a('adj1', 50000) / 100000) / 2; return { path: poly([.5, 0], [1, y], [1 - x, y], [1 - x, 1 - y], [1, 1 - y], [.5, 1], [0, 1 - y], [x, 1 - y], [x, y], [0, y]) }; }
+      case 'star5': return { path: poly(...Array.from({ length: 10 }, (_, i) => { const t = (i * 36 - 90) * Math.PI / 180, k = i % 2 ? .382 : 1; return [.5 + .5257 * k * Math.cos(t), .5528 + .5528 * k * Math.sin(t)]; })) };
+    }
+    return null;
+  }
+  // A freehand shape. One whose points are worked out by formulas is not read.
+  function freehand(g, w0, h0) {
+    const out = [];
+    let open = true;
+    for (const p of kids(kid(g, 'pathLst'), 'path')) {
+      const w = num(p, 'w') || w0 || 1, h = num(p, 'h') || h0 || 1;
+      let at = [0, 0];
+      if (val(p, 'fill') !== 'none' && p.children.length) open = false;
+      for (const c of p.children) {
+        const P = kids(c, 'pt').map(t => [parseFloat(val(t, 'x')) / w, parseFloat(val(t, 'y')) / h]);
+        if (c.localName === 'close') { out.push(['Z']); continue; }
+        if (c.localName === 'moveTo' || c.localName === 'lnTo') out.push([c.localName === 'lnTo' ? 'L' : 'M', ...P[0]]);
+        else if (c.localName === 'cubicBezTo') out.push(['C', ...P.flat()]);
+        else if (c.localName === 'quadBezTo') { const [q, e] = P; out.push(['C', ...[0, 1].map(i => at[i] + (q[i] - at[i]) * 2 / 3), ...[0, 1].map(i => e[i] + (q[i] - e[i]) * 2 / 3), ...e]); }
+        else if (c.localName === 'arcTo') { const [rx, ry, s, sw] = ['wR', 'hR', 'stAng', 'swAng'].map(k => parseFloat(val(c, k))), f = onto(s / 60000, rx, ry), t = onto((s + sw) / 60000, rx, ry), a = f * Math.PI / 180; out.push(...bow(at[0] - rx / w * Math.cos(a), at[1] - ry / h * Math.sin(a), rx / w, ry / h, f, t - f)); }
+        at = out.at(-1).slice(-2);
+      }
+    }
+    return out.length && out.flat().every(v => typeof v === 'string' || Number.isFinite(v)) ? { path: out, open: open || !out.some(c => c[0] === 'Z') && undefined } : null;
+  }
+  // The picture inside an EMF: a PDF, a PNG or JPEG, or plain pixels.
+  function emf(b) {
+    const v = new DataView(b.buffer, b.byteOffset, b.byteLength), u32 = o => v.getUint32(o, true), text = (o, n) => String.fromCharCode(...b.subarray(o, o + n)), plus = [];
+    if (b.length < 88 || u32(0) !== 1 || text(40, 4) !== ' EMF') return null;
+    let got = null;
+    for (let o = 0; o + 12 <= b.length;) {
+      const kind = u32(o), n = u32(o + 4);
+      if (n < 8 || o + n > b.length) break;
+      if (kind === 70) {
+        if (text(o + 12, 4) === 'EMF+') plus.push([o + 16, o + 12 + u32(o + 8)]);
+        else for (let i = o + 12; i + 5 < o + n; i++) if (b[i] === 37 && text(i, 5) === '%PDF-') { got = { pdf: b.subarray(i, o + n) }; break; }
+      }
+      o += n;
+    }
+    for (const [from, to] of plus) for (let p = from; p + 12 <= to;) {
+      const n = u32(p + 4), q = p + 12;
+      // An object that is a picture (5), of the sort that is a bitmap (1).
+      if (v.getUint16(p, true) === 0x4008 && (v.getUint16(p + 2, true) & 0xFF00) === 0x500 && u32(q + 4) === 1) {
+        const [w, h, row, form, sort] = [8, 12, 16, 20, 24].map(i => u32(q + i)), at = q + 28, end = q + u32(p + 8);
+        if (sort === 1) { const s = b.subarray(at, end), png = s[0] === 0x89; let t = ''; for (const c of s) t += String.fromCharCode(c); if (png || s[0] === 0xFF) got = { ...got, src: `data:image/${png ? 'png' : 'jpeg'};base64,${btoa(t)}` }; }
+        else if (sort === 0 && [0xE200B, 0x26200A, 0x22009].includes(form) && w * h < 5e7 && at + row * h <= end) {
+          const px = new Uint8ClampedArray(w * h * 4);
+          for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = at + y * row + x * 4, j = (y * w + x) * 4, a = form === 0x22009 ? 255 : b[i + 3], k = form === 0xE200B && a ? 255 / a : 1; px[j] = b[i + 2] * k; px[j + 1] = b[i + 1] * k; px[j + 2] = b[i] * k; px[j + 3] = a; }
+          got = { ...got, pixels: px, w, h };
+        }
+      }
+      if (n < 12) break;
+      p += n;
+    }
+    return got;
   }
 
   // ---- One slide, or what was copied
@@ -184,7 +270,7 @@ const FROMPPT = (() => {
     const alike = (a, b) => a === b || a !== 'none' && b !== 'none' && near(a, b);
     // The meaning whose colors come nearest. What differs is kept as a color of its own.
     function role(o, fill, line, ink) {
-      const all = o.t === 'arrow' ? ['flow'] : o.t === 'text' ? ['text', 'note'] : fill === 'none' && line !== 'none' ? ['frame'] : ['data', 'model', 'result', 'more', 'key', 'step', 'flow'], score = r => { const c = F.roles[r][1]; return (alike(c.fill, fill) ? 0 : 4) + (alike(c.line, line) ? 0 : 1) + (alike(c.ink, ink) ? 0 : o.t === 'text' ? 2 : .5); };
+      const all = o.t === 'path' ? ['step'] : o.t === 'arrow' ? ['flow'] : o.t === 'text' ? ['text', 'note'] : fill === 'none' && line !== 'none' ? ['frame'] : ['data', 'model', 'result', 'more', 'key', 'step', 'flow'], score = r => { const c = F.roles[r][1]; return (alike(c.fill, fill) ? 0 : 4) + (alike(c.line, line) ? 0 : 1) + (alike(c.ink, ink) ? 0 : o.t === 'text' ? 2 : .5); };
       o.role = all.map(r => [score(r), r]).sort((a, b) => a[0] - b[0])[0][1];
       const c = F.roles[o.role][1];
       if (!alike(c.fill, fill)) o.fill = fill; if (!alike(c.line, line)) o.line = line; if (!alike(c.ink, ink)) o.ink = ink;
@@ -212,7 +298,7 @@ const FROMPPT = (() => {
         if (!t) continue;
         const off = kid(t, 'off'), ext = kid(t, 'ext'), [w0, h0] = [num(ext, 'cx'), num(ext, 'cy')], rot = ((num(t, 'rot') / 60000) % 360 + 360) % 360, q = Math.round(rot / 90) % 4, flat = q % 2 === 1;
         const mid = f(num(off, 'x') + w0 / 2, num(off, 'y') + h0 / 2).map(v => v * K), W = (flat ? h0 : w0) * sx * K, H = (flat ? w0 : h0) * sy * K, fh = /^(1|true)$/.test(val(t, 'flipH') || ''), fv = /^(1|true)$/.test(val(t, 'flipV') || '');
-        const skew = Math.abs(rot - q * 90) > 3 && q * 90 !== rot - 360, box = { x: mid[0] - W / 2, y: mid[1] - H / 2, w: W, h: H }, prst = val(kid(pr, 'prstGeom'), 'prst'), id = uid(), sid = val(c, 'id');
+        const skew = Math.min(Math.abs(rot - q * 90), 360 - Math.abs(rot - q * 90)) > .5, box = { x: mid[0] - W / 2, y: mid[1] - H / 2, w: W, h: H }, prst = val(kid(pr, 'prstGeom'), 'prst'), id = uid(), sid = val(c, 'id'), lean = ((rot - q * 90) % 360 + 360) % 360;
         if (x.localName === 'cxnSp' || prst === 'line' || /Connector\d/.test(prst || '')) {
           const [w, h] = flat ? [H, W] : [W, H], r = rot * Math.PI / 180, turn = (u, v) => { u *= fh ? -1 : 1; v *= fv ? -1 : 1; return [u * Math.cos(r) - v * Math.sin(r), u * Math.sin(r) + v * Math.cos(r)]; };
           const pt = (u, v) => { const [a, b] = turn(u * w / 2, v * h / 2); return { x: mid[0] + a, y: mid[1] + b }; }, a = pt(-1, -1), b = pt(1, 1), s = stroke(x, pr), n = parseInt((prst || '').match(/\d$/)?.[0] || 1), bent = /bent|curved/i.test(prst || '');
@@ -235,17 +321,29 @@ const FROMPPT = (() => {
         }
         if (x.localName === 'pic') {
           const r = rels.get(relId(kid(x, 'blipFill', 'blip'))), src = r && !r.out && P.all.get(r.to), pic = src && await F.picture(src, r.to, kid(x, 'blipFill', 'srcRect'), box, q, fh, fv);
-          if (pic) items.push({ id, t: 'image', role: 'text', src: pic, ...box, ...(g ? { g } : {}) }); else note('A picture of a kind that cannot be shown was left out');
-          if (skew) note('A shape at a slant stands upright here');
+          if (pic) items.push({ id, t: 'image', role: 'text', src: pic, ...box, ...(skew ? { turn: lean } : {}), ...(g ? { g } : {}) }); else note('A picture of a kind that cannot be shown was left out');
           continue;
         }
         const L_ = words(x, up), s = stroke(x, pr), ref = kid(x, 'style', 'fillRef'), fill = paint(pr, T) || up.map(u => paint(kid(u, 'spPr'), T)).find(Boolean) || (num(ref, 'idx') > 0 ? color(ref, T) || 'none' : 'none'), body = [kid(told(x), 'bodyPr'), ...up.map(u => kid(u, 'txBody', 'bodyPr'))].filter(Boolean), said = k => body.map(b => val(b, k)).find(v => v !== null);
         const bare = fill === 'none' && s.c === 'none';
         if (bare && !L_) continue;
         const o = { id, t: bare ? 'text' : KIND[prst] || 'rect', ...box };
-        if (skew) note('A shape at a slant stands upright here');
+        if (skew) o.turn = lean;
+        const adj = Object.fromEntries(kids(kid(pr, 'prstGeom', 'avLst'), 'gd').map(g => [val(g, 'name'), parseFloat((val(g, 'fmla') || '').replace(/^val\s+/, ''))]));
+        const own = bare || KIND[prst] ? null : kid(pr, 'custGeom') ? freehand(kid(pr, 'custGeom'), w0, h0) : outline(prst, flat ? H : W, flat ? W : H, adj);
+        if (own) {
+          // The points are turned with the shape. Only one with words keeps its angle, so that the words lean too.
+          const [w, h] = flat ? [H, W] : [W, H], a = (L_ ? q * 90 : rot) * Math.PI / 180, spin = (u, v) => { const [x, y] = [(fh ? .5 - u : u - .5) * w, (fv ? .5 - v : v - .5) * h]; return [mid[0] + x * Math.cos(a) - y * Math.sin(a), mid[1] + x * Math.sin(a) + y * Math.cos(a)]; };
+          const P = own.path.map(c => [c[0], ...Array.from({ length: (c.length - 1) / 2 }, (_, i) => spin(c[2 * i + 1], c[2 * i + 2])).flat()]);
+          // The edge of a curve is not where its handles are, so it is measured along the way.
+          const xs = [], ys = []; let at = [0, 0];
+          for (const c of P) { if (c[0] === 'C') for (let i = 1; i <= 16; i++) { const t = i / 16, n = 1 - t; for (const [k, to] of [[0, xs], [1, ys]]) to.push(n ** 3 * at[k] + 3 * n * n * t * c[1 + k] + 3 * n * t * t * c[3 + k] + t ** 3 * c[5 + k]); } else if (c.length > 1) { xs.push(c[1]); ys.push(c[2]); } if (c.length > 1) at = c.slice(-2); }
+          if (!L_) { const [x, y] = [Math.min(...xs), Math.min(...ys)]; Object.assign(o, { x, y, w: Math.max(.2, Math.max(...xs) - x), h: Math.max(.2, Math.max(...ys) - y) }); delete o.turn; }
+          o.t = 'path'; o.path = P.map(c => [c[0], ...c.slice(1).map((v, i) => +(i % 2 ? (v - o.y) / o.h : (v - o.x) / o.w).toFixed(4))]);
+          if (own.open) { o.open = true; const end = n => (val(kid(s.ln, n), 'type') || 'none') !== 'none'; if (end('headEnd')) o.ha = true; if (end('tailEnd')) o.hb = true; }
+        }
         if (!bare) {
-          if (!KIND[prst]) { if (kid(pr, 'custGeom') && !L_) { note('A freehand shape was left out'); continue; } note('A shape that Scholia does not have is a box here'); }
+          if (!KIND[prst] && !own) { if (kid(pr, 'custGeom') && !L_) { note('A freehand shape was left out'); continue; } note('A shape that Scholia does not have is a box here'); }
           if (o.t === 'can') { if (!flat && !/Drum/.test(prst)) o.dir = 1; }
           else if (o.t === 'arrow' || o.t === 'brace') { let d = TURN[prst] || 0; if (d % 2 ? fv : fh) d += 2; d = (d + q) % 4; if (d) o.dir = d; }
           if (s.dash) o.dash = true;
@@ -264,7 +362,7 @@ const FROMPPT = (() => {
         // PowerPoint shades the sides of a body. Here its edges must show, so they get a darker tone of the same color.
         const solid = (o.t === 'cube' || o.t === 'can') && fill !== 'none', edge = solid && (s.c === 'none' || alike(s.c, fill)) ? hex(rgb(fill).map(v => v * .65)) : s.c;
         if (edge !== s.c && s.c === 'none') o.lw = .75;
-        role(o, bare ? 'none' : fill, bare ? 'none' : edge, L_?.ink || T.scheme.dk1);
+        role(o, bare || o.open ? 'none' : fill, bare ? 'none' : edge, L_?.ink || T.scheme.dk1);
         if (g) o.g = g;
         glue.set(sid, o);
         items.push(o);
@@ -276,7 +374,7 @@ const FROMPPT = (() => {
     // Words that were put on a shape as a box of their own become the words of that shape.
     const holds = (s, b) => b.x + b.w / 2 > s.x && b.x + b.w / 2 < s.x + s.w && b.y + b.h / 2 > s.y && b.y + b.h / 2 < s.y + s.h, host = new Map();
     for (const l of loose) {
-      const s = items.filter(o => ['rect', 'round', 'cube', 'can', 'ellipse'].includes(o.t) && !o.p && holds(o, l.o)).sort((a, b) => a.w * a.h - b.w * b.h)[0];
+      const under = items.slice(0, items.indexOf(l.o)).filter(o => ['rect', 'round', 'cube', 'can', 'ellipse'].includes(o.t) && !o.p && !o.turn && !l.o.turn && holds(o, l.o)), least = Math.min(...under.map(o => o.w * o.h)), s = under.filter(o => o.w * o.h < least * 1.15).at(-1);
       if (s) host.set(s, [...host.get(s) || [], l]);
     }
     for (const [s, all] of host) {
@@ -292,6 +390,7 @@ const FROMPPT = (() => {
       if (o.up) { const [a, b] = [pad[0] + pad[2], pad[1] + pad[3]]; o.x += b / 2; o.w = Math.max(1, o.w - b); o.y += a / 2; o.h = Math.max(1, o.h - a); if (none) { const n = F.size(o).w; o.y += (o.h - n) / 2; o.h = n; } continue; }
       let [x, y, w, h] = [o.x + pad[0], o.y + pad[1], Math.max(1, o.w - pad[0] - pad[2]), Math.max(1, o.h - pad[1] - pad[3])];
       if (!none) o.p = F.broken(o, w);
+      if (/\$/.test(JSON.stringify(o.p))) { const low = Math.max(4, o.size * .85), wide = none ? w * 1.02 : w; while (o.size > low && F.size(o).w > wide) o.size -= .5; }
       const natural = F.size(o).w + .3, room = none || natural < w * 1.12 && natural > w ? natural : w, slack = room - w;
       x -= o.align === 'center' ? slack / 2 : o.align === 'right' ? slack : 0; w = room;
       const tall = F.size(o, w).h;
@@ -299,12 +398,18 @@ const FROMPPT = (() => {
       Object.assign(o, { x, y, w, h: tall });
     }
     // Lines take hold of the side of the shape they end at.
+    const was = new Map(ends.map(([o]) => [o, [{ ...o.a }, { ...o.b }]]));
     for (const [o, e, sid] of ends) {
-      const at = o[e], to = sid && glue.get(sid), all = to && items.includes(to) ? [to] : items.filter(x => x.t !== 'line' && x.t !== 'text' && x.t !== 'arrow');
+      const at = o[e], to = sid && glue.get(sid), all = to && items.includes(to) ? [to] : items.filter(x => x.t !== 'line' && x.t !== 'text' && x.t !== 'arrow' && !x.open);
       let best = null;
       for (const x of all) for (const s of 'nesw') { const [a, b] = F.port(x, s), n = Math.hypot(a - at.x, b - at.y); if (!best || n < best[0]) best = [n, x, s]; }
       if (best && best[0] < (to ? Math.max(6, Math.min(best[1].w, best[1].h) * .5) : 1)) o[e] = { id: best[1].id, s: best[2] };
       else if (!bentOf(o)) delete at.s;
+    }
+    // A line that ran level or upright still does: an end that would make it lean is let go.
+    for (const [o, [a, b]] of was) if (o.kind === 'straight') for (const i of ['x', 'y']) if (Math.abs(a[i] - b[i]) < .1) {
+      const place = e => { const t = o[e].id && items.find(x => x.id === o[e].id); return t ? F.port(t, o[e].s)[i === 'x' ? 0 : 1] : o[e][i]; };
+      if (Math.abs(place('a') - place('b')) > .15) { const said = e => ends.some(x => x[0] === o && x[1] === e && x[2] && glue.has(x[2])), e = o.b.id && !(said('b') && !said('a')) ? 'b' : 'a', keep = e === 'a' ? 'b' : 'a'; o[e] = { ...(e === 'a' ? a : b), [i]: place(keep) }; delete o[e].s; }
     }
     for (const o of items) if (o.over !== undefined) { if (o.a.s === o.b.s) o.m = o.over - 4; delete o.over; }
     // Letters that are a little too large for their shape here become smaller.
@@ -319,5 +424,5 @@ const FROMPPT = (() => {
   const title = (S, n) => { const t = kids(kid(S.P.read(n), 'cSld', 'spTree'), 'sp').find(s => /title/i.test(val(kid(s, 'nvSpPr', 'nvPr', 'ph'), 'type') || '')); return t ? [...t.getElementsByTagName('*')].filter(e => e.localName === 't').map(e => e.textContent).join(' ').trim().slice(0, 100) : ''; };
   // Shapes that were copied in PowerPoint: a small file with one drawing.
   const copied = list => { const P = parts(list), n = [...P.all.keys()].find(n => /drawings\/drawing\d*\.xml$/.test(n)); return n ? { P, w: 12192000, h: 6858000, text: null, all: [n] } : null; };
-  return { slides, read, title, copied, tex };
+  return { slides, read, title, copied, tex, emf };
 })();

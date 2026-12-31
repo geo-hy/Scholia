@@ -135,7 +135,25 @@ const Figures = (() => {
   const cap = o => Math.min(3, (o.dir ? o.h : o.w) * .1, (o.dir ? o.w : o.h) * .25);
   const look = (d, o, k) => o[k] || d.styles[o.role]?.[k] || ROLES[o.role][1][k];
   const size_ = (d, o) => (o.size || d.size) * PT;
+  // A point of the page, as it was before the shape was set at an angle, or after.
+  function spun(o, x, y, back) {
+    if (!o.turn) return [x, y];
+    const a = (back ? -o.turn : o.turn) * Math.PI / 180, cx = o.x + o.w / 2, cy = o.y + o.h / 2, [u, v] = [x - cx, y - cy];
+    return [cx + u * Math.cos(a) - v * Math.sin(a), cy + u * Math.sin(a) + v * Math.cos(a)];
+  }
+  const tilt = (o, s) => o.turn ? `<g transform="rotate(${n_(o.turn)} ${n_(o.x + o.w / 2)} ${n_(o.y + o.h / 2)})">${s}</g>` : s;
+  // The ends of an open path: the last point, and the one the line comes from.
+  function tips(o) {
+    const at = (c, i) => [o.x + c.at(i * 2 - 1 + (i > 0 ? 0 : 1)) * o.w, o.y + c.at(i * 2 + (i > 0 ? 0 : 1)) * o.h], P = o.path.filter(c => c.length > 2), last = P.at(-1), one = P[1], end = c => [o.x + c.at(-2) * o.w, o.y + c.at(-1) * o.h];
+    return P.length < 2 ? null : [[end(P[0]), at(one, 1)], [end(last), last.length > 3 ? [o.x + last.at(-4) * o.w, o.y + last.at(-3) * o.h] : end(P.at(-2))]];
+  }
+  function head(x, y, from, len, c) {
+    const n = Math.hypot(x - from[0], y - from[1]) || 1, u = [(x - from[0]) / n, (y - from[1]) / n];
+    return `<path d="M${n_(x)} ${n_(y)}L${n_(x - u[0] * len - u[1] * len * .38)} ${n_(y - u[1] * len + u[0] * len * .38)}L${n_(x - u[0] * len + u[1] * len * .38)} ${n_(y - u[1] * len - u[0] * len * .38)}Z" fill="${c}"/>`;
+  }
   function shape(o) {
+    // A path is kept in parts of its box: M, L and C with points from 0 to 1, and Z.
+    if (o.t === 'path') return [[o.open ? 'l' : 'b', o.path.map(c => c[0] + c.slice(1).map((v, i) => n_(i % 2 ? o.y + v * o.h : o.x + v * o.w)).join(' ')).join('')]];
     const { x, y, w, h } = o, d = deep(o), p = (...a) => a.map(v => typeof v === 'number' ? n_(v) : v).join(' ');
     if (o.t === 'rect') return [['b', `M${p(x, y)}H${n_(x + w)}V${n_(y + h)}H${n_(x)}Z`]];
     if (o.t === 'round') { const r = Math.min(3, w / 4, h / 4); return [['b', `M${p(x + r, y)}H${n_(x + w - r)}A${p(r, r, 0, 0, 1, x + w, y + r)}V${n_(y + h - r)}A${p(r, r, 0, 0, 1, x + w - r, y + h)}H${n_(x + r)}A${p(r, r, 0, 0, 1, x, y + h - r)}V${n_(y + r)}A${p(r, r, 0, 0, 1, x + r, y)}Z`]]; }
@@ -178,9 +196,12 @@ const Figures = (() => {
   const dashes = (o, w) => o.dash ? ` stroke-dasharray="${n_(w * 3.2)} ${n_(w * 2.4)}"` : '';
   function drawn(d, o, bare) {
     if (o.t === 'line') return lined(d, o, bare);
+    return tilt(o, upright(d, o, bare));
+  }
+  function upright(d, o, bare) {
     if (o.t === 'image') return `<image x="${n_(o.x)}" y="${n_(o.y)}" width="${n_(o.w)}" height="${n_(o.h)}" preserveAspectRatio="none" href="${o.src}"/>`;
     const fill = look(d, o, 'fill'), line = look(d, o, 'line'), w = (o.lw || d.lw) * PT;
-    return shape(o).map(([k, p]) => `<path d="${p}" fill="${k === 'b' ? fill : 'none'}"${line === 'none' ? '' : ` stroke="${line}" stroke-width="${n_(w)}" stroke-linejoin="round"${dashes(o, w)}`}/>`).join('') + (bare ? '' : lettered(d, o));
+    return shape(o).map(([k, p]) => `<path d="${p}" fill="${k === 'b' ? fill : 'none'}"${line === 'none' ? '' : ` stroke="${line}" stroke-width="${n_(w)}" stroke-linejoin="round"${dashes(o, w)}`}/>`).join('') + (o.open && (o.ha || o.hb) && line !== 'none' ? (t => t ? t.map(([p, q], i) => (i ? o.hb : o.ha) ? head(...p, q, Math.max(1.7, w * 4.2), line) : '').join('') : '')(tips(o)) : '') + (bare ? '' : lettered(d, o));
   }
 
   // ---- Lines. An end is a place { x, y }, or a shape { id, s } with a side, or without one: then the nearer side is taken.
@@ -188,7 +209,7 @@ const Figures = (() => {
   const heart = o => { const c = deep(o); return [o.x + (o.w - c) / 2, o.y + (o.h + c) / 2]; };
   function port(o, s) {
     const [cx, cy] = heart(o);
-    return { n: [cx, o.y], s: [cx, o.y + o.h], w: [o.x, cy], e: [o.x + o.w, cy] }[s];
+    return spun(o, ...{ n: [cx, o.y], s: [cx, o.y + o.h], w: [o.x, cy], e: [o.x + o.w, cy] }[s]);
   }
   function ends(d, l) {
     const A = l.a.id && d.items.find(o => o.id === l.a.id), B = l.b.id && d.items.find(o => o.id === l.b.id);
@@ -246,7 +267,11 @@ const Figures = (() => {
     return out;
   }
   function bounds(d, o) {
-    if (o.t !== 'line') return { x: o.x, y: o.y, w: o.w, h: o.h };
+    if (o.t !== 'line') {
+      if (!o.turn) return { x: o.x, y: o.y, w: o.w, h: o.h };
+      const c = [[0, 0], [1, 0], [0, 1], [1, 1]].map(([u, v]) => spun(o, o.x + u * o.w, o.y + v * o.h)), x = Math.min(...c.map(p => p[0])), y = Math.min(...c.map(p => p[1]));
+      return { x, y, w: Math.max(...c.map(p => p[0])) - x, h: Math.max(...c.map(p => p[1])) - y };
+    }
     const p = route(d, o).pts, xs = p.map(a => a[0]), ys = p.map(a => a[1]);
     if (plain(o.p).trim()) { const b = beside(d, o, p); xs.push(b.x, b.x + b.w); ys.push(b.y, b.y + b.h); }
     const x = Math.min(...xs), y = Math.min(...ys);
@@ -350,7 +375,7 @@ const Figures = (() => {
     const hot = d.items.map(o => {
       const hit = o.t === 'line' ? `<path d="M${route(d, o).pts.map(p => p.map(n_).join(' ')).join('L')}" fill="none" stroke="transparent" stroke-width="${n_(12 * u)}"/>${plain(o.p).trim() ? (b => `<rect x="${n_(b.x)}" y="${n_(b.y)}" width="${n_(b.w)}" height="${n_(b.h)}" fill="transparent" data-label="1"/>`)(beside(d, o, route(d, o).pts)) : ''}`
         : look(d, o, 'fill') === 'none' && o.t !== 'text' && o.t !== 'image' ? `<path d="${shape(o).map(x => x[1]).join('')}" fill="none" stroke="transparent" stroke-width="${n_(12 * u)}"/>` : `<rect x="${n_(o.x)}" y="${n_(o.y)}" width="${n_(o.w)}" height="${n_(o.h)}" fill="transparent"/>`;
-      return `<g data-id="${o.id}">${drawn(d, o, writing?.o.id === o.id)}${hit}</g>`;
+      return `<g data-id="${o.id}">${drawn(d, o, writing?.o.id === o.id)}${tilt(o, hit)}</g>`;
     }).join('');
     for (const o of chosen()) {
       const b = bounds(d, o);
@@ -361,13 +386,13 @@ const Figures = (() => {
           for (const [k, p] of [['a', P[0]], ['b', P.at(-1)]]) top += `<circle data-end="${k}" cx="${n_(p[0])}" cy="${n_(p[1])}" r="${n_(4.5 * u)}" fill="${o[k].id ? '#2F6FDE' : '#fff'}" fill-opacity="${o[k].id ? .3 : 1}" ${line}/>`;
           if (r.hold) top += `<rect data-hold="${r.hold[1]}" x="${n_(r.hold[0][0] - 4 * u)}" y="${n_(r.hold[0][1] - 4 * u)}" width="${n_(8 * u)}" height="${n_(8 * u)}" rx="${n_(2 * u)}" fill="#fff" ${line}/>`;
         }
-      } else top += `<rect x="${n_(b.x)}" y="${n_(b.y)}" width="${n_(b.w)}" height="${n_(b.h)}" fill="none" ${line} pointer-events="none"/>`;
+      } else top += tilt(o, `<rect x="${n_(o.x)}" y="${n_(o.y)}" width="${n_(o.w)}" height="${n_(o.h)}" fill="none" ${line} pointer-events="none"/>`);
     }
     const o = one();
     if (o && o.t !== 'line' && !writing) {
-      for (const [k, x, y] of [['nw', 0, 0], ['n', .5, 0], ['ne', 1, 0], ['e', 1, .5], ['se', 1, 1], ['s', .5, 1], ['sw', 0, 1], ['w', 0, .5]]) if (o.t !== 'text' || !/[ns]/.test(k) || o.up) top += `<rect data-size="${k}" x="${n_(o.x + o.w * x - 3.5 * u)}" y="${n_(o.y + o.h * y - 3.5 * u)}" width="${n_(7 * u)}" height="${n_(7 * u)}" fill="#fff" ${line}/>`;
+      for (const [k, x, y] of [['nw', 0, 0], ['n', .5, 0], ['ne', 1, 0], ['e', 1, .5], ['se', 1, 1], ['s', .5, 1], ['sw', 0, 1], ['w', 0, .5]]) if (o.t !== 'text' || !/[ns]/.test(k) || o.up) top += tilt(o, `<rect data-size="${k}" x="${n_(o.x + o.w * x - 3.5 * u)}" y="${n_(o.y + o.h * y - 3.5 * u)}" width="${n_(7 * u)}" height="${n_(7 * u)}" fill="#fff" ${line}/>`);
       // From these a line can be pulled to another shape.
-      for (const s of 'nesw') { const [x, y] = port(o, s), [a, b] = DIR[s]; top += `<circle data-port="${s}" cx="${n_(x + a * 16 * u)}" cy="${n_(y + b * 16 * u)}" r="${n_(4.5 * u)}" fill="#2F6FDE" opacity=".45"><title>Pull a line from here</title></circle>`; }
+      for (const s of 'nesw') { const [x, y] = port(o, s), [a, b] = spun({ ...o, x: 0, y: 0, w: 0, h: 0 }, ...DIR[s]); top += `<circle data-port="${s}" cx="${n_(x + a * 16 * u)}" cy="${n_(y + b * 16 * u)}" r="${n_(4.5 * u)}" fill="#2F6FDE" opacity=".45"><title>Pull a line from here</title></circle>`; }
     }
     if (hover) { const h = d.items.find(o => o.id === hover.id); if (h) for (const s of 'nesw') { const [x, y] = port(h, s); top += `<circle cx="${n_(x)}" cy="${n_(y)}" r="${n_((hover.s === s ? 6 : 3.5) * u)}" fill="${hover.s === s ? '#2F6FDE' : '#fff'}" ${line} pointer-events="none"/>`; } }
     for (const [v, at] of guides) top += v ? `<path d="M${n_(at)} 0V${n_(d.h)}" ${line} stroke-dasharray="${n_(3 * u)}"/>` : `<path d="M0 ${n_(at)}H${n_(d.w)}" ${line} stroke-dasharray="${n_(3 * u)}"/>`;
@@ -430,7 +455,7 @@ const Figures = (() => {
           press(I('<path d="M17 10H4M8 6l-4 4 4 4"/>'), o.ha, () => act(() => { const on = !o.ha; all.forEach(o => { o.ha = on; }); }), 'Arrow at the start'), press(I('<path d="M3 10h13M12 6l4 4-4 4"/>'), o.hb !== false, () => act(() => { const on = o.hb === false; all.forEach(o => { o.hb = on; }); }), 'Arrow at the end'),
           press(I('<path d="M3 4h7v12h7"/>'), o.kind !== 'straight', () => act(() => { const to = o.kind === 'straight' ? 'elbow' : 'straight'; all.forEach(o => { o.kind = to; delete o.m; }); }), 'With corners')] : [])));
       }
-      if (o.t !== 'line' && all.length === 1) part('Size', row(number('Width, mm', o.w, 1, 400, .5, v => { if (o.t === 'image') o.h *= v / o.w; o.w = v; fit_text([o]); }), number('Height, mm', o.h, 1, 400, .5, v => { if (o.t === 'image') o.w *= v / o.h; o.h = v; })));
+      if (o.t !== 'line' && all.length === 1) part('Size', row(number('Width, mm', o.w, 1, 400, .5, v => { if (o.t === 'image') o.h *= v / o.w; o.w = v; fit_text([o]); }), number('Height, mm', o.h, 1, 400, .5, v => { if (o.t === 'image') o.w *= v / o.h; o.h = v; })), row(number('Angle, °', o.turn > 180 ? o.turn - 360 : o.turn || 0, -180, 180, 1, v => { const t = (v + 360) % 360; if (t) o.turn = t; else delete o.turn; })));
     }
     if (!o) {
       const p = el_('select'); p.setAttribute('aria-label', 'Size of the page');
@@ -532,11 +557,11 @@ const Figures = (() => {
 
   // ---- Pointer
   const at_ = e => { const r = sheet.getBoundingClientRect(); return [(e.clientX - r.left) / scale(), (e.clientY - r.top) / scale()]; };
-  const under = (x, y, not) => [...d.items].reverse().find(o => o.t !== 'line' && o.id !== not && x >= o.x - .6 && x <= o.x + o.w + .6 && y >= o.y - .6 && y <= o.y + o.h + .6 && (o.role !== 'frame' || Math.min(x - o.x, o.x + o.w - x, y - o.y, o.y + o.h - y) < 1.2));
+  const under = (X, Y, not) => [...d.items].reverse().find(o => { const [x, y] = o.t === 'line' ? [X, Y] : spun(o, X, Y, true); return o.t !== 'line' && !o.open && o.id !== not && x >= o.x - .6 && x <= o.x + o.w + .6 && y >= o.y - .6 && y <= o.y + o.h + .6 && (o.role !== 'frame' || Math.min(x - o.x, o.x + o.w - x, y - o.y, o.y + o.h - y) < 1.2); });
   // Near the middle of a side the line keeps to that side. Elsewhere on a shape it takes the side that is nearer.
   function hold(x, y, not) {
     const near = 9 / scale();
-    for (const o of [...d.items].reverse()) if (o.t !== 'line' && o.id !== not) for (const s of 'nesw') { const p = port(o, s); if (Math.hypot(p[0] - x, p[1] - y) < near) return { id: o.id, s }; }
+    for (const o of [...d.items].reverse()) if (o.t !== 'line' && !o.open && o.id !== not) for (const s of 'nesw') { const p = port(o, s); if (Math.hypot(p[0] - x, p[1] - y) < near) return { id: o.id, s }; }
     const o = under(x, y, not);
     return o ? { id: o.id } : null;
   }
@@ -595,11 +620,14 @@ const Figures = (() => {
       const o = one(), k = t.dataset.size, b = { x: o.x, y: o.y, w: o.w, h: o.h }, not = new Set([o.id]); note_();
       drag((x, y, e) => {
         let [l, u, r, n] = [b.x, b.y, b.x + b.w, b.y + b.h];
-        const [sx, sy] = snap(x, y, 0, 0, not, /[ew]/.test(k) ? [0] : [], /[ns]/.test(k) ? [0] : []);
+        [x, y] = spun({ ...b, turn: o.turn }, x, y, true);
+        const [sx, sy] = o.turn ? [0, 0] : snap(x, y, 0, 0, not, /[ew]/.test(k) ? [0] : [], /[ns]/.test(k) ? [0] : []);
         x += sx; y += sy;
         if (k.includes('w')) l = Math.min(x, r - 1); if (k.includes('e')) r = Math.max(x, l + 1); if (k.includes('n')) u = Math.min(y, n - 1); if (k.includes('s')) n = Math.max(y, u + 1);
         if (o.t === 'image' || e.shiftKey) { const f = b.w / b.h; if (/[ew]/.test(k)) { const h = (r - l) / f; if (k.includes('n')) u = n - h; else n = u + h; } else { r = l + (n - u) * f; } }
         Object.assign(o, { x: l, y: u, w: r - l, h: n - u }); fit_text([o]);
+        // The corner on the other side stays where it is.
+        if (o.turn) { const [cx, cy] = spun({ ...b, turn: o.turn }, o.x + o.w / 2, o.y + o.h / 2); o.x = cx - o.w / 2; o.y = cy - o.h / 2; }
       }, () => { guides = []; changed(); });
     } else if (id) {
       const o = d.items.find(o => o.id === id);
@@ -847,13 +875,13 @@ const Figures = (() => {
     fits: o => { const l = lettering({ size: 8 }, o); return !l || l.f.h <= l.tall + .3 && l.f.w <= l.room + .3; },
     // A picture as PNG or JPEG, cut and turned as on the slide.
     picture: async (data, name, cut, r, q, fh, fv) => {
-      const type = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', gif: 'gif', bmp: 'bmp', webp: 'webp', svg: 'svg+xml', tif: 'tiff', tiff: 'tiff', pdf: 'pdf' }[name.split('.').pop().toLowerCase()];
-      if (!type) return null;
-      const src = `data:image/${type};base64,${data}`, i = new Image();
+      const type = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', gif: 'gif', bmp: 'bmp', webp: 'webp', svg: 'svg+xml', tif: 'tiff', tiff: 'tiff' }[name.split('.').pop().toLowerCase()];
+      const src = type ? `data:image/${type};base64,${data}` : await metafile(data, name, r, cut), i = new Image();
+      if (!src) return null;
       if (!await new Promise(ok => { i.onload = () => ok(true); i.onerror = () => ok(false); i.src = src; }) || !i.naturalWidth) return null;
       const of = k => parseFloat(cut?.getAttribute(k) || 0) / 100000, [l, t] = [of('l'), of('t')], w = i.naturalWidth * (1 - l - of('r')), h = i.naturalHeight * (1 - t - of('b'));
       if (!(w > 0 && h > 0)) return null;
-      if (/^(png|jpeg)$/.test(type) && !q && !fh && !fv && !cut?.attributes.length && Math.max(w, h) <= 3000) return src;
+      if (/^(png|jpeg)$/.test(type || 'png') && !q && !fh && !fv && !cut?.attributes.length && Math.max(w, h) <= 3000) return src;
       const s = Math.min(type === 'svg+xml' ? 3 : 1, 3000 / Math.max(w, h)), c = document.createElement('canvas'), g = c.getContext('2d'), [a, b] = [Math.max(1, w * s), Math.max(1, h * s)];
       c.width = q % 2 ? b : a; c.height = q % 2 ? a : b;
       g.translate(c.width / 2, c.height / 2); g.rotate(q * Math.PI / 2); g.scale(fh ? -1 : 1, fv ? -1 : 1);
@@ -863,6 +891,27 @@ const Figures = (() => {
   };
   const extent = all => { const b = all.map(o => bounds({ items: all, size: 8, lw: 1, styles: {} }, o)), x = Math.min(...b.map(b => b.x)), y = Math.min(...b.map(b => b.y)); return { x, y, w: Math.max(...b.map(b => b.x + b.w)) - x, h: Math.max(...b.map(b => b.y + b.h)) - y }; };
   function rounded(o) { for (const e of [o, o.a, o.b]) if (e) for (const x of ['x', 'y', 'w', 'h', 'm', 'deep']) if (typeof e[x] === 'number') e[x] = n_(e[x]); }
+  // An EMF of a Mac holds the same picture as a PDF, which is drawn here in print quality. Without one its bitmap is taken.
+  async function metafile(data, name, r, cut) {
+    const raw = Uint8Array.from(atob(data), c => c.charCodeAt(0)), got = /\.pdf$/i.test(name) ? { pdf: raw } : /\.emf$/i.test(name) ? FROMPPT.emf(raw) : null;
+    if (got?.pdf) try {
+      const lib = await import('./pdf/pdf.js');
+      lib.GlobalWorkerOptions.workerSrc = 'pdf/worker.js';
+      const job = lib.getDocument({ data: got.pdf.slice(), cMapUrl: 'pdf/cmaps/', cMapPacked: true, standardFontDataUrl: 'pdf/standard_fonts/', isEvalSupported: false, useWorkerFetch: false, enableXfa: false });
+      try {
+        const page = await (await job.promise).getPage(1), one = page.getViewport({ scale: 1 }), part = 1 - (parseFloat(cut?.getAttribute('l') || 0) + parseFloat(cut?.getAttribute('r') || 0)) / 100000;
+        const view = page.getViewport({ scale: Math.min(3000 / Math.max(one.width, one.height), Math.max(1, r.w / Math.max(.05, part) / 25.4 * 600 / one.width)) }), c = document.createElement('canvas');
+        c.width = Math.ceil(view.width); c.height = Math.ceil(view.height);
+        await page.render({ canvasContext: c.getContext('2d'), canvas: c, viewport: view, background: 'rgba(0,0,0,0)' }).promise;
+        return c.toDataURL('image/png');
+      } finally { job.destroy(); }
+    } catch (e) { console.error(e); }
+    if (got?.src) return got.src;
+    if (!got?.pixels) return null;
+    const c = document.createElement('canvas'); c.width = got.w; c.height = got.h;
+    c.getContext('2d').putImageData(new ImageData(got.pixels, got.w, got.h), 0, 0);
+    return c.toDataURL('image/png');
+  }
   // A slide as a figure of the full width of a page. What is drawn fills the page, not the empty edge of the slide.
   async function from_slide(S, name, title, w = 190) {
     await load_math();
