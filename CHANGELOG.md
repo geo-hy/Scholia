@@ -2,6 +2,15 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.25.0: PDFs and slides in folders, and figures in one line
+
+- Write & Draw: PDFs, PowerPoint slides, Excel files, text and pictures can be kept in a folder beside the papers. Press one to read it in the pane on the right.
+- Open from: the button takes all these files as well as Word documents, and so does the menu of a folder.
+- Files can be dragged from the desktop or from Downloads onto a folder, several at once. A Word document becomes a paper that can be changed. Beside the folders they go to Temporary.
+- Figures stand in one line like papers, with a small picture of the figure in front.
+- Temporary shows three lines and scrolls for the others. The newest is first, whatever it is.
+- In a shared folder only you see the PDFs and slides. Papers are shared as before.
+
 ## 2026-12-31, version 0.24.0: updates from inside the app
 
 - When a newer version is out, a notice appears at the bottom left. Press it to see what each version since yours brought, and to update. Scholia saves what is open, downloads the version, puts it in place and opens again. Nothing is installed without your press.

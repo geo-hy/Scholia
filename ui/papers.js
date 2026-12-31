@@ -233,9 +233,9 @@ const Papers = (() => {
   }
   const stored_ = html => html.replace(/ data-tail="\w*"/g, '').replace(/src="(blob:[^"]+)"/g, (a, u) => PICTURES.has(u) ? `src="pic:${PICTURES.get(u).id}"` : a).replace(/\u200b/g, '');
 
-  let waiting_ = [], loose_ = false;
+  let waiting_ = [], reads_ = [], loose_ = false;
   async function lists() {
-    try { [list, own_, waiting_] = await Promise.all([invoke('papers_list', { kind: 'papers' }), invoke('papers_list', { kind: 'templates' }), invoke('papers_list', { kind: 'unsaved' })]); } catch (e) { say(String(e), true); }
+    try { [list, own_, waiting_, reads_] = await Promise.all([invoke('papers_list', { kind: 'papers' }), invoke('papers_list', { kind: 'templates' }), invoke('papers_list', { kind: 'unsaved' }), WEB ? [] : invoke('papers_list', { kind: 'reads' })]); } catch (e) { say(String(e), true); }
   }
   lists().then(() => { draw(); if (!BESIDE) wake_shares().then(woken_, woken_); });
   let woken_; const waking_ = new Promise(r => woken_ = r);
@@ -244,21 +244,21 @@ const Papers = (() => {
   // Papers with the same name carry the day of their last change, and the time as well when the day is the same.
   const day_ = p => { const d = new Date(p.changed * 1000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   function apart(p) {
-    const same_ = list.filter(q => q.id !== p.id && named_(q) === named_(p));
+    const same_ = (p.kind === 'file' ? reads_ : list).filter(q => q.id !== p.id && named_(q) === named_(p));
     if (!same_.length) return '';
     return `-${day_(p)}${same_.some(q => day_(q) === day_(p)) ? ` ${new Date(p.changed * 1000).toTimeString().slice(0, 5)}` : ''}`;
   }
   const called_ = p => { const b = el('b', 'theirs', named_(p)), a = apart(p); if (a) b.append(el('span', 'day_of', a)); return b; };
   const area = () => localStorage.area || 'Temporary';
   const named_ = p => p.label || p.title || 'Untitled', sort_ = p => TEMPLATES.find(t => t.id === p.template)?.name || own_.find(t => t.id === p.template)?.title || (p.kind === 'word' ? 'Word document' : 'Paper');
-  const folders_ = () => [...new Set([...(prefs.folders || []), ...list.map(p => p.folder).filter(Boolean)])];
+  const folders_ = () => [...new Set([...(prefs.folders || []), ...[...list, ...reads_].map(p => p.folder).filter(Boolean)])];
   async function put_in(p, folder) {
     if ((p.folder || '') === folder) return;
-    if (!await moved_share(p, folder)) return;
+    if (p.kind !== 'file' && !await moved_share(p, folder)) return;
     try { await invoke('paper_set', { id: p.id, key: 'folder', value: folder }); } catch (e) { return say(String(e), true); }
     await lists();
     draw();
-    say(folder ? `${named_(p)} is in ${folder}.` : `${named_(p)} is in ${area()}.`);
+    say(p.kind === 'file' && folder && share_of(folder) ? `${named_(p)} is in ${folder}. Only you see it there.` : folder ? `${named_(p)} is in ${folder}.` : `${named_(p)} is in ${area()}.`);
   }
   async function add_folder(then) {
     const name = await ask_name('New folder', 'Name', '', 'Make');
@@ -277,7 +277,7 @@ const Papers = (() => {
   async function drop_paper(p) {
     if (!await ask(`Remove ${named_(p)}?`, `${shares.has(p.shared) && !shares.get(p.shared).one ? 'It leaves the shared folder too, and the others keep the copy they have now. ' : ''}It goes to Trash, under Write & Draw, and stays there for a month. You can put it back until then.`, 'Remove')) return;
     if (shares.get(p.shared)?.one) { if (await stop_share(shares.get(p.shared)) !== true) return; } else if (p.shared && shares.has(p.shared)) await take_out(p, shares.get(p.shared));
-    try { await invoke('paper_drop', { kind: 'papers', id: p.id }); } catch (e) { say(String(e), true); }
+    try { await invoke('paper_drop', { kind: p.kind === 'file' ? 'reads' : 'papers', id: p.id }); } catch (e) { say(String(e), true); }
     await lists();
     draw();
   }
@@ -310,9 +310,65 @@ const Papers = (() => {
   $('v-no').onclick = () => $('vers').close();
   const link_menu = f => [['link', 'Copy the link'], ...(WEB ? [] : [['mail', 'Invite by email…', 'You send the message yourself']]), ['stop', f.owner ? 'Stop sharing…' : 'Leave…']];
   const LINKS = { link: f => copy_link(f), mail: f => invite(f), stop: f => stop_share(f) };
+  // ---- Files to read. A copy of a PDF or of slides is kept in the app and opens in the pane on the right.
+  const READS = '.docx,.pdf,.pptx,.ppsx,.pptm,.ppsm,.potx,.xlsx,.csv,.txt,.md,.png,.jpg,.jpeg,.gif,.webp,.svg';
+  const type_ = p => /\.pdf$/i.test(p.title) ? ['PDF', 'pdf'] : /\.(pp|po)\w+$/i.test(p.title) ? ['Slides', 'slides'] : /\.(xls\w|csv|tsv)$/i.test(p.title) ? ['Sheet', ''] : /\.(png|jpe?g|gif|webp|svg|bmp|tiff?)$/i.test(p.title) ? ['Image', 'image'] : /\.do\w+$/i.test(p.title) ? ['Word', 'word'] : ['TXT', ''];
+  const badge_ = p => p.kind === 'file' ? el('span', `sheet ${type_(p)[1]}`, type_(p)[0]) : el('span', 'sheet word', p.kind === 'figure' ? 'Figure' : p.kind === 'word' ? 'Word' : 'Paper');
+  const full_ = p => { const end = p.title.match(/\.\w+$/)?.[0] || ''; return named_(p).toLowerCase().endsWith(end.toLowerCase()) ? named_(p) : named_(p) + end; };
+  const twin_ = async p => invoke('put_file', { name: full_(p), data: await invoke('read_data', { id: p.id }) });
+  const read_ = p => Viewer.open({ name: full_(p), data: invoke('read_data', { id: p.id }) }, () => twin_(p), null, `read ${p.id}`);
+  // Files chosen or dragged in. Word documents become papers that can be changed, and the others are kept to be read. With `show_` what came in is opened.
+  async function take_in(files, to, show_) {
+    const bad = [], got = [];
+    let last;
+    for (const f of files) try {
+      if (/\.docx$/i.test(f.name)) {
+        const had = new Set(list.map(p => p.id)), x = { name: f.name, data: await read64(f) };
+        if (show_) { await openFile(x); if (doc && !had.has(doc.id)) await settle_in(to); continue; }
+        const id = await id_of(x.data);
+        if (!had.has(id)) { await invoke('paper_save', { kind: 'papers', doc: { id, changed: now(), ...await imported(x), track: true } }); await lists(); }
+        const p = list.find(p => p.id === id);
+        if (p && (to || !had.has(id))) await put_in(p, to);
+        got.push(f.name);
+      } else if (!WEB && Viewer.reads(f.name)) {
+        if (f.size > 200e6) throw new Error('It is larger than 200 MB.');
+        const d = { id: crypto.randomUUID(), kind: 'file', title: f.name, label: f.name.replace(/\.\w+$/, ''), folder: to, changed: now() };
+        await invoke('read_add', { doc: d, data: await read64(f) });
+        got.push(f.name); last = d;
+      } else bad.push(f.name);
+    } catch (e) { say(`${f.name}: ${e.message || e}`, true); }
+    if (got.length) { await lists(); draw(); say(`${got.length > 1 ? `${got.length} files are` : `${got[0]} is`} in ${to || area()}.${last && to && share_of(to) ? ' Only you see PDFs and slides there.' : ''}`); }
+    if (bad.length) say(WEB ? `${bad.join(', ')} cannot be opened here. The web page opens Word documents (.docx).` : `${bad.join(', ')} cannot be read here. Word (.docx), PDF, PowerPoint (.pptx), Excel, text and pictures can.`, true);
+    if (show_ && last && got.length === 1) read_(last);
+  }
+  // A file that is let go beside a folder goes to the temporary area. Anywhere else nothing happens, as the window would show the file in place of the app.
+  const loose_file = e => e.dataTransfer?.types.includes('Files') && !e.defaultPrevented && !e.target.closest?.('[contenteditable=true],textarea,input');
+  addEventListener('dragover', e => { if (loose_file(e)) { e.preventDefault(); e.dataTransfer.dropEffect = page === 'papers' && !doc && !Figures.doc ? 'copy' : 'none'; } });
+  addEventListener('drop', e => { if (!loose_file(e)) return; e.preventDefault(); if (page === 'papers' && !doc && !Figures.doc) take_in([...e.dataTransfer.files], ''); });
   let few_ = 0;
   function shelf_(box) {
-    const row = p => {
+    const file_ = p => {
+      const item = el('div', 'item doc-row'), b = el('button', 'paper-row'), x = el('button', 'soft dots');
+      b.append(badge_(p), called_(p), el('span', 'kind_', 'To read'), el('span', 'time_', since(p.changed)));
+      b.title = full_(p);
+      b.onclick = () => read_(p);
+      item.dataset.file = `read ${p.id}`;
+      x.append(icon('more'));
+      x.setAttribute('aria-label', `More for ${named_(p)}`);
+      x.setAttribute('aria-haspopup', 'menu');
+      x.onclick = () => menu(x, '', [['read', 'Read'], ['name', 'Rename…'], ['folder', 'Move to a folder'], ['copy', 'Save a copy in Downloads'], null, ['drop', 'Remove']], '', async k => {
+        if (k === 'read') return read_(p);
+        if (k === 'copy') { try { say(`Saved in Downloads as ${await twin_(p)}.`); } catch (e) { say(String(e), true); } return; }
+        DEEDS[k](p, x);
+      });
+      item.oncontextmenu = e => { e.preventDefault(); x.click(); place_at($('menu'), new DOMRect(e.clientX, e.clientY, 1, 1)); };
+      item.draggable = true;
+      item.ondragstart = e => { e.dataTransfer.setData('text/scholia-paper', p.id); e.dataTransfer.effectAllowed = 'move'; };
+      item.append(b, x);
+      return item;
+    };
+    const row = p => { const r = p.kind === 'file' ? file_(p) : paper_(p); r.dataset.when = p.changed; return r; };
+    const paper_ = p => {
       const item = el('div', 'item doc-row'), b = el('button', 'paper-row'), x = el('button', 'soft dots');
       const mark = el('span', 'sheet word', p.kind === 'word' ? 'Word' : 'Paper');
       b.append(mark, called_(p), el('span', 'kind_', p.main ? `Supplement of ${named_(list.find(q => q.id === p.main) || { title: 'another paper' })}` : p.kind === 'word' && !p.template ? '' : sort_(p)), el('span', 'time_', since(p.changed)));
@@ -352,7 +408,7 @@ const Papers = (() => {
           x.setAttribute('aria-label', `More for the folder ${name}`);
           const f = share_of(name);
           if (f) t.append(el('span', 'shared_', wires.get(f.id)?.up ? 'Shared' : 'Shared, offline'));
-          x.onclick = () => menu(x, '', [['start', 'New paper here…'], ...(WEB ? [] : [['draw', 'New figure here']]), ['word', 'Open a Word document here…'], null, ...(f ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the folder', 'What is in it stays']])], '', async k => {
+          x.onclick = () => menu(x, '', [['start', 'New paper here…'], ...(WEB ? [] : [['draw', 'New figure here']]), ['word', 'Open from…', WEB ? 'A Word document' : 'Word, PDF or slides on this computer'], null, ...(f ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the folder', 'What is in it stays']])], '', async k => {
             if (k === 'start') return start_in(name);
             if (k === 'draw') return Figures.open(null, name);
             if (k === 'word') { into_ = name; return choose_word('word'); }
@@ -375,27 +431,29 @@ const Papers = (() => {
         }
         s.append(h);
       }
-      const ours = e => e.dataTransfer.types.includes('text/scholia-paper');
+      const files = e => e.dataTransfer.types.includes('Files'), ours = e => files(e) || e.dataTransfer.types.includes('text/scholia-paper');
       s.ondragover = e => { if (ours(e)) { e.preventDefault(); s.classList.add('over'); } };
       s.ondragleave = e => { if (!s.contains(e.relatedTarget)) s.classList.remove('over'); };
-      s.ondrop = e => { if (!ours(e)) return; e.preventDefault(); s.classList.remove('over'); const p = list.find(p => p.id === e.dataTransfer.getData('text/scholia-paper')); if (p) put_in(p, real ? name : ''); };
+      s.ondrop = e => { if (!ours(e)) return; e.preventDefault(); s.classList.remove('over'); if (files(e)) return take_in([...e.dataTransfer.files], real ? name : ''); const p = all_.find(p => p.id === e.dataTransfer.getData('text/scholia-paper')); if (p) put_in(p, real ? name : ''); };
       if (!closed && real) s.append(...papers.map(row));
       // The temporary area shows a few rows and scrolls, so that the page stays short.
-      if (!closed && !real && waiting_.length + papers.length) {
+      if (!closed && !real) {
         const few = el('div', 'few');
+        few.want = few_;
         few.append(...waiting_.map(unsaved), ...papers.map(row));
         few.onscroll = () => { if (few.isConnected) few_ = few.scrollTop; };
         s.append(few);
         requestAnimationFrame(() => { few.scrollTop = few_; });
       }
-      if (!papers.length && !closed && (real || !waiting_.length)) s.append(el('p', 'small none', real ? WEB ? 'Empty. Drag a paper here.' : 'Empty. Drag a paper or a figure here.' : 'Empty. Documents you open and save come here first.'));
+      if (!papers.length && !closed && (real || !waiting_.length)) s.append(el('p', 'small none', real ? WEB ? 'Empty. Drag a paper here.' : 'Empty. Drag a paper, a figure or a file from your computer here.' : 'Empty. Documents you open and save come here first.'));
       if (real) s.dataset.folder = name;
       box.append(s);
     };
-    if (!list.length && !waiting_.length && !folders_().length) return box.append(el('p', 'empty', 'No papers yet. Start one from a journal template, or open a Word document.'));
-    for (const f of folders_()) part(f, list.filter(p => p.folder === f), true);
+    const all_ = [...list, ...reads_].sort((a, b) => b.changed - a.changed);
+    if (!all_.length && !waiting_.length && !folders_().length) return box.append(el('p', 'empty', 'No papers yet. Start one from a journal template, or open a Word document.'));
+    for (const f of folders_()) part(f, all_.filter(p => p.folder === f), true);
     // On the web page an empty area would only stand in the way of what was shared.
-    if (!WEB || waiting_.length || list.some(p => !p.folder)) part('Not in a folder', list.filter(p => !p.folder), false);
+    if (!WEB || waiting_.length || list.some(p => !p.folder)) part('Not in a folder', all_.filter(p => !p.folder), false);
   }
   // Removed papers.
   let gone_ = null;
@@ -404,7 +462,7 @@ const Papers = (() => {
     for (const p of gone_ || []) {
       const item = el('div', 'item'), b = el('div', 'paper-row'), t = el('div'), y = el('button', 'soft', 'Put back'), x = el('button', 'plain', 'Delete for good'), a = el('div', 'near');
       t.append(el('b', 'theirs', named_(p)), el('span', 'small', `Removed ${since(p.gone)}. Deleted by itself ${new Date((p.gone + 30 * 86400) * 1000).toLocaleDateString(LOC(), { month: 'long', day: 'numeric' })}.`));
-      b.append(el('span', 'sheet word', p.kind === 'word' ? 'Word' : 'Paper'), t);
+      b.append(badge_(p), t);
       y.setAttribute('aria-label', `Put back ${p.title || 'Untitled'}`);
       x.setAttribute('aria-label', `Delete ${p.title || 'Untitled'} for good`);
       y.onclick = async () => { try { await invoke('paper_restore', { id: p.id }); say(`${p.title || 'Untitled'} is back in Write & Draw.`); } catch (e) { say(String(e), true); } await lists(); look_(); };
@@ -456,7 +514,7 @@ const Papers = (() => {
   // Where should the Word document go? With no folders there is nothing to ask.
   function open_where(from) {
     if (!folders_().length) { into_ = ''; return choose_word('word'); }
-    menu(from, 'Open a Word document in', [['=', area()], ...folders_().map(f => ['=' + f, f, shared_folder(f)]), null, ['new', 'New folder…']], '', k => k === 'new' ? add_folder(f => { into_ = f; choose_word('word'); }) : (into_ = k.slice(1), choose_word('word')));
+    menu(from, 'Open a file in', [['=', area()], ...folders_().map(f => ['=' + f, f, shared_folder(f)]), null, ['new', 'New folder…']], '', k => k === 'new' ? add_folder(f => { into_ = f; choose_word('word'); }) : (into_ = k.slice(1), choose_word('word')));
   }
   function start_in(folder) { into_ = folder; choose_(); }
   // With `pick` the paper on the page moves to another template.
@@ -3677,7 +3735,7 @@ const Papers = (() => {
   $('p-rename').onblur = () => named_now(true);
   $('p-rename').onkeydown = e => { e.stopPropagation(); if (e.isComposing) return; if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); named_now(e.key === 'Enter'); page_.focus({ preventScroll: true }); } };
   $('t-no').onclick = () => $('tpl').close();
-  const choose_word = to => { place = to; $('p-pick').accept = '.docx'; $('p-pick').multiple = true; $('p-pick').click(); };
+  const choose_word = to => { place = to; $('p-pick').accept = to === 'word' && !WEB ? READS : '.docx'; $('p-pick').multiple = true; $('p-pick').click(); };
   $('p-open').onclick = () => open_where($('p-open'));
   $('p-pick').onchange = async () => {
     const all = [...$('p-pick').files], [f] = all;
@@ -3688,7 +3746,7 @@ const Papers = (() => {
       else if (place === 'figure') { to_spot(); await figure(f, series_); }
       else if (place === 'swap') { if (swap_of?.isConnected) await swap_(swap_of, f); swap_of = null; }
       else if (place === 'supp') await add_supp(all);
-      else { const to = into_; into_ = ''; for (const x of all) { const had = new Set(list.map(p => p.id)); await openFile({ name: x.name, data: await read64(x) }); if (doc && !had.has(doc.id)) await settle_in(to); } }
+      else { const to = into_; into_ = ''; await take_in(all, to, true); }
     } catch (e) { say(String(e), true); }
   };
   // Buttons above the page must not take the cursor out of the text.

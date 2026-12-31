@@ -1510,4 +1510,23 @@ The new version could not be installed. Nothing was changed. ⇒ 新版本安装
 Move Scholia to the Applications folder first, open it there, and update again. ⇒ 请先把 Scholia 移到“应用程序”文件夹，从那里打开后再更新。
 
 All details ⇒ 查看详情
+
+Open from… ⇒ 打开文件…
+Open a Word document, a PDF or slides ⇒ 打开 Word 文档、PDF 或幻灯片
+Open a file in ⇒ 打开并放入
+Word, PDF or slides on this computer ⇒ 电脑上的 Word、PDF 或幻灯片
+A Word document ⇒ Word 文档
+To read ⇒ 阅读
+Save a copy in Downloads ⇒ 存一份到“下载”
+{} is in {}. Only you see it there. ⇒ {} 已放入 {}，只有你能看到。
+{} files are in {}. ⇒ {} 个文件已放入 {}。
+{} files are in {}. Only you see PDFs and slides there. ⇒ {} 个文件已放入 {}。其中的 PDF 和幻灯片只有你能看到。
+{} is in {}. Only you see PDFs and slides there. ⇒ {} 已放入 {}。其中的 PDF 和幻灯片只有你能看到。
+{} cannot be read here. Word (.docx), PDF, PowerPoint (.pptx), Excel, text and pictures can. ⇒ 无法打开 {}。支持 Word（.docx）、PDF、PowerPoint（.pptx）、Excel、文本和图片。
+{} cannot be opened here. The web page opens Word documents (.docx). ⇒ 无法打开 {}。网页版只支持 Word 文档（.docx）。
+Empty. Drag a paper, a figure or a file from your computer here. ⇒ 还没有内容。可以把文稿、图或电脑上的文件拖到这里。
+Keep PDFs and slides with your papers ⇒ 把 PDF 和幻灯片与文稿放在一起
+Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right. ⇒ 在“写作与绘图”中点“打开文件”，或把电脑上的文件拖到文件夹上。点一下文件，就能在右侧阅读。
+Updates inside the app ⇒ 应用内更新
+When a newer version is out, it says so at the bottom left. Press it to see what changed and to update. ⇒ 有新版本时，左下角会出现提示。点一下可以查看更新内容并更新。
 `;

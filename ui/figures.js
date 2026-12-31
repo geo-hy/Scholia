@@ -1171,10 +1171,21 @@ const Figures = (() => {
   }
   // A folder got another name, or was removed.
   async function refolder(from, to) { for (const x of await invoke('papers_list', { kind: 'drawings' })) if (x.folder === from) await into(x.id, x.temp ? 'temp' : '=' + to); }
+  // A small picture of a figure for the list. It is drawn once for each state of the figure.
+  const thumbs = new Map();
+  function thumb(x) {
+    const had = thumbs.get(x.id);
+    if (had?.at === x.changed) return had.url;
+    const url = invoke('paper_load', { kind: 'drawings', id: x.id }).then(async f => { await ready(f); return URL.createObjectURL(new Blob([svg(f, true)], { type: 'image/svg+xml' })); });
+    thumbs.set(x.id, { at: x.changed, url });
+    url.catch(() => thumbs.delete(x.id));
+    had?.url.then(u => setTimeout(() => URL.revokeObjectURL(u), 5000), () => {});
+    return url;
+  }
   // The list under Write & Draw.
   async function shelf(to) {
     if (WEB) return;
-    const s = el_('section', 'folder'), h = el_('div', 'folder-head'), t = el_('div', 'fg-list'), area = to.querySelector('.area_');
+    const s = el_('section', 'folder'), h = el_('div', 'folder-head'), t = el_('div'), area = to.querySelector('.area_');
     const ppt = el_('button', 'soft', 'From PowerPoint'); ppt.type = 'button'; ppt.title = 'Make a figure of a slide'; ppt.onclick = () => deck.click();
     const name_ = el_('div', 'plain'); name_.append(icon('figure'), el_('b', '', 'Figures')); h.append(name_, ppt);
     // The temporary area stays the last one. It holds new figures as well as new papers.
@@ -1196,10 +1207,11 @@ const Figures = (() => {
       box.addEventListener('drop', e => { if (!ours(e)) return; e.preventDefault(); box.classList.remove('over'); const x = all.find(x => x.id === e.dataTransfer.getData('text/scholia-figure')); if (x) move(x, at); });
     };
     const card = x => {
-      const c = el_('div', 'fg-card'), b = el_('button'), m = el_('button', 'soft dots'), p = el_('span', 'fg-pic'), foot = el_('span', 'fg-foot');
-      m.append(icon('more')); foot.append(el_('b', '', x.title), el_('span', 'small', since(x.changed)));
+      const c = el_('div', 'item doc-row'), b = el_('button', 'paper-row'), m = el_('button', 'soft dots'), p = el_('span', 'sheet thumb_');
+      m.append(icon('more')); c.dataset.when = x.changed;
       b.type = m.type = 'button'; m.setAttribute('aria-label', `More for ${x.title}`); m.setAttribute('aria-haspopup', 'menu');
-      b.title = x.title; b.append(p, foot);
+      b.title = x.title; b.append(p, el_('b', 'theirs', x.title), el_('span', 'kind_', 'Figure'), el_('span', 'time_', since(x.changed)));
+      c.oncontextmenu = e => { e.preventDefault(); m.click(); place_at($('menu'), new DOMRect(e.clientX, e.clientY, 1, 1)); };
       b.onclick = () => open(x.id);
       c.draggable = true; c.ondragstart = e => { e.dataTransfer.setData('text/scholia-figure', x.id); e.dataTransfer.effectAllowed = 'move'; };
       m.onclick = () => menu(m, '', [['move', 'Move to…'], ['twin', 'Duplicate'], null, ['drop', 'Remove']], '', async k => {
@@ -1211,7 +1223,7 @@ const Figures = (() => {
         draw();
       });
       c.append(b, m);
-      invoke('paper_load', { kind: 'drawings', id: x.id }).then(async f => { await ready(f); const i = new Image(); i.alt = ''; i.draggable = false; i.src = URL.createObjectURL(new Blob([svg(f, true)], { type: 'image/svg+xml' })); i.onload = () => URL.revokeObjectURL(i.src); p.append(i); }).catch(() => {});
+      thumb(x).then(u => { const i = new Image(); i.alt = ''; i.draggable = false; i.src = u; p.append(i); }).catch(() => {});
       return c;
     };
     const at_ = p => all.filter(x => place(x) === p), temp = at_('temp'), kept = at_('keep');
@@ -1226,7 +1238,11 @@ const Figures = (() => {
       n.textContent = +n.textContent + mine.length;
       if (box.querySelector('.folder-head .plain').getAttribute('aria-expanded') === 'false') return;
       box.querySelector(':scope > .none')?.remove();
-      const few = el_('div', 'fg-list'); few.append(...mine.map(card)); box.append(few);
+      const few = box.querySelector('.few');
+      if (!few) return box.append(...mine.map(card));
+      // In the temporary area the newest stands first, whatever it is. What was not saved stays on top.
+      few.append(...[...few.children].filter(r => r.dataset.when).concat(mine.map(card)).sort((a, b) => b.dataset.when - a.dataset.when));
+      few.scrollTop = few.want;
     };
     for (const box of to.querySelectorAll('[data-folder]')) add(box, '=' + box.dataset.folder);
     if (area) add(area, 'temp');

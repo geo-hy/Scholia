@@ -37,7 +37,7 @@ pub fn list(dir: &Path, sort: &str) -> Vec<Value> {
             Some(v)
         })
         // The folder "removed" also has groups and templates.
-        .filter(|v| sort != "removed" || v["html"].is_string() || v["kind"] == "figure")
+        .filter(|v| sort != "removed" || v["html"].is_string() || v["kind"] == "figure" || v["kind"] == "file")
         .map(|v| if sort == "groups" { v } else { json!({ "id": v["id"], "title": v["title"], "changed": v["changed"], "template": v["template"], "kind": v["kind"], "group": v["group"], "label": v["label"], "folder": v["folder"], "main": v["main"], "shared": v["shared"], "gone": v["gone"], "temp": v["temp"] }) })
         .collect();
     all.sort_by_key(|v| std::cmp::Reverse(v["changed"].as_i64()));
@@ -119,9 +119,32 @@ pub fn set(dir: &Path, id: &str, key: &str, value: &str) -> Res<()> {
     if !["label", "folder"].contains(&key) {
         return Err("Unknown change.".into());
     }
-    let mut doc = load(dir, "papers", id)?;
+    let sort = if path(dir, "reads", id)?.exists() { "reads" } else { "papers" };
+    let mut doc = load(dir, sort, id)?;
     doc[key] = json!(value.trim());
-    save(dir, "papers", &doc)
+    save(dir, sort, &doc)
+}
+
+/// Files to read, such as PDFs and slides. The bytes stand beside the entry, so that the list stays quick to read.
+fn bytes(dir: &Path, id: &str) -> Res<PathBuf> {
+    Ok(path(dir, "reads", id)?.with_extension("bin"))
+}
+
+pub fn read_add(dir: &Path, doc: &Value, data: &str) -> Res<()> {
+    let raw = B64.decode(data).map_err(|e| e.to_string())?;
+    let file = bytes(dir, doc["id"].as_str().unwrap_or(""))?;
+    if file.exists() {
+        return Err("This file is already in the list.".into());
+    }
+    std::fs::write(&file, raw).map_err(|e| {
+        std::fs::remove_file(&file).ok();
+        format!("The file could not be kept: {e}")
+    })?;
+    save(dir, "reads", doc)
+}
+
+pub fn read_data(dir: &Path, id: &str) -> Res<String> {
+    std::fs::read(bytes(dir, id)?).map(|b| B64.encode(b)).map_err(|e| format!("The file could not be opened: {e}"))
 }
 
 /// Empties the trash of what has been there for a month, and removes files that no document uses any more.
@@ -133,6 +156,7 @@ pub fn tidy(dir: &Path) {
     for f in files("removed").into_iter().filter(|f| old(f)) {
         if let (Ok(()), Some(id)) = (std::fs::remove_file(&f), f.file_stem().and_then(|s| s.to_str())) {
             shelf(dir, id).and_then(|d| std::fs::remove_dir_all(d).map_err(|e| e.to_string())).ok();
+            bytes(dir, id).and_then(|d| std::fs::remove_file(d).map_err(|e| e.to_string())).ok();
         }
     }
     let loose: Vec<PathBuf> = files("files").into_iter().filter(|f| old(f)).collect();
@@ -179,7 +203,11 @@ pub fn drop(dir: &Path, sort: &str, id: &str) -> Res<()> {
 
 /// Puts a removed paper back on the list.
 pub fn restore(dir: &Path, id: &str) -> Res<()> {
-    let sort = if load(dir, "removed", id).is_ok_and(|v| v["kind"] == "figure") { "drawings" } else { "papers" };
+    let sort = match load(dir, "removed", id).ok().and_then(|v| v["kind"].as_str().map(String::from)).as_deref() {
+        Some("figure") => "drawings",
+        Some("file") => "reads",
+        _ => "papers",
+    };
     let to = path(dir, sort, id)?;
     if to.exists() {
         return Err("This paper is already in the list.".into());
@@ -211,6 +239,7 @@ pub fn svg_pdf(svg: &str) -> Res<Vec<u8>> {
 pub fn erase(dir: &Path, id: &str) -> Res<()> {
     std::fs::remove_file(path(dir, "removed", id)?).map_err(|e| format!("The document could not be deleted: {e}"))?;
     std::fs::remove_dir_all(shelf(dir, id)?).ok();
+    std::fs::remove_file(bytes(dir, id)?).ok();
     Ok(())
 }
 
@@ -300,6 +329,24 @@ mod tests {
         let files = vec![Item { name: "word/document.xml".into(), data: B64.encode("<a>湖</a>") }, Item { name: "b.png".into(), data: B64.encode([0u8, 255]) }];
         assert_eq!(unpack(&B64.encode(pack(&files).unwrap())).unwrap(), files);
         assert!(unpack(&B64.encode("no zip")).is_err());
+    }
+
+    #[test]
+    fn keeps_files_to_read() {
+        let dir = std::env::temp_dir().join(format!("scholia-reads-{}", std::process::id()));
+        let doc = json!({ "id": "r1", "kind": "file", "title": "a.pdf", "label": "a", "folder": "", "changed": 1 });
+        read_add(&dir, &doc, &B64.encode("bytes")).unwrap();
+        assert!(read_add(&dir, &doc, &B64.encode("other")).is_err());
+        set(&dir, "r1", "folder", "Lakes").unwrap();
+        assert_eq!(list(&dir, "reads")[0]["folder"], "Lakes");
+        drop(&dir, "reads", "r1").unwrap();
+        assert_eq!((list(&dir, "reads").len(), list(&dir, "removed").len()), (0, 1));
+        restore(&dir, "r1").unwrap();
+        assert_eq!(read_data(&dir, "r1").unwrap(), B64.encode("bytes"));
+        drop(&dir, "reads", "r1").unwrap();
+        erase(&dir, "r1").unwrap();
+        assert!(read_data(&dir, "r1").is_err() && read_data(&dir, "../r1").is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

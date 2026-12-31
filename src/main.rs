@@ -670,6 +670,7 @@ fn sort(kind: &str) -> Res<&'static str> {
     match kind {
         "papers" => Ok("papers"),
         "drawings" => Ok("drawings"),
+        "reads" => Ok("reads"),
         "templates" => Ok("templates"),
         "official" => Ok("official"),
         "groups" => Ok("groups"),
@@ -705,6 +706,17 @@ fn paper_drop(h: AppHandle, kind: String, id: String) -> Res<()> {
 #[tauri::command(async)]
 fn unpack(data: String) -> Res<Vec<papers::Item>> {
     papers::unpack(&data)
+}
+
+/// Keeps a copy of a file to read, such as a PDF.
+#[tauri::command(async)]
+fn read_add(h: AppHandle, doc: Value, data: String) -> Res<()> {
+    papers::read_add(&h.state::<App>().dir, &doc, &data)
+}
+
+#[tauri::command(async)]
+fn read_data(h: AppHandle, id: String) -> Res<String> {
+    papers::read_data(&h.state::<App>().dir, &id)
 }
 
 /// What was copied in PowerPoint. The clipboard belongs to the main thread.
@@ -1247,7 +1259,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]
