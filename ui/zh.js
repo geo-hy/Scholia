@@ -125,5 +125,7 @@
     set(v) { if ((v === 'zh') === on) return; on = v === 'zh'; try { localStorage.tongue = v; } catch { /* only for now */ } turn(); },
     say: s => on ? say(s) : s,
   };
-  if (on) turn();
+  // At the start the other scripts still read English words from the page, such as the names of the tools. The words
+  // change once those scripts have run, so that the English ones are known when the person goes back to them.
+  if (on) { load(); document.documentElement.lang = 'zh-CN'; document.addEventListener('DOMContentLoaded', () => { if (on) turn(); }); }
 })();

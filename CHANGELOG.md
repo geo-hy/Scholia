@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.23.2: all words go back to English
+
+- When the app had been started in Chinese, the tools above a paper stayed Chinese after a change to English. All words change now.
+
 ## 2026-12-31, version 0.23.1: better Chinese wording
 
 - The Chinese words were reviewed by Antigravity (Google DeepMind) and corrected: clearer names for the parts of the app, one word for one thing, and the usual terms of Word and of Chinese journals.
