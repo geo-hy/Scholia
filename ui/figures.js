@@ -432,7 +432,7 @@ const Figures = (() => {
     const held = chosen().some(o => o.g);
     q('group').disabled = !held && sel.size < 2; q('group').textContent = held ? 'Ungroup' : 'Group';
     desk.dataset.tool = tool;
-    q('hint').textContent = writing ? 'Write a formula between dollar signs, such as $\\hat{y}$. Press Esc when you are done.' : tool === 'elbow' || tool === 'straight' ? 'Pull from one shape to another. The line stays with them.' : tool !== 'pick' ? 'Press on the page, or pull to the size you want.' : sel.size ? 'Type to write in it, or double-click. Pull a blue dot to another shape for a line.' : `Shown in print size at 100%. The page is ${n_(d.w)} × ${n_(d.h)} mm.`;
+    q('hint').textContent = writing ? 'The formula button turns this line into a formula, written between dollar signs. Press Esc when you are done.' : tool === 'elbow' || tool === 'straight' ? 'Pull from one shape to another. The line stays with them.' : tool !== 'pick' ? 'Press on the page, or pull to the size you want.' : sel.size ? 'Type to write in it, or double-click. Pull a blue dot to another shape for a line.' : `Shown in print size at 100%. The page is ${n_(d.w)} × ${n_(d.h)} mm.`;
   }
   function use(t) { if (writing) finish(); tool = t; hover = null; paint(); }
 
@@ -468,8 +468,8 @@ const Figures = (() => {
         const cmd = (c, key) => () => { if (writing) document.execCommand(c); else if (key) { const on = all.every(o => o[key] || (o.p || []).flat().every(r => r[key === 'bold' ? 'b' : 'i'])); act(() => { const tight = snug(all); for (const o of all) { if (key === 'bold') { o.bold = !on; if (on) o.p?.flat().forEach(r => delete r.b); } else o.p?.flat().forEach(r => { r.i = !on; }); } fit_text(all); hug(tight); }); } else say('Double-click the text and select the letters first.'); };
         const al = o.align || (o.t === 'text' ? 'left' : 'center'), align = k => press({ left: I('<path d="M4 5h12M4 10h7M4 15h10"/>'), center: I('<path d="M4 5h12M6.500 10h7M5 15h10"/>'), right: I('<path d="M4 5h12M9 10h7M6 15h10"/>') }[k], al === k, () => act(() => all.forEach(o => { o.align = k; })), { left: 'Left', center: 'Center', right: 'Right' }[k]);
         part('Text', row(number('Size, pt', o.size || d.size, 3, 72, .5, v => { const tight = snug(all); all.forEach(o => { o.size = v; }); fit_text(all); hug(tight); })),
-          row(press('<b>B</b>', o.bold, cmd('bold', 'bold'), 'Bold'), press('<em>I</em>', false, cmd('italic', 'it'), 'Italic'), press('x²', false, cmd('superscript'), 'Superscript'), press('x₂', false, cmd('subscript'), 'Subscript'), list_(all)),
-          ...(o.t === 'line' ? [] : [row(align('left'), align('center'), align('right'), press(I('<path d="M6 16V4M3 7l3-3 3 3M12 5h5M12 10h5M12 15h5"/>'), o.up, () => act(() => all.forEach(o => { const was = !!o.up; if (was) delete o.up; else o.up = -1; if (o.t === 'text') { [o.w, o.h] = [o.h, o.w]; } })), 'Upright, along the shape'), press(I('<path d="M4 4h12M10 16V8M7 11l3-3 3 3"/>'), o.va === 'top', () => act(() => all.forEach(o => { if (o.va) delete o.va; else o.va = 'top'; })), 'Text at the top'))]));
+          row(press('<b>B</b>', o.bold, cmd('bold', 'bold'), 'Bold'), press('<em>I</em>', false, cmd('italic', 'it'), 'Italic'), press('x²', false, cmd('superscript'), 'Superscript'), press('x₂', false, cmd('subscript'), 'Subscript')),
+          ...(o.t === 'line' ? [row(list_(all), ...(all.length === 1 ? [press(I('<path d="M3 11h2l2.500 5L11 4h6M11.500 9l4.500 6M16 9l-4.500 6"/>'), false, () => formula_(o), 'Formula: the selected words, or this line')] : []))] : [row(align('left'), align('center'), align('right')), row(list_(all), ...(all.length === 1 ? [press(I('<path d="M3 11h2l2.500 5L11 4h6M11.500 9l4.500 6M16 9l-4.500 6"/>'), false, () => formula_(o), 'Formula: the selected words, or this line')] : []), press(I('<path d="M6 16V4M3 7l3-3 3 3M12 5h5M12 10h5M12 15h5"/>'), o.up, () => act(() => all.forEach(o => { const was = !!o.up; if (was) delete o.up; else o.up = -1; if (o.t === 'text') { [o.w, o.h] = [o.h, o.w]; } })), 'Upright, along the shape'), press(I('<path d="M4 4h12M10 16V8M7 11l3-3 3 3"/>'), o.va === 'top', () => act(() => all.forEach(o => { if (o.va) delete o.va; else o.va = 'top'; })), 'Text at the top'))]));
         const w = el_('select'); w.setAttribute('aria-label', 'Width of the line');
         w.append(...[.5, .75, 1, 1.5, 2.25, 3].map(v => new Option(`${v} pt`, v))); w.value = o.lw || d.lw; w.onchange = () => act(() => all.forEach(o => { o.lw = +w.value; }));
         if (o.t !== 'text') part('Line', row(w, press(I('<path d="M2 10h4M8 10h4M14 10h4"/>'), o.dash, () => act(() => { const on = !o.dash; all.forEach(o => { o.dash = on; }); }), 'Dashed'), ...(lines ? [
@@ -537,6 +537,23 @@ const Figures = (() => {
       });
     };
     return b;
+  }
+
+  // The selected words, or else the line where the writer is, become a formula. Once more makes them words again.
+  function formula_(o) {
+    if (!writing) { write(o, false); if (plain(o.p).trim()) document.execCommand('insertParagraph'); }
+    const { e } = writing, g = getSelection(), n = document.createRange();
+    if (!e.contains(g.anchorNode)) { g.selectAllChildren(e.lastElementChild || e); g.collapseToEnd(); }
+    const own = x => { while (x && x !== e && x.parentNode !== e) x = x.parentNode; return x; };
+    let at = own(g.anchorNode); if (at === e) at = e.children[Math.min(g.anchorOffset, e.children.length - 1)] || e;
+    const put = t => document.execCommand('insertText', false, t), line = at.textContent.replace(/\u00a0/g, ' '), picked = g.toString();
+    // Selects letters a to b of the line.
+    const pick = (a, b) => { const w = document.createTreeWalker(at, NodeFilter.SHOW_TEXT); let k = 0, t, on = false; while ((t = w.nextNode())) { const l = t.data.length; if (!on && a <= k + l) { n.setStart(t, a - k); on = true; } if (on && b <= k + l) { n.setEnd(t, b - k); break; } k += l; } g.removeAllRanges(); g.addRange(n); };
+    const lead = (MARK.exec(line) || [''])[0].length, body = line.slice(lead).trim();
+    if (picked.trim() && !/\n/.test(picked.trim()) && picked.trim() !== body) put(/^\$[^$]+\$$/.test(picked.trim()) ? picked.trim().slice(1, -1) : `$${picked.replaceAll('$', '').trim()}$`);
+    else if (!body) { const x = '\\hat{y} = f(x)'; put(`$${x}$`); const end = at.textContent.length; pick(end - 1 - x.length, end - 1); }
+    else { const from = line.indexOf(body, lead), was = /^\$[^$]+\$$/.test(body); pick(from, from + body.length); put(was ? body.slice(1, -1) : `$${body.replaceAll('$', '')}$`); }
+    e.oninput();
   }
 
   // ---- Writing on the drawing
@@ -909,7 +926,7 @@ const Figures = (() => {
     e.preventDefault(); e.stopPropagation();
     paste_any(f);
   }, true);
-  box.querySelectorAll('[data-tool]').forEach(b => { b.onclick = () => b.dataset.tool === 'image' ? q('pick').click() : use(tool === b.dataset.tool ? 'pick' : b.dataset.tool); });
+  box.querySelectorAll('[data-tool]').forEach(b => { if (b.dataset.tool === 'formula') b.onmousedown = e => { if (writing) e.preventDefault(); }; b.onclick = () => b.dataset.tool === 'image' ? q('pick').click() : b.dataset.tool === 'formula' && writing ? formula_(writing.o) : use(tool === b.dataset.tool ? 'pick' : b.dataset.tool); });
   q('pick').onchange = () => { const f = q('pick').files[0]; q('pick').value = ''; if (f) picture(f); };
   desk.ondragover = e => e.preventDefault();
   desk.ondrop = e => { e.preventDefault(); const f = [...e.dataTransfer.files].find(f => f.type.startsWith('image/')); if (f) picture(f); };

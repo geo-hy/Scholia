@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.20.2: formulas inside a shape
+
+- While you write in a shape or a text, the formula button turns the line into a formula, or only the words you selected. Press it again to get the words back.
+- With a shape selected, the formula button beside the text adds a formula in a new line of that shape.
+- The box of a new formula is as wide as the formula.
+
 ## 2026-12-30, version 0.20.1: rotate, flip and guides in figures
 
 - Rotate turns what is chosen a quarter to the left or right, or flips it. Lines stay on their shapes, and words are never mirrored.
