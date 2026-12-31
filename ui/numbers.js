@@ -26,18 +26,31 @@ const NUMBERS = (() => {
   const KIND = w => /^t/i.test(w) ? 'tab' : /^e/i.test(w) ? 'eq' : 'fig';
   const SERIES = (pre, s) => /^ext/i.test(pre || '') ? 'E' : pre || s ? 'S' : '';
   const CAPTION = /^\s*(Supplementary\s+|Supporting\s+|Extended\s+Data\s+)?(Fig(?:ure)?|Table)(\.?)\s*(S)?\s*(\d+)/i;
+  // Names that a person made for a series of figures or tables, such as Scheme or Appendix Fig., with what they stand for.
+  let OWN = new Map(), own_at = null, own_in = null;
+  const flat = s => s.replace(/\s+/g, ' ').trim();
+  function words(map) {
+    if (map.size === OWN.size && [...map].every(([w, k]) => OWN.get(w) === k)) return false;
+    OWN = map;
+    const l = [...map.keys()].sort((a, b) => b.length - a.length).map(w => (/^\w/.test(w) ? '\\b' : '') + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+')).join('|');
+    own_at = l ? new RegExp(`^\\s*(${l})\\s*(\\d+)`) : null;
+    own_in = l ? new RegExp(`(${l})s?\\s*(?=[\\d?])`, 'g') : null;
+    return true;
+  }
+  const custom = s => !!s && s !== 'E' && s !== 'S';
   const holders = 'p,h2,h3,h4,figcaption';
   // One figure, table or equation of the page. `n` is empty for a new one that has no number yet.
   function caption(e) {
     const own = e.querySelector('.num');
-    if (own) { const m = own.textContent.match(CAPTION); return { el: e, own, kind: own.dataset.kind === 'table' ? 'tab' : 'fig', series: m ? SERIES(m[1], m[4]) : null, n: m ? +m[5] : 0, rest: read(e).text.replace(own.textContent, '').trim() }; }
-    const t = read(e), m = t.text.match(CAPTION);
+    if (own && custom(own.dataset.series)) return { el: e, own, kind: own.dataset.kind === 'table' ? 'tab' : 'fig', series: own.dataset.series, n: +own.textContent.match(/(\d+)\D*$/)?.[1] || 0, rest: read(e).text.replace(own.textContent, '').trim() };
+    if (own) { const m = own.textContent.match(CAPTION); return { el: e, own, kind: own.dataset.kind === 'table' ? 'tab' : 'fig', series: own.dataset.series ?? (m ? SERIES(m[1], m[4]) : null), n: m ? +m[5] : 0, rest: read(e).text.replace(own.textContent, '').trim() }; }
+    const t = read(e), o = own_at && t.text.match(own_at), m = o ? [o[0], '', o[1], '', '', o[2]] : t.text.match(CAPTION);
     if (!m) return null;
     const after = t.text.slice(m[0].length), b = at(t, m[0].length - m[5].length)[0].parentElement;
     // "Fig. 2 shows" is a sentence. A caption has a mark after the number, a field of Word, bold type or the style for captions.
     if (!/^\s*[|.:]/.test(after) && !e.matches('figcaption,.caption') && !e.querySelector('.raw[data-xml*=" SEQ "]') && !(b.closest('b,strong') && /^\s+\S/.test(after))) return null;
     if (/^\s*[.,]?\s*(shows?|presents?|illustrates?|summari[sz]es|lists?|gives|compares?|and|to|–|-)\b/i.test(after)) return null;
-    return { el: e, kind: KIND(m[2]), series: SERIES(m[1], m[4]), n: +m[5], rest: after.replace(/^\s*[|.:]?\s*/, '').trim(), form: [m[1] || '', m[2], m[3], m[4] || ''], from: m[0].length - m[5].length, to: m[0].length };
+    return { el: e, kind: o ? OWN.get(flat(o[1])) : KIND(m[2]), series: o ? flat(o[1]) : SERIES(m[1], m[4]), n: +m[5], rest: after.replace(/^\s*[|.:]?\s*/, '').trim(), form: [m[1] || '', m[2], m[3], m[4] || ''], from: m[0].length - m[5].length, to: m[0].length };
   }
   const cached = new WeakMap();
   // `facts` gives a store for each block that is emptied when the block changes, so that a long paper is not read again at every pause.
@@ -58,15 +71,17 @@ const NUMBERS = (() => {
   const NAME = /(?:\b(Supplementary|Supporting(?:\s+Information)?|Extended\s+Data)\s+)?\b(Figures?|Figs?|Tables?|Equations?|Eqs?)(\.?)\s*(?=[(S\d?])/gi;
   const ONE = /^(\(?)(S?)(\d+|\?)([a-z](?![a-z])(?:\s?[,–-]\s?[a-z](?![a-z]))*)?(\)?)/, SEP = /^\s*(?:,\s*(?:and\s+)?|and\s+|&\s*|–|-|to\s+)(?=\(?S?\d)/;
   function namesIn(t) {
-    const out = [];
-    for (const m of t.text.matchAll(NAME)) {
+    const out = [], own = own_in ? [...t.text.matchAll(own_in)] : [];
+    for (const m of [...own, ...t.text.matchAll(NAME)]) {
+      const mine = own.includes(m) && flat(m[1]);
+      if (!mine && own.some(o => m.index < o.index + o[0].length && m.index + m[0].length > o.index)) continue;
       let i = m.index + m[0].length, first = true;
       for (;;) {
         const x = t.text.slice(i).match(ONE);
-        if (!x || (KIND(m[2]) === 'eq' && x[4])) break;
+        if (!x || (mine ? x[2] : KIND(m[2]) === 'eq' && x[4])) break;
         const from = i + x[1].length + x[2].length, long = x[0].length - (x[5] && !x[1] ? 1 : 0); // The bracket around "(Table 1)" is not part of the name.
         // The name of the first one belongs to it, so that all of it can be pressed.
-        out.push({ kind: KIND(m[2]), series: SERIES(m[1], x[2]), n: x[3] === '?' ? 0 : +x[3], part: x[4] || '', from, to: from + x[3].length, a: first ? m.index : i, z: i + long, word: m[0].trim() });
+        out.push({ kind: mine ? OWN.get(mine) : KIND(m[2]), series: mine || SERIES(m[1], x[2]), n: x[3] === '?' ? 0 : +x[3], part: x[4] || '', from, to: from + x[3].length, a: first ? m.index : i, z: i + long, word: m[0].trim() });
         i += long;
         first = false;
         const s = t.text.slice(i).match(SEP);
@@ -85,7 +100,7 @@ const NUMBERS = (() => {
       out.push(...fact(facts, b, 'names', () => {
         const l = [];
         for (const e of b.matches(lines) ? [b] : b.querySelectorAll(lines)) {
-          if (e.querySelector('p,li') || !/fig|table|eq/i.test(e.textContent)) continue;
+          if (e.querySelector('p,li') || !(/fig|table|eq/i.test(e.textContent) || own_in && e.textContent.search(own_in) >= 0)) continue;
           const t = read(e), c = caption(e);
           for (const r of namesIn(t)) if (!(c && r.a <= (c.from ?? 0))) l.push({ ...r, el: e, range: range(t, r.a, r.z), gone: !!at(t, r.from)[0].parentElement.closest('del') });
         }
@@ -112,5 +127,5 @@ const NUMBERS = (() => {
     }
     return n;
   }
-  return { items, names, set, rename, key, caption, read, range };
+  return { words, custom, put, items, names, set, rename, key, caption, read, range };
 })();

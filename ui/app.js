@@ -525,7 +525,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.15';
+const VERSION = '0.16';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -1486,14 +1486,11 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.15', items: [
-  ['calendar', 'Join a meeting from the calendar', 'Press an online meeting to get its link: Zoom, Teams, Meet, Webex, Tencent Meeting and others.'],
-  ['people', 'A clearer agenda', 'The same meeting is shown once, however many messages speak of it, and a cancelled one says so.'],
-  ['papers', 'Tab and Insert in Write', 'Tab indents a paragraph as its journal does. Insert has figures, tables and references to them. Exports are in the menu beside Save.'],
-  ['calendar', 'Deadlines in the calendar', 'Days such as “open until January 11” are read from your mail. Press an event to see its time and its message.'],
-  ['bell', 'See new mail at a glance', 'A small icon shows how many messages wait for you, and new mail worth reading gives a notification. Both can be switched off in Settings.'],
-  ['clip', 'Read files beside your mail', 'Press a PDF, PowerPoint, Word, Excel, text or picture file. It opens on the right, and the line between the two can be dragged.'],
-  ['folder', 'Share a paper or a folder', 'Press Share, choose from the list, and send the link. Whoever has it can write along, in a browser or in Scholia.'],
+const NEWS = { id: '0.16', items: [
+  ['papers', 'Figures of every kind', 'Insert asks whether a figure or table is for the main text, Extended Data, the supplement, or a series with a name of your own.'],
+  ['papers', 'Refer to them in two steps', 'Insert, then Refer to: choose figure, table or equation first, then the number and caption. The number follows by itself.'],
+  ['search', 'Find and replace', 'Press Find in a paper, or Command and F. Replace one place or all of them.'],
+  ['drafts', 'Text colors', 'Press A for the last color, or the arrow beside it for the list and for a palette with colors of your own.'],
 ] };
 function guide(all) {
   $('u-title').textContent = all ? 'What Scholia does' : 'New in this version';

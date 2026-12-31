@@ -67,7 +67,10 @@ const LATEX = (() => {
       if (e.matches('ul,ol')) { const n = e.tagName === 'UL' ? 'itemize' : 'enumerate'; return `\\begin{${n}}\n${[...e.children].map(l => `\\item ${inline(l).trim()}`).join('\n')}\n\\end{${n}}`; }
       if (e.tagName === 'TABLE') return `\\begin{table}\n\\centering\n${table(e)}\n\\end{table}`;
       if (e.tagName === 'FIGURE') {
-        const t = e.querySelector('table'), i = e.querySelector('img'), cap = e.querySelector('figcaption'), c = cap ? `\\caption{${inline(cap).trim()}}` : '';
+        const t = e.querySelector('table'), i = e.querySelector('img'), cap = e.querySelector('figcaption'); let c = cap ? `\\caption{${inline(cap).trim()}}` : '';
+        // A figure of another series has its own name and number, and does not count among the others.
+        const no = cap?.querySelector('.num[data-series]'), say = no?.dataset.series && no.textContent.match(/^(.*?)\s*(S?\d+)\D*$/), as = t ? 'table' : 'figure';
+        if (say) c = `\\renewcommand{\\${as}name}{${esc(say[1])}}\\renewcommand{\\the${as}}{${say[2]}}\n${c}\n\\addtocounter{${as}}{-1}`;
         return t ? `\\begin{table}\n\\centering\n${c}\n${table(t)}\n\\end{table}` : `\\begin{figure}\n\\centering\n${i ? image(i) : ''}\n${c}\n\\end{figure}`;
       }
       return s();

@@ -2,6 +2,15 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.16.0: figures of every kind, and smoother zoom
+
+- Insert, Figure or Table asks what kind it is: main text, Extended Data, Supplementary, or a series with a name of your own, such as Scheme or Appendix Fig. Each kind is numbered on its own.
+- Press the number of a caption made in Scholia to move that figure or table to another kind. The places in the text that name it follow.
+- Insert, Refer to a figure, table or equation asks first which of the three, and then shows the numbers with their captions.
+- Zoom with two fingers follows the fingers also in a long paper, and the words under the pointer stay where they are.
+- A long paper no longer shifts a little when lists come into view.
+- What is inserted from a menu goes to the place of the cursor, with a space where one is needed.
+
 ## 2026-12-30, version 0.15.5: find and replace
 
 - Find in the toolbar of a paper, or Command and F (Control and F on Windows), finds words in the whole paper, also where a word is partly bold or colored.
