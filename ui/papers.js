@@ -1091,8 +1091,8 @@ const Papers = (() => {
         if (b && b.localName !== 'br') { const s = getSelection(), at = s.anchorNode === n; n.remove(); tail = false; if (at) s.collapse(e, e.childNodes.length); }
         more = !!b;
       }
-      // "" is an empty paragraph, "more" one that ends with a line break of its own.
-      const is = tail ? more ? 'more' : '' : null;
+      // "" is an empty paragraph, "more" one that ends with a line break of its own, "own" one that ends with a block or shows nothing: a mark would add a line there.
+      const is = tail ? more ? 'more' : '' : !n || n.nodeType === 1 && n.matches('.eq.wide,.brk') || !doc?.see && (n.nodeType === 3 ? n.parentElement : n).closest('del') && !text_(e).trim() ? 'own' : null;
       if (e.getAttribute('data-tail') !== is) is === null ? e.removeAttribute('data-tail') : e.setAttribute('data-tail', is);
     }
   }

@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.22.2: paragraph marks stay in place
+
+- Paragraph marks (¶) could stay behind when lines moved, and stood in the middle of a line or over a picture. They are part of their line now, at the end of their paragraph.
+
 ## 2026-12-31, version 0.22.1: no more standstill in long papers
 
 - A paper with citations could stop answering, for example after a table was put in: no press and no key did anything. macOS asked the page which words can be seen, and never got past a citation or the reference list. The question is answered in a moment now. Citations and references are still protected from typing.
