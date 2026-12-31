@@ -261,7 +261,10 @@ const FROMPPT = (() => {
           else if (s.c === 'none' && fill === '#FFFFFF' && !o.up) { const [a, b] = [Math.max(0, pad[0] - 1), Math.max(0, pad[2] - 1)]; if (o.w > a + b + 2) { o.x += a; o.w -= a + b; } if (va === 't') o.va = 'top'; }
           else if (va === 't' && !(o.t === 'can' || o.t === 'cube')) o.va = 'top';
         }
-        role(o, bare ? 'none' : fill, bare ? 'none' : s.c, L_?.ink || T.scheme.dk1);
+        // PowerPoint shades the sides of a body. Here its edges must show, so they get a darker tone of the same color.
+        const solid = (o.t === 'cube' || o.t === 'can') && fill !== 'none', edge = solid && (s.c === 'none' || alike(s.c, fill)) ? hex(rgb(fill).map(v => v * .65)) : s.c;
+        if (edge !== s.c && s.c === 'none') o.lw = .75;
+        role(o, bare ? 'none' : fill, bare ? 'none' : edge, L_?.ink || T.scheme.dk1);
         if (g) o.g = g;
         glue.set(sid, o);
         items.push(o);
