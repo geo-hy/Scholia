@@ -74,12 +74,15 @@ const DATES = (() => {
   // Everything with a date for a group, from the first day to the last.
   function of(g) {
     const inside = new Set(g.members.map(p => p.addr)), mail = g.mail || [], out = [], taken = new Set();
-    for (const e of view.events) {
+    // Of a repeated meeting the next two months are enough, or the next one.
+    const now = iso(new Date()), far = iso(day_after(new Date(), 60)), ahead = new Set();
+    for (const e of REPEAT.all(view.events, last_day())) {
       if (pay(e)) continue;
+      if (e.rule && e.start.slice(0, 10) >= now) { if (e.start.slice(0, 10) > far && ahead.has(e.id)) continue; ahead.add(e.id); }
       const m = e.uid && mail.find(m => m.folder !== 'sent' && same(m, e)), linked = (g.dates || []).includes(e.id);
       if (!m && !linked && !(e.addr && inside.has(e.addr.toLowerCase()))) continue;
       if (m) taken.add(`${bare(m.subject)} ${e.start.slice(0, 10)}`);
-      out.push({ key: e.id, day: e.start.slice(0, 10), until: (e.end || e.start).slice(0, 10), time: hours(e), title: label(e), text: e.note ? `“${e.note}”` : where_(e) && !e.title.includes(where_(e)) ? where_(e) : link_of(e) ? 'Online' : '', sort: e.kind === 'due' ? 'Deadline' : e.uid ? 'Calendar' : 'Added', mail: m || view.rows.find(r => e.uid && same(r, e)), who: m ? on_it(m) : e.addr ? [e.addr.toLowerCase()] : [], event: e, linked });
+      out.push({ key: e.rule ? `${e.id} ${e.start}` : e.id, day: e.start.slice(0, 10), until: (e.end || e.start).slice(0, 10), time: hours(e), title: label(e), text: e.note ? `“${e.note}”` : where_(e) && !e.title.includes(where_(e)) ? where_(e) : link_of(e) ? 'Online' : '', sort: e.kind === 'due' ? 'Deadline' : e.uid ? 'Calendar' : 'Added', mail: m || view.rows.find(r => e.uid && same(r, e)), who: m ? on_it(m) : e.addr ? [e.addr.toLowerCase()] : [], event: e, linked });
     }
     for (const m of [...mail].reverse()) for (const x of find(`${bare(m.subject)}\n${m.excerpt || ''}`, m.date)) {
       const key = `${bare(m.subject)} ${x.day}`;

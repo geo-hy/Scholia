@@ -34,6 +34,13 @@ pub struct Event {
     pub note: String,
     /// Where an online meeting is joined.
     pub link: String,
+    /// How a meeting repeats, as in the calendar file: "FREQ=WEEKLY;BYDAY=TU".
+    pub rule: String,
+    /// The times at which a repeated meeting does not take place, each with its time zone: "2027-01-12T11:00|America/Toronto".
+    pub skip: Vec<String>,
+    /// One meeting out of a series that was moved or cancelled: the id of the series, and when it would have been.
+    pub of: String,
+    pub was: String,
     /// Set when events of several accounts are put together.
     pub acct: String,
 }
@@ -189,18 +196,29 @@ fn in_ics(s: &str) -> Vec<Event> {
         let block = block.split("END:VEVENT").next().unwrap_or("");
         let get = |k: &str| block.lines().find_map(|l| l.split_once(':').filter(|(n, _)| n.split(';').next() == Some(k)));
         let text = |k: &str| get(k).map(|(_, v)| tidy(&v.replace("\\n", " ").replace("\\N", " ").replace("\\,", ",").replace("\\;", ";"))).unwrap_or_default();
-        let when = |k: &str| {
-            let (name, v) = get(k)?;
+        let time = |name: &str, v: &str| {
             let v = v.trim();
             let d = |a, b| v.get(a..b).filter(|x: &&str| x.bytes().all(|c| c.is_ascii_digit()));
             let day = format!("{}-{}-{}", d(0, 4)?, d(4, 6)?, d(6, 8)?);
             let tz = if v.ends_with('Z') { Some("UTC".to_string()) } else { name.split(';').find_map(|p| p.strip_prefix("TZID=")).map(|t| t.trim_matches('"').to_string()) };
             Some((if v.len() > 8 { format!("{day}T{}:{}", d(9, 11)?, d(11, 13)?) } else { day }, tz))
         };
+        let when = |k: &str| {
+            let (name, v) = get(k)?;
+            time(name, v)
+        };
         let (Some((start, tz)), id) = (when("DTSTART"), text("UID")) else { continue };
         let title = text("SUMMARY");
+        let zoned = |(at, tz): (String, Option<String>)| format!("{at}|{}", tz.unwrap_or_default());
+        let skip: Vec<String> = block.lines().filter_map(|l| l.split_once(':')).filter(|(n, _)| n.split(';').next() == Some("EXDATE")).flat_map(|(n, v)| v.split(',').filter_map(|v| time(n, v)).map(zoned).collect::<Vec<_>>()).collect();
+        let id = if id.is_empty() { format!("{title} {start}") } else { id };
+        // One meeting out of a series is an entry of its own. It must not take the place of the series.
+        let (id, of, was) = match when("RECURRENCE-ID") {
+            Some(at) => (format!("{id} {}", at.0), id, zoned(at)),
+            None => (id, String::new(), String::new()),
+        };
         let link = ["LOCATION", "X-GOOGLE-CONFERENCE", "X-MICROSOFT-SKYPETEAMSMEETINGURL", "URL", "DESCRIPTION", "X-ALT-DESC"].iter().map(|k| meeting(&text(k))).find(|l| !l.is_empty()).unwrap_or_default();
-        out.push(Event { id: if id.is_empty() { format!("{title} {start}") } else { id }, title, start, end: when("DTEND").map(|e| e.0), place: text("LOCATION"), tz, link, cancelled: cancelled || text("STATUS") == "CANCELLED", ..Default::default() });
+        out.push(Event { id, of, was, skip, rule: get("RRULE").map(|(_, v)| v.trim().to_string()).unwrap_or_default(), title, start, end: when("DTEND").map(|e| e.0), place: text("LOCATION"), tz, link, cancelled: cancelled || text("STATUS") == "CANCELLED", ..Default::default() });
     }
     out
 }
@@ -295,6 +313,11 @@ mod tests {
         assert_eq!(with("DESCRIPTION:Help: https://support.zoom.us/hc\\nJoin: https://teams.microsoft.com/l/meetup-join/19%3a\r\n x/0?c=1\\nBye"), "https://teams.microsoft.com/l/meetup-join/19%3ax/0?c=1");
         assert_eq!(with("X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij"), "https://meet.google.com/abc-defg-hij");
         assert_eq!(with("DESCRIPTION:See https://example.org/agenda"), "");
+        // A series, with one meeting that was moved.
+        let more = ics.replace("END:VCALENDAR", "BEGIN:VEVENT\r\nUID:u1\r\nRECURRENCE-ID;TZID=America/Halifax:20270113T160000\r\nDTSTART;TZID=America/Halifax:20270114T090000\r\nSUMMARY:Call\r\nEND:VEVENT\r\nEND:VCALENDAR").replacen("SUMMARY", "RRULE:FREQ=WEEKLY;COUNT=5\r\nEXDATE;TZID=America/Halifax:20270120T160000,20270127T160000\r\nSUMMARY", 1);
+        let s = mail("text/calendar", &more);
+        assert_eq!((s.len(), s[0].rule.as_str(), s[0].skip.join(" ").as_str()), (2, "FREQ=WEEKLY;COUNT=5", "2027-01-20T16:00|America/Halifax 2027-01-27T16:00|America/Halifax"));
+        assert_eq!((s[1].id.as_str(), s[1].of.as_str(), s[1].was.as_str()), ("u1 2027-01-13T16:00", "u1", "2027-01-13T16:00|America/Halifax"));
         // Without a name, as a file of no kind, and twice in one message.
         let two = format!("From: a@x.org\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nJoin https://uni.zoom.us/j/9 now\r\n--b\r\nContent-Type: text/calendar; method=REQUEST\r\n\r\n{ics}\r\n--b\r\nContent-Type: application/octet-stream\r\n\r\n{ics}\r\n--b--\r\n");
         let got = find(two.as_bytes(), 1_798_480_527);

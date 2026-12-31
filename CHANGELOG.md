@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.16.5: meetings that repeat
+
+- A meeting that repeats, such as a weekly one, is in the calendar on every day it takes place, and in the agenda of a group for the next two months. A single meeting that was moved or cancelled is shown that way.
+- The times in the agenda of a group are in your own time zone, as in the calendar.
+
 ## 2026-12-30, version 0.16.4: calendar invitations in your mail
 
 - An invitation in a message is shown as one, with its title, time and place. From there you can join the meeting online, see it in the calendar, or add it. Before, many were shown as a file with the name "attachment-1".

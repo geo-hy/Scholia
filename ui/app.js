@@ -687,11 +687,12 @@ const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')
 // Invitations name a time zone; trips and own events are in local time already.
 // Exchange names time zones in its own way.
 const ZONES = { 'Eastern Standard Time': 'America/Toronto', 'Central Standard Time': 'America/Chicago', 'Mountain Standard Time': 'America/Denver', 'Pacific Standard Time': 'America/Los_Angeles', 'Atlantic Standard Time': 'America/Halifax', 'Newfoundland Standard Time': 'America/St_Johns', 'GMT Standard Time': 'Europe/London', 'W. Europe Standard Time': 'Europe/Berlin', 'Central Europe Standard Time': 'Europe/Budapest', 'Romance Standard Time': 'Europe/Paris', 'Central European Standard Time': 'Europe/Warsaw', 'FLE Standard Time': 'Europe/Helsinki', 'China Standard Time': 'Asia/Shanghai', 'Taipei Standard Time': 'Asia/Taipei', 'Singapore Standard Time': 'Asia/Singapore', 'Tokyo Standard Time': 'Asia/Tokyo', 'Korea Standard Time': 'Asia/Seoul', 'India Standard Time': 'Asia/Kolkata', 'AUS Eastern Standard Time': 'Australia/Sydney', 'New Zealand Standard Time': 'Pacific/Auckland', 'E. South America Standard Time': 'America/Sao_Paulo' };
+const clocks_ = new Map(), clock_in = tz => clocks_.get(tz) || clocks_.set(tz, new Intl.DateTimeFormat('sv', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' })).get(tz);
 function here(e) {
   const local = s => {
     if (!e.tz || !s || s.length < 16) return s;
     try {
-      const want = Date.parse(s + 'Z'), f = new Intl.DateTimeFormat('sv', { timeZone: ZONES[e.tz] || e.tz, dateStyle: 'short', timeStyle: 'short' });
+      const want = Date.parse(s + 'Z'), f = clock_in(ZONES[e.tz] || e.tz);
       let t = want;
       for (let i = 0; i < 2; i++) t += want - Date.parse(f.format(t).replace(' ', 'T') + 'Z');
       const d = new Date(t);
@@ -744,8 +745,9 @@ function chip(e) {
   return k;
 }
 let every = [];
+const last_day = () => iso(plus(firstDay(), WEEKS * 7 - 1));
 function calendar() {
-  every = view.events.filter(mine).map(here).sort((a, b) => a.start < b.start ? -1 : 1);
+  every = REPEAT.all(view.events.filter(mine), last_day()).sort((a, b) => a.start < b.start ? -1 : 1);
   if (!$('c-week').children.length) $('c-week').append(...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => el('div', 'wd', d)));
   const byDay = new Map(), today = iso(new Date()), start = firstDay(), cells = [];
   for (const e of every) for (const d of days(e)) (byDay.get(d) || byDay.set(d, []).get(d)).push(e);
@@ -831,7 +833,8 @@ function side() {
     box.append(add);
     return;
   }
-  const next = every.filter(e => !pay(e) && (e.end || e.start).slice(0, 10) >= today).slice(0, 8);
+  // Only the next one of each series.
+  const series = new Set(), next = every.filter(e => !pay(e) && (e.end || e.start).slice(0, 10) >= today && !(e.rule && series.has(e.id)) && series.add(e.id)).slice(0, 8);
   box.append(el('h2', '', 'Coming up'));
   if (!next.length) box.append(note('Nothing planned. Flights, reservations and invitations in your inbox are added by themselves.'));
   box.append(...next.map(e => card(e)));
@@ -850,7 +853,7 @@ function source(e) {
   if (m) read(m);
 }
 async function gone_event(e) {
-  if (!await ask(`Remove ${label(e)}?`, e.about ? 'All expected payments of this kind are taken off this calendar.' : 'It is taken off this calendar. The message stays where it is.', 'Remove')) return;
+  if (!await ask(`Remove ${label(e)}?`, e.about ? 'All expected payments of this kind are taken off this calendar.' : e.rule ? 'This meeting repeats. All of them are taken off this calendar. The message stays where it is.' : 'It is taken off this calendar. The message stays where it is.', 'Remove')) return;
   try { view = await invoke('drop_event', { acct: e.acct, id: e.id }); } catch (y) { say(String(y), true); }
   draw();
 }
@@ -879,6 +882,7 @@ async function bubble(at, e) {
   const long = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString('en', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }), last = days(e).at(-1);
   fact('When', `${long(e.start)}${last > e.start.slice(0, 10) ? ` to ${long(last)}` : ''}`);
   if (e.start.length >= 16) fact('Time', hours(e) + (e.tz ? ', your time' : ''));
+  fact('Repeats', REPEAT.said(e));
   const link = link_of(e);
   fact('Where', where_(e) || (link ? 'Online' : ''));
   if (link) { const d = el('dd'), b = el('button', 'plain link_', link); b.title = join_name(link); b.onclick = () => join_(link); d.append(b); fact('Link', d); }
@@ -916,13 +920,14 @@ function invited(raw, m, save) {
   const k = el('div', 'invited'), t = el('div'), acts = el('div', 'acts'), act = (name, go, cls = 'soft') => { const b = el('button', cls, name); b.type = 'button'; b.onclick = go; acts.append(b); return b; };
   const last = (e.end || '').slice(0, 10), day = e.start.slice(0, 10), off = raw.cancelled || known?.cancelled;
   t.append(el('span', 'small', off ? 'This meeting was cancelled' : 'Calendar invitation'), el('b', '', e.title || 'Meeting'), el('span', '', `${dayName(day)}, ${hours(e)}${e.tz && e.start.length >= 16 ? ', your time' : ''}`));
+  if (e.rule) t.append(el('span', 'small', REPEAT.said(e)));
   if (at_ || link) t.append(el('span', 'small', at_ || 'Online'));
   k.classList.toggle('off', !!off);
   if (link && !off) act(join_name(link), () => join_(link), 'go').title = link;
   if (known) act('Show in calendar', async () => { await go('calendar'); if (page === 'calendar') { toDay(day, 'auto'); pick(day); } });
   else if (!off) act('Add to calendar', async ev => {
     ev.target.disabled = true;
-    try { view = await invoke('add_event', { title: e.title || 'Meeting', start: e.start, end: e.end || null, place: e.place || null, link: link || null }); k.replaceWith(invited(raw, m, save)); say('The meeting is in your calendar.'); } catch (x) { say(String(x), true); ev.target.disabled = false; }
+    try { view = await invoke('add_event', { title: e.title || 'Meeting', start: raw.start, end: raw.end || null, tz: raw.tz || null, place: e.place || null, link: link || null, rule: e.rule || null }); k.replaceWith(invited(raw, m, save)); say('The meeting is in your calendar.'); } catch (x) { say(String(x), true); ev.target.disabled = false; }
   });
   act('Save', save, 'plain').title = 'Save the invitation as a file';
   k.append(icon('calendar'), t, acts);
@@ -1660,7 +1665,7 @@ $('c-grid').onclick = e => {
   if (!d) return;
   // An event opens its bubble. The day stays chosen, so that the list beside it does not jump away.
   if (picked !== d.dataset.day || !one && !more) pick(d.dataset.day);
-  if (one) bubble(one.isConnected ? one : [...$('c-grid').querySelectorAll('.ev')].find(x => x.event?.id === one.event.id) || one, one.event);
+  if (one) bubble(one.isConnected ? one : [...$('c-grid').querySelectorAll('.ev')].find(x => x.event?.id === one.event.id && x.event.start === one.event.start) || one, one.event);
   else if (more) day_bubble(more, d.dataset.day);
 };
 $('c-grid').onkeydown = e => {

@@ -582,10 +582,10 @@ fn set_account(h: AppHandle, acct: String, nick: String, alias: String, signatur
 }
 
 #[tauri::command(async)]
-fn add_event(h: AppHandle, title: String, start: String, end: Option<String>, place: Option<String>, link: Option<String>) -> Res<Value> {
+fn add_event(h: AppHandle, title: String, start: String, end: Option<String>, place: Option<String>, link: Option<String>, rule: Option<String>, tz: Option<String>) -> Res<Value> {
     let a = lock(&h.state::<App>().accounts).first().cloned().ok_or("Add an account first.")?;
     let id = format!("own {} {start} {title}", now());
-    a.change(|s| s.events.push(Event { id, title: message::tidy(&title), start, end, place: place.unwrap_or_default(), link: link.unwrap_or_default(), ..Default::default() }))?;
+    a.change(|s| s.events.push(Event { id, title: message::tidy(&title), start, end, place: place.unwrap_or_default(), link: link.unwrap_or_default(), rule: rule.unwrap_or_default(), tz, ..Default::default() }))?;
     Ok(view(&h))
 }
 

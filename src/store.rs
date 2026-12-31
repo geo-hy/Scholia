@@ -150,12 +150,14 @@ impl State {
 
     /// What the calendar shows. Mail from a hidden sender adds nothing.
     pub fn calendar(&self, now: i64) -> Vec<Event> {
-        let ok = |e: &&Event| !e.cancelled && !self.dropped.contains(&e.id) && self.rules.get(&e.addr) != Some(&Rule::Hide);
+        let ok = |e: &&Event| !e.cancelled && !self.dropped.contains(&e.id) && !self.dropped.contains(&e.of) && self.rules.get(&e.addr) != Some(&Rule::Hide);
         let all: Vec<&Event> = self.events.iter().filter(ok).collect();
         let today = chrono::DateTime::from_timestamp(now, 0).map(|d| d.with_timezone(&chrono::Local).date_naive()).unwrap_or_default();
         let next: Vec<Event> = crate::bills::expect(&all, today).into_iter().filter(|e| ok(&e)).collect();
         // A receipt is only a hint for the next payment. It is not an appointment.
-        all.into_iter().filter(|e| e.kind != "paid").cloned().chain(next).collect()
+        // A meeting of a series that was moved or cancelled does not take place at its old time.
+        let gone = |e: &Event| self.events.iter().filter(|x| !x.of.is_empty() && x.of == e.id).map(|x| x.was.clone()).collect::<Vec<_>>();
+        all.into_iter().filter(|e| e.kind != "paid").cloned().map(|mut e| { if !e.rule.is_empty() { e.skip.extend(gone(&e)); } e }).chain(next).collect()
     }
 
     /// The person's choice for a sender.

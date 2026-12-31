@@ -12,7 +12,7 @@ const RECENT: u32 = 300;
 /// Enough of a message to find its first lines, and any trip or invitation.
 const START: u32 = 200_000;
 /// Raise this when `message::excerpt` or `events::find` changes, so that saved mail is read again.
-const EXCERPTS: u32 = 6;
+const EXCERPTS: u32 = 7;
 
 /// The secure connection. `connect` keeps a second handle to it for one exchange that the imap crate cannot read.
 #[derive(Clone)]
