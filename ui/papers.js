@@ -2637,8 +2637,16 @@ const Papers = (() => {
     if (e.shiftKey && getSelection().rangeCount && page_.contains(getSelection().anchorNode)) { const s = getSelection(), a = document.createRange(); a.setStart(s.anchorNode, s.anchorOffset); take_(a, r); return; }
     take_(r, r);
     row_at = r.cloneRange();
-    const go = m => { if (!row_at) return; const x = row_of_(m.clientY); if (x && e.detail < 3) take_(row_at, x[0]); }, end = () => { row_at = null; removeEventListener('mousemove', go); removeEventListener('mouseup', end); };
-    addEventListener('mousemove', go); addEventListener('mouseup', end);
+    if (e.detail > 2) return;
+    // At the upper or lower edge the page goes on by itself, faster the further the mouse is out, and the lines that come into sight are taken too.
+    const box = $('p-scroll');
+    let y = e.clientY, moved = false, timer = 0;
+    const reach = () => { if (!row_at || !moved) return; const v = box.getBoundingClientRect(), x = row_of_(Math.max(v.top + 1, Math.min(v.bottom - 1, y))); if (x) take_(row_at, x[0]); };
+    const roll = () => { const v = box.getBoundingClientRect(), by = y > v.bottom - 24 ? y - v.bottom + 24 : y < v.top + 24 ? y - v.top - 24 : 0; if (moved && by) box.scrollTop += Math.sign(by) * Math.min(40, 4 + Math.abs(by) / 2); };
+    const go = m => { if (Math.abs(m.clientY - e.clientY) > 3) moved = true; y = m.clientY; reach(); };
+    const end = () => { row_at = null; clearInterval(timer); removeEventListener('mousemove', go); removeEventListener('mouseup', end); removeEventListener('blur', end); removeEventListener('mousedown', end, true); box.removeEventListener('scroll', reach); };
+    timer = setInterval(roll, 30);
+    addEventListener('mousemove', go); addEventListener('mouseup', end); addEventListener('blur', end); addEventListener('mousedown', end, true); box.addEventListener('scroll', reach, { passive: true });
   });
   page_.addEventListener('pointermove', e => { if (!e.buttons) page_.classList.toggle('margin_', beside_line(e)); });
   // ---- The format of one piece of text for another.

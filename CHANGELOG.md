@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.23.4: Selecting lines goes on past the edge of the window
+
+- Write: pulling down (or up) in the left margin to select whole lines stopped at the last line in sight. The page now goes on by itself at the edge, faster the further the mouse is out, and the lines that come into sight are selected too. Turning the wheel while pulling works as well.
+
 ## 2026-12-31, version 0.23.3: the paragraph mark of an empty line
 
 - The mark of an empty paragraph stands on its own line at once, also right after Return and where a picture was removed. It was one line too low there.
