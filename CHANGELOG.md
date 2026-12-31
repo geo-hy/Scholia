@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.16.2: a better view of the supplement
+
+- Pictures that were dragged from the paper into its supplement stay there. Before, they were lost when the app was opened again. Pictures lost in this way come back by themselves from the original Word file.
+- With the supplement open, its title and tools stand in the same rows as those of the paper.
+- Checks, Outline, Zotero and Review now have a place below the supplement. Cite and Comment open there, for the paper or for the supplement, whichever is in use. The height can be changed, and the part can be folded away.
+
 ## 2026-12-30, version 0.16.1: zoom without waiting, and find by color
 
 - Zoom in a long paper no longer lays out the whole paper again. After a screenshot tool or a writing helper had read the window, each zoom could block the app for seconds.

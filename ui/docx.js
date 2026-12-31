@@ -630,6 +630,7 @@ const DOCX = (() => {
 
 // ---- The look of a Word document on the page: sizes, spacing and page width, from the properties kept on each piece of text.
 const PICTURES = new Map();
+window.PICTURES = PICTURES; // The other half of the window looks here when a picture is dragged over.
 // The page holds pictures by a short link, so that typing never has to copy them. This gives the picture itself.
 const pictured = i => PICTURES.get(i.src)?.data || i.src;
 const WORDLOOK = (() => {

@@ -168,6 +168,51 @@ const Papers = (() => {
     }
     return html;
   }
+  // A picture that was dragged here from the other half of the window belongs to that half: its link ends with it. This page gets a copy of its own.
+  function adopt_() {
+    const mine = new Map();
+    for (const i of page_.querySelectorAll('img[src^="blob:"]')) {
+      const u = i.getAttribute('src');
+      if (PICTURES.has(u)) continue;
+      if (!mine.has(u)) {
+        let x = null;
+        for (const w of [BESIDE ? parent : frame_()]) try { x ||= w?.PICTURES?.get(u); } catch {}
+        if (!x) continue;
+        const id = crypto.randomUUID();
+        mine.set(u, link_(x.data, id));
+        invoke('paper_save', { kind: 'files', doc: { id, title: 'picture', changed: now(), data: x.data } }).catch(e => say(String(e), true));
+      }
+      i.src = mine.get(u);
+      // Its Word code names a picture of the other file.
+      delete i.dataset.xml;
+    }
+  }
+  // Before 0.16.2 such a picture was saved with the link that had ended. The Word file it came from still has it, under the name that its code gives.
+  async function heal_(d, html) {
+    if (d.shared || !/src="blob:/.test(html)) return [html, 0];
+    const t = document.createElement('template'), type = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif' };
+    t.innerHTML = html;
+    let lost = [...t.content.querySelectorAll('img[src^="blob:"]')].filter(i => !PICTURES.has(i.getAttribute('src'))), n = 0;
+    for (const id of [d.main, ...(d.supp || []), d.id]) {
+      if (!lost.length) break;
+      if (id) try {
+        const p = id === d.id ? d : await invoke('paper_load', { kind: 'papers', id });
+        if (!p.base) continue;
+        const files = new Map((await invoke('unpack', { data: (await invoke('paper_load', { kind: 'files', id: p.base })).data })).map(f => [f.name, f.data])), names = new Map(), found = new Map();
+        for (const e of new DOMParser().parseFromString(DOCX.text(files.get('word/_rels/document.xml.rels')), 'text/xml').getElementsByTagName('Relationship')) names.set(e.getAttribute('Id'), e.getAttribute('Target'));
+        for (const i of lost) {
+          const to = names.get(i.dataset.xml?.match(/r:embed="([^"]+)"/)?.[1]), name = to && (to[0] === '/' ? to.slice(1) : `word/${to}`), kind = name && type[name.split('.').pop().toLowerCase()];
+          if (!kind || !files.has(name)) continue;
+          if (!found.has(name)) found.set(name, await keepPicture(`data:${kind};base64,${files.get(name)}`));
+          i.setAttribute('src', found.get(name));
+          delete i.dataset.xml;
+          n++;
+        }
+        lost = lost.filter(i => !PICTURES.has(i.getAttribute('src')));
+      } catch {}
+    }
+    return [n ? t.innerHTML : html, n];
+  }
   const stored_ = html => html.replace(/ data-tail="\w*"/g, '').replace(/src="(blob:[^"]+)"/g, (a, u) => PICTURES.has(u) ? `src="pic:${PICTURES.get(u).id}"` : a).replace(/\u200b/g, '');
 
   let waiting_ = [], loose_ = false;
@@ -557,6 +602,8 @@ const Papers = (() => {
     const now_shared = () => by_place(held.get(d.id)).filter(([, x]) => x.h !== null);
     // A shared paper is read from what was agreed last, as others may have changed it in between.
     do { if (d.shared && held.get(d.id)?.size) { joined = now_shared().map(([, x]) => x.h).join(''); Object.assign(d, JSON.parse(held.get(d.id).get('').h)); } html = clean(await pictures(joined ?? d.html, d.shared)); } while (joined !== undefined && held.get(d.id)?.size && joined !== now_shared().map(([, x]) => x.h).join(''));
+    let healed = 0;
+    [html, healed] = await heal_(d, html);
     doc = d;
     page_.dataset.of = d.id;
     find_close();
@@ -591,6 +638,7 @@ const Papers = (() => {
     $('p-scroll').scrollTop = spots_.get(d.id) || 0;
     if (!spots_.has(d.id)) page_.querySelector('h1')?.textContent.trim() || page_.focus();
     beside(null);
+    if (healed) { dirty = true; save(); }
     panel();
     if (Object.values(doc.refs).some(r => !r.cite)) fetchRefs().then(() => { format(); panel(); });
     else format();
@@ -712,6 +760,7 @@ const Papers = (() => {
     if (!range) return say('Select the words you want to comment on first.');
     asking = { range, text: '' };
     $('p-say').hidden = true;
+    low_open();
     side = 'changes';
     panel();
     $('n-text').focus();
@@ -1303,8 +1352,31 @@ const Papers = (() => {
     f.hidden = $('g-beside').hidden = !id;
     $('p-body').classList.toggle('split', !!id);
     if (!scale && doc) zoom();
+    $('paper').classList.toggle('split', !!id);
+    front_(false);
     if (!id) return;
+    level_();
     await new Promise(ok => { const t = setTimeout(ok, 8000); window.beside_ready = () => { clearTimeout(t); ok(); }; f.src = `index.html?beside=${encodeURIComponent(id)}`; });
+  }
+  // Both papers have their tools in the same place, at the foot of the right half. What is used last shows its own.
+  function front_(other) { if (BESIDE) return parent.Papers.front(true); $('p-body').classList.toggle('far_', other && !!beside_id); }
+  let low_at = +localStorage.low || 230;
+  const LOW = 41, lows_ = () => document.documentElement.style.setProperty('--low', `${localStorage.lowshut === 'yes' ? LOW : low_at}px`);
+  function low_(h, shut, told) {
+    low_at = Math.max(120, Math.min($('p-body').clientHeight * .7 || 700, h));
+    localStorage.low = Math.round(low_at); localStorage.lowshut = shut ? 'yes' : '';
+    lows_();
+    $('p-low').classList.toggle('shut_', !!shut);
+    $('p-low').setAttribute('aria-label', $('p-low').title = shut ? 'Show the tools' : 'Fold the tools away');
+    if (!told) try { (BESIDE ? parent : beside_id && frame_())?.Papers?.low(low_at, shut); } catch {}
+  }
+  const low_open = () => { if ((BESIDE || beside_id) && localStorage.lowshut === 'yes') low_(low_at, false); };
+  // The second paper begins beside the title of the first, so that both rows of tools stand in one line.
+  function level_() {
+    if (!beside_id) return;
+    $('paper').classList.toggle('tight', $('p-body').clientWidth - $('p-beside').offsetWidth < 700);
+    $('paper').style.setProperty('--wide', `${$('p-beside').offsetWidth}px`);
+    $('paper').style.setProperty('--up', `${$('p-body').getBoundingClientRect().top - $('paper').querySelector('header').getBoundingClientRect().top}px`);
   }
   let composing = false;
   // ---- Shared folders. Each block of a page is a piece with a name and a place; shared.js brings the pieces of all people together.
@@ -1711,6 +1783,7 @@ const Papers = (() => {
     clearTimeout(saving_);
     if (!doc || !dirty) return;
     const d = doc;
+    adopt_();
     if (d.shared && shares.has(d.shared)) { const m = pieces_here(); held.set(d.id, m); d.order = [...m].slice(1).map(([b, x]) => [b, x.p]); wires.get(d.shared)?.flush(); }
     d.html = stored_(whole());
     d.changed = now();
@@ -2582,7 +2655,7 @@ const Papers = (() => {
   function panel() {
     if (!doc) return;
     const box = $('p-panel'), typing = document.activeElement?.id === 'z-q';
-    document.querySelectorAll('#p-tabs button').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === side));
+    document.querySelectorAll('#p-tabs [data-side]').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === side));
     const n = page_.querySelectorAll('ins,del').length;
     $('p-nchanges').textContent = n + remarks_().filter(c => !c.dataset.parent && c.dataset.done !== '1').length || '';
     if (page_.querySelector('.remark') || asking) tint(); else for (const k of [...(CSS.highlights?.keys() || [])]) if (k !== 'names') CSS.highlights.delete(k);
@@ -3154,20 +3227,40 @@ const Papers = (() => {
   const figure_ = s => { series_ = s; place = 'figure'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
   $('p-supp').onclick = supp_menu;
   $('p-eq').onclick = () => equation();
-  $('p-cite').onclick = () => { side = 'refs'; panel(); $('z-q').focus(); };
+  $('p-cite').onclick = () => { side = 'refs'; low_open(); panel(); $('z-q').focus(); };
   $('p-note-add').onclick = $('p-say').onclick = comment;
   $('p-say').onmousedown = e => e.preventDefault();
-  page_.addEventListener('click', e => { const c = e.target.closest('.remark'); if (!c) return; side = 'changes'; panel(); tint(c); const k = $('p-panel').querySelector(`[data-of="${noteId(c)}"]`); k?.scrollIntoView({ behavior: smooth(), block: 'center' }); k?.classList.add('flash'); setTimeout(() => k?.classList.remove('flash'), 1200); });
+  page_.addEventListener('click', e => { const c = e.target.closest('.remark'); if (!c) return; side = 'changes'; low_open(); panel(); tint(c); const k = $('p-panel').querySelector(`[data-of="${noteId(c)}"]`); k?.scrollIntoView({ behavior: smooth(), block: 'center' }); k?.classList.add('flash'); setTimeout(() => k?.classList.remove('flash'), 1200); });
   document.addEventListener('mouseup', () => setTimeout(offer_));
   page_.addEventListener('keyup', e => { if (e.shiftKey || !$('p-say').hidden) offer_(); });
   $('p-scroll').addEventListener('scroll', () => { $('p-say').hidden = true; }, { passive: true });
   document.addEventListener('keydown', e => { if (doc && !$('paper').hidden && (e.metaKey || e.ctrlKey) && e.altKey && e.code === 'KeyM') { e.preventDefault(); comment(); } });
   $('p-undo').onclick = () => step(past, ahead);
   $('p-redo').onclick = () => step(ahead, past);
-  document.querySelectorAll('#p-tabs button').forEach(b => b.onclick = () => { side = b.dataset.side; panel(); });
+  document.querySelectorAll('#p-tabs [data-side]').forEach(b => b.onclick = () => { side = b.dataset.side; low_open(); panel(); });
   page_.onclick = e => { const q = e.target.closest('.eq'), no = e.target.closest('.num'); if (q) equation(q); else if (no && !final_) series_menu(no, no.dataset.kind === 'table' ? 'tab' : 'fig', no, s => change_series(no, s)); else lead(e); const a = e.target.closest('a[href]'); if (a && (e.metaKey || e.ctrlKey)) invoke('open_link', { url: a.href }); if (a) e.preventDefault(); };
   addEventListener('blur', () => save());
   if (BESIDE) document.documentElement.classList.add('beside');
+  $('p-low').append(icon('tuck'));
+  low_(low_at, localStorage.lowshut === 'yes', true);
+  $('p-low').onclick = () => low_(low_at, localStorage.lowshut !== 'yes');
+  $('p-which').textContent = BESIDE ? '⇄ Supplement' : '⇄ Main paper';
+  $('p-which').title = BESIDE ? 'These are the tools of the supplement. Press for those of the main paper.' : 'These are the tools of the main paper. Press for those of the supplement.';
+  $('p-which').onclick = () => BESIDE ? parent.Papers.front(false) : front_(true);
+  // Not for the button that changes sides itself.
+  for (const t of ['pointerdown', 'focusin']) $('paper').addEventListener(t, e => { if (!e.target.closest('#p-which') && (BESIDE || e.target !== $('p-beside'))) front_(false); });
+  $('g-low').onpointerdown = e => {
+    if (e.button) return;
+    e.preventDefault();
+    const g = $('g-low'), y = e.screenY, h = localStorage.lowshut === 'yes' ? LOW : low_at;
+    try { g.setPointerCapture(e.pointerId); } catch {}
+    g.onpointermove = e => { const to = h + y - e.screenY; low_(to < 90 ? low_at : to, to < 90); };
+    g.onpointerup = g.onpointercancel = () => { g.onpointermove = g.onpointerup = g.onpointercancel = null; };
+  };
+  $('g-low').ondblclick = () => low_(230, false);
+  $('g-low').onkeydown = e => { const d = { ArrowUp: 20, ArrowDown: -20 }[e.key]; if (d) { e.preventDefault(); low_(low_at + d, false); } };
+  if (!BESIDE) { const o = new ResizeObserver(level_); for (const e of [$('p-beside'), $('p-body')]) o.observe(e); }
+  page_.addEventListener('drop', () => setTimeout(adopt_));
   // Command W closes one thing at a time: the supplement if it is in use, else the document in front.
   async function shut_() {
     if (!doc || $('paper').hidden) return false;
@@ -3187,7 +3280,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;
