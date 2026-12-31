@@ -765,9 +765,20 @@ struct Settings {
     zh: bool,
     /// The person was told that closing the window does not end the app (Windows).
     told_stays: bool,
-    /// A key for Gemini is in the keychain, and how long the model thinks: low or medium.
-    ai: bool,
+    /// The services that polish text and whose keys are in the keychain, the one in use, and how long its model thinks: low or medium.
+    helpers: std::collections::BTreeMap<String, Helper>,
+    helper: String,
     effort: String,
+    /// Version 0.27 only knew Gemini.
+    ai: bool,
+}
+
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
+struct Helper {
+    model: String,
+    /// The address of a service that is not one of the three known ones.
+    #[serde(default)]
+    base: String,
 }
 
 /// Held while the settings are changed.
@@ -775,7 +786,16 @@ static SETTINGS: Mutex<()> = Mutex::new(());
 
 impl Settings {
     fn load(h: &AppHandle) -> Settings {
-        std::fs::read(h.state::<App>().dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        std::fs::read(h.state::<App>().dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).map(Settings::brought).unwrap_or_default()
+    }
+    fn brought(mut self) -> Settings {
+        if std::mem::take(&mut self.ai) {
+            self.helpers.entry("gemini".into()).or_insert_with(|| Helper { model: polish::Kind::Gemini.model().into(), base: String::new() });
+        }
+        self
+    }
+    fn helper(&self) -> &str {
+        if self.helper.is_empty() { "gemini" } else { &self.helper }
     }
     fn save(&self, h: &AppHandle) -> Res<()> {
         let (file, raw) = (h.state::<App>().dir.join("settings.json"), serde_json::to_vec(self).map_err(|e| e.to_string())?);
@@ -792,7 +812,7 @@ impl Settings {
         if self.effort == "medium" { "medium" } else { "low" }
     }
     fn shown(&self, h: &AppHandle) -> Res<Value> {
-        Ok(json!({ "author": self.author, "folder": self.place(h)?, "own": self.folder.is_some(), "size": self.size.unwrap_or(1.0), "folders": self.folders, "share": self.share, "tray": !self.no_tray, "notices": !self.no_notices, "ai": self.ai, "effort": self.effort() }))
+        Ok(json!({ "author": self.author, "folder": self.place(h)?, "own": self.folder.is_some(), "size": self.size.unwrap_or(1.0), "folders": self.folders, "share": self.share, "tray": !self.no_tray, "notices": !self.no_notices, "helper": self.helper(), "helpers": self.helpers, "effort": self.effort() }))
     }
 }
 
@@ -801,54 +821,111 @@ fn settings(h: AppHandle) -> Res<Value> {
     Settings::load(&h).shown(&h)
 }
 
-/// The person's key for Gemini, read from the keychain once. It is never given to the window.
-static AI_KEY: Mutex<Option<String>> = Mutex::new(None);
-const AI: &str = "Gemini key";
+/// The keys for the services that polish text, read from the keychain once. They are never given to the window.
+static AI_KEYS: Mutex<std::collections::BTreeMap<String, String>> = Mutex::new(std::collections::BTreeMap::new());
 
-/// Keeps a key after Google has said that it works. An empty one takes it away.
-#[tauri::command]
-async fn set_ai_key(h: AppHandle, key: String) -> Res<Value> {
-    let new = key.trim().to_string();
-    if new.is_empty() {
-        match self::key(AI)?.delete_credential() {
-            Ok(()) | Err(keyring::Error::NoEntry) => {}
-            Err(e) => return Err(format!("The key could not be removed: {e}")),
-        }
-    } else {
-        polish::check(polish::PLACE, &new).await?;
-        self::key(AI)?.set_password(&new).map_err(|e| format!("The key could not be kept in the system keychain: {e}"))?;
+fn ai_entry(name: &str) -> Res<keyring::Entry> {
+    key(match name { "claude" => "Claude key", "openai" => "OpenAI key", "other" => "Other model key", _ => "Gemini key" })
+}
+
+impl Settings {
+    /// The service with the key for it. Only a service of the person's own choice may have none.
+    fn service(&self, name: &str) -> Res<polish::Service> {
+        let (kind, h) = polish::Kind::of(name).zip(self.helpers.get(name)).ok_or("Connect a model under Settings first.")?;
+        let kept = lock(&AI_KEYS).get(name).cloned();
+        let key = match kept {
+            Some(k) => k,
+            None => {
+                let k = match ai_entry(name)?.get_password() {
+                    Ok(k) => k,
+                    Err(keyring::Error::NoEntry) if kind == polish::Kind::Other => String::new(),
+                    Err(e) => return Err(format!("The key could not be read: {e}. Enter it again under Settings.")),
+                };
+                lock(&AI_KEYS).insert(name.into(), k.clone());
+                k
+            }
+        };
+        Ok(polish::Service { kind, base: if kind == polish::Kind::Other { h.base.clone() } else { kind.base().into() }, model: h.model.clone(), key })
     }
-    let _held = lock(&SETTINGS);
-    let mut s = Settings::load(&h);
-    s.ai = !new.is_empty();
-    *lock(&AI_KEY) = s.ai.then_some(new);
-    s.save(&h)?;
-    s.shown(&h)
 }
 
+/// Keeps a key after the service has said that it works, and uses that service from now on.
+#[tauri::command]
+async fn connect_ai(h: AppHandle, name: String, key: String, base: String, model: String) -> Res<Value> {
+    let kind = polish::Kind::of(&name).ok_or("This service is not known.")?;
+    let key = key.trim().to_string();
+    let other = kind == polish::Kind::Other;
+    if key.is_empty() && !other {
+        return Err("Enter a key first.".into());
+    }
+    let base = if other { polish::address(&base)? } else { String::new() };
+    let model = if other { model.trim().to_string() } else { kind.model().to_string() };
+    if model.is_empty() {
+        return Err("Enter the name of the model.".into());
+    }
+    let mut s = polish::Service { kind, base: if other { base.clone() } else { kind.base().into() }, model, key };
+    let all = polish::models(&s).await?;
+    // A key that cannot use the usual model gets the first one that it can use.
+    if !other && !all.is_empty() && !all.contains(&s.model) {
+        s.model = all[0].clone();
+    }
+    if s.key.is_empty() {
+        ai_entry(&name)?.delete_credential().ok();
+    } else {
+        ai_entry(&name)?.set_password(&s.key).map_err(|e| format!("The key could not be kept in the system keychain: {e}"))?;
+    }
+    lock(&AI_KEYS).insert(name.clone(), s.key);
+    let _held = lock(&SETTINGS);
+    let mut now = Settings::load(&h);
+    now.helpers.insert(name.clone(), Helper { model: s.model, base });
+    now.helper = name;
+    now.save(&h)?;
+    now.shown(&h)
+}
+
+/// Forgets the key of a service.
 #[tauri::command(async)]
-fn set_ai_effort(h: AppHandle, effort: String) -> Res<Value> {
+fn part_ai(h: AppHandle, name: String) -> Res<Value> {
+    match ai_entry(&name)?.delete_credential() {
+        Ok(()) | Err(keyring::Error::NoEntry) => {}
+        Err(e) => return Err(format!("The key could not be removed: {e}")),
+    }
+    lock(&AI_KEYS).remove(&name);
     let _held = lock(&SETTINGS);
     let mut s = Settings::load(&h);
-    s.effort = effort;
+    s.helpers.remove(&name);
     s.save(&h)?;
     s.shown(&h)
 }
 
-/// Sends the passages to Gemini and gives them back edited.
+/// The service, its model and how long it thinks.
+#[tauri::command(async)]
+fn set_ai(h: AppHandle, name: String, model: Option<String>, effort: Option<String>) -> Res<Value> {
+    let _held = lock(&SETTINGS);
+    let mut s = Settings::load(&h);
+    if let (Some(m), Some(x)) = (model, s.helpers.get_mut(&name)) {
+        x.model = m;
+    }
+    if let Some(e) = effort {
+        s.effort = e;
+    }
+    s.helper = name;
+    s.save(&h)?;
+    s.shown(&h)
+}
+
+#[tauri::command]
+async fn ai_models(h: AppHandle, name: String) -> Res<Vec<String>> {
+    let s = Settings::load(&h).service(&name)?;
+    polish::models(&s).await
+}
+
+/// Sends the passages to the chosen model and gives them back edited.
 #[tauri::command]
 async fn polish_text(h: AppHandle, items: Vec<String>) -> Res<Vec<String>> {
-    let kept = lock(&AI_KEY).clone();
-    let k = match kept {
-        Some(k) => k,
-        None => {
-            let k = key(AI)?.get_password().map_err(|e| format!("The key for Gemini could not be read: {e}. Enter it again under Settings."))?;
-            *lock(&AI_KEY) = Some(k.clone());
-            k
-        }
-    };
-    let effort = Settings::load(&h).effort().to_string();
-    polish::polish(polish::PLACE, &k, &items, &effort).await
+    let set = Settings::load(&h);
+    let s = set.service(set.helper())?;
+    polish::polish(&s, &items, set.effort()).await
 }
 
 /// Switches the icon in the menu bar and the notices on or off.
@@ -1315,7 +1392,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, set_ai_key, set_ai_effort, polish_text, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]

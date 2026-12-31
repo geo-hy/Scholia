@@ -742,53 +742,87 @@ function writing() {
   box.append(el('h2', '', 'Write & Draw'), f);
   return box;
 }
-// Polishing in Write, with the person's own key for Gemini. The key goes into the system keychain and is never shown again.
-// `ai_back` leads to the paper from which the person came here.
-let ai_typed = '', ai_busy = false, ai_back = null;
+// Polishing in Write, by a model of the person's choice and with their own key. The keys go into the system keychain and are never shown again.
+// `ai_back` leads to the paper from which the person came here, `ai_pick` is the service that is shown while it has no key yet.
+const SERVICES = {
+  gemini: ['Gemini', 'Google', 'https://aistudio.google.com/apikey'],
+  claude: ['Claude', 'Anthropic', 'https://platform.claude.com/settings/keys'],
+  openai: ['OpenAI', 'OpenAI', 'https://platform.openai.com/api-keys'],
+  other: ['Other', ''],
+};
+let ai_typed = {}, ai_busy = false, ai_back = null, ai_pick = '';
+const ai_models = {};
 async function back_to() { const f = ai_back; ai_back = null; await f?.(); }
+const host_ = u => { try { return new URL(u).host; } catch { return u; } };
 function helper_() {
-  const f = el('form', 'manner'), box = el('div');
+  const f = el('form', 'manner'), box = el('div'), name = ai_pick || prefs.helper || 'gemini', [title, firm, keys] = SERVICES[name], mine = prefs.helpers?.[name], other = name === 'other';
+  const pick = (label, l, v, f) => { const x = el('label', '', label), s = el('select'); for (const [k, t] of l) { const o = el('option', '', t); o.value = k; s.append(o); } s.value = v; s.onchange = () => f(s.value); x.append(s); return x; };
   box.id = 'ai-box';
-  if (prefs.ai) {
-    const d = el('div', 'label'), r = el('div', 'links'), x = el('button', 'soft', 'Remove the key'), l = el('label', '', 'Effort'), s = el('select');
+  const which = pick('Service', Object.entries(SERVICES).map(([k, [t]]) => [k, k === 'other' ? 'Other, compatible with OpenAI' : t]), name, k => {
+    ai_typed = {};
+    if (prefs.helpers?.[k]) { ai_pick = ''; set_prefs('set_ai', { name: k }); } else { ai_pick = k; draw(); }
+  });
+  which.querySelector('select').id = 'ai-which';
+  if (mine) {
+    const to = other ? host_(mine.base) : firm, d = el('div', 'label'), r = el('div', 'links'), x = el('button', 'soft', 'Remove the key'), all = ai_models[name];
     x.type = 'button';
-    x.onclick = async () => { if (await ask('Remove the key from this computer?', 'Polishing stops until you enter a key again. The key itself goes on working at Google.', 'Remove')) set_prefs('set_ai_key', { key: '' }); };
-    d.append('Gemini 4 Neon is connected', el('span', 'small', 'Your key is kept in the system keychain. Only the text you select for polishing is sent to Google.'), r);
+    x.onclick = async () => { if (await ask('Remove the key from this computer?', `Polishing with it stops until you enter a key again. The key itself goes on working at ${to}.`, 'Remove')) { delete ai_models[name]; ai_pick = ''; await set_prefs('part_ai', { name }); } };
+    d.append(`${other ? to : title} is connected`, el('span', 'small', `Your key is kept in the system keychain. Only the text you select for polishing is sent to ${to}.`), r);
     r.append(x);
-    for (const [k, t] of [['low', 'Low: faster, uses less credit'], ['medium', 'Medium: thinks longer']]) { const o = el('option', '', t); o.value = k; s.append(o); }
-    s.value = prefs.effort;
-    s.onchange = () => set_prefs('set_ai_effort', { effort: s.value });
-    l.append(s);
-    f.append(d, l);
+    let m;
+    if (other && !all?.length) {
+      const i = el('input');
+      m = el('label', '', 'Model');
+      i.value = mine.model;
+      i.maxLength = 200;
+      i.spellcheck = false;
+      i.onchange = () => i.value.trim() ? set_prefs('set_ai', { name, model: i.value.trim() }) : i.value = mine.model;
+      m.append(i);
+    } else m = pick('Model', [...new Set([mine.model, ...(all || [])])].map(x => [x, x]), mine.model, model => set_prefs('set_ai', { name, model }));
+    m.lastChild.id = 'ai-model';
+    // The list of models comes from the service, once while the app is open.
+    if (!all) { ai_models[name] = []; invoke('ai_models', { name }).then(l => { ai_models[name] = l; if (l.length && page === 'accounts' && $('ai-model') && $('ai-model') !== document.activeElement) draw(); }).catch(() => {}); }
+    f.append(which, d, m, pick('Effort', [['low', 'Low: faster, uses less credit'], ['medium', 'Medium: thinks longer']], prefs.effort, effort => set_prefs('set_ai', { name, effort })));
   } else {
-    const l = el('label', '', 'Your Gemini API key'), i = el('input'), go = el('button', 'go', ai_busy ? 'Checking…' : 'Connect'), a = el('button', 'plain', 'Get a key in Google AI Studio');
-    i.id = 'ai-key';
-    i.type = 'password';
-    i.autocomplete = 'off';
-    i.spellcheck = false;
-    i.maxLength = 300;
-    i.value = ai_typed;
-    i.oninput = () => { ai_typed = i.value; go.disabled = !ai_typed.trim(); };
+    const go = el('button', 'go', ai_busy ? 'Checking…' : 'Connect'), ready = () => !ai_busy && (other ? ai_typed.base?.trim() && ai_typed.model?.trim() : ai_typed.key?.trim());
+    const field = (id, label, k, hint) => {
+      const l = el('label', '', label), i = el('input');
+      i.id = id;
+      i.autocomplete = 'off';
+      i.spellcheck = false;
+      i.maxLength = 500;
+      i.value = ai_typed[k] || '';
+      if (hint) i.placeholder = hint;
+      if (k === 'key') i.type = 'password';
+      i.oninput = () => { ai_typed[k] = i.value; go.disabled = !ready(); };
+      l.append(i);
+      return l;
+    };
     go.type = 'submit';
-    go.disabled = ai_busy || !ai_typed.trim();
-    a.type = 'button';
-    a.onclick = () => join_('https://aistudio.google.com/apikey');
+    go.disabled = !ready();
     f.onsubmit = async e => {
       e.preventDefault();
-      if (ai_busy) return;
+      if (!ready()) return;
       ai_busy = go.disabled = true;
       go.textContent = 'Checking…';
-      const ok = await set_prefs('set_ai_key', { key: ai_typed });
+      delete ai_models[name];
+      const ok = await set_prefs('connect_ai', { name, key: ai_typed.key || '', base: ai_typed.base || '', model: ai_typed.model || '' });
       ai_busy = false;
-      if (ok) ai_typed = '';
+      if (ok) { ai_typed = {}; ai_pick = ''; }
       if (page === 'accounts') draw();
-      if (ok) { say('Gemini is connected.'); await back_to(); }
+      if (ok) { say('The model is connected.'); await back_to(); }
     };
-    l.append(i);
-    f.append(el('p', 'small', 'Gemini improves the language of text you select in a paper. Its changes come as suggestions that you accept or reject. Only that text is sent to Google, with your own key and on your own credit.'), l, go, a);
+    f.append(el('p', 'small', 'A model improves the language of text you select in a paper. Its changes come as suggestions that you accept or reject. Only that text is sent, with your own key and on your own credit.'), which);
+    if (other) f.append(field('ai-base', 'Address', 'base', 'https://…/v1'), field('ai-name', 'Model', 'model'), field('ai-key', 'API key, if the service needs one', 'key'), go);
+    else {
+      const a = el('button', 'plain', `Get a key from ${firm}`);
+      a.type = 'button';
+      a.onclick = () => join_(keys);
+      f.append(field('ai-key', `Your ${title} API key`, 'key'), go, a);
+    }
   }
   if (ai_back) { const b = el('button', 'soft', 'Back to your paper'); b.type = 'button'; b.onclick = back_to; f.append(b); }
-  box.append(el('h2', '', 'Polishing with Gemini'), f);
+  box.append(el('h2', '', 'Polishing'), f);
   return box;
 }
 // From a paper to the place for the key, and back when it is there.
@@ -796,7 +830,7 @@ async function to_key(back) {
   ai_back = back;
   await go('accounts');
   $('ai-box')?.scrollIntoView({ block: 'center' });
-  $('ai-key')?.focus({ preventScroll: true });
+  ($('ai-key') || $('ai-which'))?.focus({ preventScroll: true });
 }
 // The code for sharing. Who owns the server also gives codes to others here.
 let codes_ = null, asked_ = '';
@@ -1771,8 +1805,8 @@ const GUIDE = [
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.27', items: [
-  ['papers', 'Polish your text', 'Select text in a paper and press Polish. Gemini suggests better wording, and you accept or reject each change. It needs your own Gemini key.'],
+const NEWS = { id: '0.28', items: [
+  ['papers', 'Polish your text', 'Select text in a paper and press Polish. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change. It needs your own key.'],
   ['papers', 'Keyboard shortcuts', 'Rest the pointer on the small keyboard at the bottom right of a paper to see them all.'],
   ['folder', 'Keep PDFs and slides with your papers', 'Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right.'],
   ['accounts', 'Updates inside the app', 'When a newer version is out, it says so at the bottom left. Press it to see what changed and to update.'],

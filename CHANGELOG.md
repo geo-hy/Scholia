@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.28.0: choose the model that polishes your text
+
+- Settings, Polishing: choose Gemini, Claude, OpenAI, or another service that is compatible with OpenAI, also a model on your own computer. Each has its own key, kept in the system keychain, and you can switch between them.
+- For each service you choose the model from the list that your key can use. For another service you enter its address and the name of the model.
+- A key for Gemini from version 0.27 goes on working.
+
 ## 2026-12-31, version 0.27.1: polish text with Gemini, and Replace works again
 
 - Write: select text and press Polish. Gemini 4 Neon improves the language, and each change comes as a suggestion to accept or reject. Citations, equations and numbers stay as they are: a paragraph in which one would change is left alone.

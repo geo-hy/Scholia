@@ -1490,7 +1490,6 @@ Nature, one column, {} mm ⇒ Nature，单栏，{} 毫米
 Slide, 16:9, {} mm ⇒ 幻灯片，16:9，{} 毫米
 Title @#menu ⇒ 文稿标题
 Title @#p-style ⇒ 文稿标题
-
 Update to {} ⇒ 更新到 {}
 A new version is ready ⇒ 有新版本
 Downloading {}% ⇒ 正在下载 {}%
@@ -1508,9 +1507,7 @@ Could not look for a new version. Check the internet connection and try again. �
 The new version could not be downloaded. Nothing was changed. Try again later. ⇒ 新版本下载失败，当前版本没有改动。请稍后再试。
 The new version could not be installed. Nothing was changed. ⇒ 新版本安装失败，当前版本没有改动。
 Move Scholia to the Applications folder first, open it there, and update again. ⇒ 请先把 Scholia 移到“应用程序”文件夹，从那里打开后再更新。
-
 All details ⇒ 查看详情
-
 Open from… ⇒ 打开文件…
 Open a Word document, a PDF or slides ⇒ 打开 Word 文档、PDF 或幻灯片
 Open a file in ⇒ 打开并放入
@@ -1529,7 +1526,6 @@ Keep PDFs and slides with your papers ⇒ 把 PDF 和幻灯片与文稿放在一
 Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right. ⇒ 在“写作与绘图”中点“打开文件”，或把电脑上的文件拖到文件夹上。点一下文件，就能在右侧阅读。
 Updates inside the app ⇒ 应用内更新
 When a newer version is out, it says so at the bottom left. Press it to see what changed and to update. ⇒ 有新版本时，左下角会出现提示。点一下可以查看更新内容并更新。
-
 Keyboard shortcuts ⇒ 键盘快捷键
 Put the format on other text ⇒ 把格式用到其他文字
 Paragraphs ⇒ 段落
@@ -1551,13 +1547,11 @@ Cite a work from Zotero ({}) ⇒ 引用 Zotero 中的文献（{}）
 Undo ({}) ⇒ 撤销（{}）
 Redo ({}) ⇒ 重做（{}）
 In a paper, Command and / shows all of them, such as Command and . for superscript. On Windows use Ctrl. ⇒ 在文稿中按 Command 和 / 可查看全部快捷键，例如 Command 和 . 是上标。Windows 上用 Ctrl。
-
 Justify ⇒ 两端对齐
 Align left ⇒ 左对齐
 Align right ⇒ 右对齐
 Align the selected paragraphs ⇒ 对齐选中的段落
 Align left, center, right ⇒ 左对齐、居中、右对齐
-
 Highlight ⇒ 高亮
 Highlight: {} ⇒ 高亮：{}
 Highlight: {} ({}) ⇒ 高亮：{}（{}）
@@ -1571,64 +1565,76 @@ Rest the pointer on the small keyboard at the bottom right of a paper to see the
 Polish ⇒ 润色
 Polishing… ⇒ 正在润色…
 Press to stop ⇒ 点击停止
-Improve the language of the selected text with Gemini. Its changes are suggestions. ⇒ 用 Gemini 改进所选文字的语言，改动以建议的形式出现
-Polishing with Gemini ⇒ Gemini 润色
-Gemini 4 Neon is connected ⇒ 已连接 Gemini 4 Neon
-Your key is kept in the system keychain. Only the text you select for polishing is sent to Google. ⇒ 密钥保存在系统钥匙串中。只有您选中要润色的文字会发送给 Google。
 Remove the key ⇒ 移除密钥
 Remove the key from this computer? ⇒ 从这台电脑移除密钥？
-Polishing stops until you enter a key again. The key itself goes on working at Google. ⇒ 重新填写密钥之前无法润色。密钥本身在 Google 仍然有效。
 Effort ⇒ 思考强度
 Low: faster, uses less credit ⇒ 低：更快，更省额度
 Medium: thinks longer ⇒ 中：思考更久
-Your Gemini API key ⇒ 您的 Gemini API 密钥
 Checking… ⇒ 正在检查…
-Get a key in Google AI Studio ⇒ 在 Google AI Studio 获取密钥
-Gemini is connected. ⇒ 已连接 Gemini。
-Gemini improves the language of text you select in a paper. Its changes come as suggestions that you accept or reject. Only that text is sent to Google, with your own key and on your own credit. ⇒ Gemini 可以改进您在文稿中选中的文字。改动以建议的形式出现，由您接受或拒绝。只有这段文字会发送给 Google，使用您自己的密钥和额度。
 Back to your paper ⇒ 返回文稿
-Connect Gemini first ⇒ 请先连接 Gemini
-Polishing works with your own Gemini API key. You enter it once, under Settings, and then come back here. ⇒ 润色需要您自己的 Gemini API 密钥。在设置中填写一次，然后会回到这里。
 Enter the key ⇒ 填写密钥
-Enter your Gemini key under Settings first. ⇒ 请先在设置中填写 Gemini 密钥。
 Polishing stopped. ⇒ 已停止润色。
 Select the text to polish first. ⇒ 请先选中要润色的文字。
 There is no text to polish here. ⇒ 这里没有可以润色的文字。
 Select less text at a time, up to about ten pages. ⇒ 请一次少选一些，最多约十页。
 The paper was closed before the answer came. Nothing was changed. ⇒ 结果返回之前文稿已关闭，没有改动任何内容。
-Gemini found nothing to improve. ⇒ Gemini 认为无需改动。
-{} suggestion from Gemini. Accept or reject them under Review. ⇒ Gemini 给出 {} 处建议，请在“审阅”中接受或拒绝。
-{} suggestions from Gemini. Accept or reject them under Review. ⇒ Gemini 给出 {} 处建议，请在“审阅”中接受或拒绝。
+{} suggestion. Accept or reject them under Review. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。
+{} suggestions. Accept or reject them under Review. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。
 Polish your text ⇒ 润色文字
-Select text in a paper and press Polish. Gemini suggests better wording, and you accept or reject each change. It needs your own Gemini key. ⇒ 在文稿中选中文字，点击“润色”。Gemini 会给出更好的措辞，由您逐条接受或拒绝。需要您自己的 Gemini 密钥。
 The key could not be kept in the system keychain: {} ⇒ 密钥无法存入系统钥匙串：{}
 The key could not be removed: {} ⇒ 密钥无法移除：{}
-The key for Gemini could not be read: {}. Enter it again under Settings. ⇒ 无法读取 Gemini 密钥：{}。请在设置中重新填写。
-Google does not accept this key. Copy it again from Google AI Studio. ⇒ Google 不接受这个密钥。请从 Google AI Studio 重新复制。
-Google does not let this key use Gemini 4 Neon. {} ⇒ Google 不允许这个密钥使用 Gemini 4 Neon。{}
-The credit or the limit of your Google key is used up for now. Look under Billing in Google AI Studio, or try again later. ⇒ 您的 Google 密钥额度暂时用完了。请在 Google AI Studio 的 Billing 中查看，或稍后再试。
-Gemini 4 Neon is not available for this key. ⇒ 这个密钥不能使用 Gemini 4 Neon。
-Google's service is busy. Try again in a moment. ⇒ Google 的服务繁忙，请稍后再试。
-Google could not do this. {} ⇒ Google 无法完成。{}
 The answer was too long. Select less text at a time. ⇒ 结果太长，请一次少选一些文字。
-Gemini gave no answer for this text. ⇒ Gemini 没有对这段文字给出结果。
-The answer from Gemini could not be read. Try again. ⇒ 无法读取 Gemini 的结果，请再试一次。
-The answer from Gemini did not fit the text. Try again. ⇒ Gemini 的结果与原文对不上，请再试一次。
-This is not a key. Copy it again from Google AI Studio. ⇒ 这不是有效的密钥。请从 Google AI Studio 重新复制。
-Gemini took too long. Select less text, or try again. ⇒ Gemini 用时太久。请少选一些文字，或再试一次。
-Google could not be reached. Check your connection. Its service is not open in every country. ⇒ 无法连接 Google。请检查网络。它的服务并非在所有国家都开放。
 {} paragraph was left as it was, because a number or a citation would have changed. ⇒ {} 段保持原样，因为数字或引用会被改动。
-{} suggestion from Gemini. Accept or reject them under Review. {} paragraph was left as it was, because a number or a citation would have changed. ⇒ Gemini 给出 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
-{} suggestions from Gemini. Accept or reject them under Review. {} paragraph was left as it was, because a number or a citation would have changed. ⇒ Gemini 给出 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
+{} suggestion. Accept or reject them under Review. {} paragraph was left as it was, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
+{} suggestions. Accept or reject them under Review. {} paragraph was left as it was, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
 {} paragraphs were left as they were, because a number or a citation would have changed. ⇒ {} 段保持原样，因为数字或引用会被改动。
-{} suggestion from Gemini. Accept or reject them under Review. {} paragraphs were left as they were, because a number or a citation would have changed. ⇒ Gemini 给出 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
-{} suggestions from Gemini. Accept or reject them under Review. {} paragraphs were left as they were, because a number or a citation would have changed. ⇒ Gemini 给出 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
+{} suggestion. Accept or reject them under Review. {} paragraphs were left as they were, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
+{} suggestions. Accept or reject them under Review. {} paragraphs were left as they were, because a number or a citation would have changed. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段保持原样，因为数字或引用会被改动。
 {} paragraph changed in the meantime and was left. ⇒ {} 段在此期间被修改过，保持原样。
-{} suggestion from Gemini. Accept or reject them under Review. {} paragraph changed in the meantime and was left. ⇒ Gemini 给出 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
-{} suggestions from Gemini. Accept or reject them under Review. {} paragraph changed in the meantime and was left. ⇒ Gemini 给出 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
+{} suggestion. Accept or reject them under Review. {} paragraph changed in the meantime and was left. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
+{} suggestions. Accept or reject them under Review. {} paragraph changed in the meantime and was left. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
 {} paragraphs changed in the meantime and were left. ⇒ {} 段在此期间被修改过，保持原样。
-{} suggestion from Gemini. Accept or reject them under Review. {} paragraphs changed in the meantime and were left. ⇒ Gemini 给出 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
-{} suggestions from Gemini. Accept or reject them under Review. {} paragraphs changed in the meantime and were left. ⇒ Gemini 给出 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
+{} suggestion. Accept or reject them under Review. {} paragraphs changed in the meantime and were left. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
+{} suggestions. Accept or reject them under Review. {} paragraphs changed in the meantime and were left. ⇒ 共 {} 处建议，请在“审阅”中接受或拒绝。{} 段在此期间被修改过，保持原样。
 Replaced by {}, {} ⇒ {} 替换，{}
 Replaced by {} ⇒ {} 替换
+Improve the language of the selected text. Its changes are suggestions. ⇒ 改进所选文字的语言，改动以建议的形式出现
+Polishing ⇒ 润色
+Service ⇒ 服务
+Other, compatible with OpenAI ⇒ 其他（兼容 OpenAI 接口）
+~{} is connected ⇒ 已连接 {}
+Your key is kept in the system keychain. Only the text you select for polishing is sent to {}. ⇒ 密钥保存在系统钥匙串中。只有您选中要润色的文字会发送给 {}。
+Polishing with it stops until you enter a key again. The key itself goes on working at {}. ⇒ 重新填写密钥之前无法用它润色。密钥本身在 {} 仍然有效。
+Your {} API key ⇒ 您的 {} API 密钥
+API key, if the service needs one ⇒ API 密钥（服务需要时填写）
+Get a key from {} ⇒ 从 {} 获取密钥
+The model is connected. ⇒ 模型已连接。
+A model improves the language of text you select in a paper. Its changes come as suggestions that you accept or reject. Only that text is sent, with your own key and on your own credit. ⇒ 模型可以改进您在文稿中选中的文字。改动以建议的形式出现，由您接受或拒绝。只有这段文字会发送出去，使用您自己的密钥和额度。
+Connect a model first ⇒ 请先连接模型
+Polishing works with your own API key for Gemini, Claude, OpenAI or another service. You enter it once, under Settings, and then come back here. ⇒ 润色需要您自己的 API 密钥，可用 Gemini、Claude、OpenAI 或其他服务。在设置中填写一次，然后会回到这里。
+Connect a model under Settings first. ⇒ 请先在设置中连接模型。
+The model found nothing to improve. ⇒ 模型认为无需改动。
+Select text in a paper and press Polish. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change. It needs your own key. ⇒ 在文稿中选中文字，点击“润色”。Gemini、Claude、OpenAI 或其他模型会给出更好的措辞，由您逐条接受或拒绝。需要您自己的密钥。
+The key could not be read: {}. Enter it again under Settings. ⇒ 无法读取密钥：{}。请在设置中重新填写。
+Enter a key first. ⇒ 请先填写密钥。
+Enter the name of the model. ⇒ 请填写模型名称。
+The address must start with https://. Only a model on this computer can use http://localhost. ⇒ 地址必须以 https:// 开头。只有本机上的模型可以使用 http://localhost。
+This is not a key. Copy it again. ⇒ 这不是有效的密钥，请重新复制。
+The model gave no answer for this text. ⇒ 模型没有对这段文字给出结果。
+The answer could not be read. Try again. ⇒ 无法读取结果，请再试一次。
+The answer did not fit the text. Try again. ⇒ 结果与原文对不上，请再试一次。
+The service does not accept this key. Copy it again. ⇒ 该服务不接受这个密钥，请重新复制。
+The service does not let this key do that. {} ⇒ 该服务不允许这个密钥这样做。{}
+The service is busy. Try again in a moment. ⇒ 该服务繁忙，请稍后再试。
+The service could not do this. {} ⇒ 该服务无法完成。{}
+The service took too long. Select less text, or try again. ⇒ 该服务用时太久。请少选一些文字，或再试一次。
+The service could not be reached. Check your connection. Not every service is open in every country. ⇒ 无法连接 该服务。请检查网络。并非每个服务在所有国家都开放。
+{} does not accept this key. Copy it again. ⇒ {} 不接受这个密钥，请重新复制。
+{} does not let this key do that. {} ⇒ {} 不允许这个密钥这样做。{}
+The model {} was not found. Choose another one under Settings. ⇒ 找不到模型 {}，请在设置中另选一个。
+{} is busy. Try again in a moment. ⇒ {} 繁忙，请稍后再试。
+{} could not do this. {} ⇒ {} 无法完成。{}
+{} took too long. Select less text, or try again. ⇒ {} 用时太久。请少选一些文字，或再试一次。
+{} could not be reached. Check your connection. Not every service is open in every country. ⇒ 无法连接 {}。请检查网络。并非每个服务在所有国家都开放。
+The credit or the limit of your key is used up for now. Look under Billing at the service, or try again later. ⇒ 您的密钥额度暂时用完了。请在该服务的 Billing 中查看，或稍后再试。
 `;
