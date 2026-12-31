@@ -616,7 +616,7 @@ function shelf(g, f) {
     t.classList.add('opens'); t.title = 'Read';
     row.onclick = e => { if (!e.target.closest('button')) go(); };
   }
-  if (into) act('Open in Write', into);
+  if (into) act('Edit', into);
   act('Save', async () => { await fetch_file(top); look(); });
   if (g.id) act('New version', () => choose(f));
   if (f.list.length > 1) {

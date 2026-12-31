@@ -361,10 +361,11 @@ const Figures = (() => {
     sel = new Set([...sel].filter(id => d.items.some(o => o.id === id)));
     changed();
   }
+  let stored = false;
   function save() {
     clearTimeout(timer);
     if (!d || !dirty) return saving_;
-    dirty = false;
+    dirty = false; stored = true;
     const doc = copy(d);
     return saving_ = saving_.then(() => invoke('paper_save', { kind: 'drawings', doc })).then(() => { if (d?.id === doc.id && !dirty) q('saved').textContent = 'Saved'; }, e => { if (d?.id === doc.id) dirty = true; say(`The figure could not be saved: ${e}`, true); });
   }
@@ -798,7 +799,7 @@ const Figures = (() => {
   q('more').onclick = () => zoom_to(zoom * 1.25);
   q('zoom').onclick = () => zoom_to(1);
   q('fit').onclick = zoom_fit;
-  q('title').onchange = () => { d.title = q('title').value.trim() || 'Figure'; q('title').value = d.title; changed(); };
+  q('title').onchange = () => { d.title = q('title').value.trim() || 'Figure'; q('title').value = d.title; changed(); Papers.tab_figure(d); };
   q('title').onkeydown = e => { if (e.key === 'Enter') q('title').blur(); };
 
   const file_ = ext => `${d.title || 'Figure'}.${ext}`;
@@ -823,6 +824,8 @@ const Figures = (() => {
       q('put').disabled = true;
       try {
         const x = await for_paper(d);
+        // A figure of a paper is no longer a temporary one.
+        if (d.temp) { delete d.temp; dirty = true; }
         await save();
         if (paper) { await Papers.open_id(paper); if (Papers.doc?.id !== paper) return; }
         const n = await Papers.put_drawn(x);
@@ -832,7 +835,7 @@ const Figures = (() => {
     };
     if (Papers.doc) return go();
     const all = Papers.all();
-    if (!all.length) return say('Start a paper in Write first. The figure is saved.');
+    if (!all.length) return say('Start a paper in Write & Draw first. The figure is saved.');
     menu(q('put'), 'Put it in', all.slice(0, 12).map(p => ['=' + p.id, p.name]), '', k => go(k.slice(1)));
   }
   q('put').onclick = put;
@@ -844,6 +847,9 @@ const Figures = (() => {
     // What was changed here is changed in the paper too.
     if (!put_ && Papers.doc && Papers.drawn_in(x.id) && Papers.drawn_in(x.id) !== String(x.rev)) try { await Papers.put_drawn(await for_paper(x)); } catch (e) { say(String(e.message || e), true); }
     d = null; sel.clear(); past = []; ahead = []; box.hidden = true;
+    $('paper').prepend($('p-open-tabs'));
+    // A figure in which nothing was drawn does not exist, so its tab goes too.
+    if (stored) Papers.strip(); else Papers.drop_tab(x.id);
     if (!Papers.doc) draw();
   }
   q('back').onclick = () => shut();
@@ -851,12 +857,13 @@ const Figures = (() => {
   async function open(id) {
     if (d) await shut();
     try {
-      d = id ? await invoke('paper_load', { kind: 'drawings', id }) : { id: crypto.randomUUID(), kind: 'figure', title: 'New figure', changed: now(), page: 'agu-2', w: 190, h: 110, size: 8, lw: 1, styles: {}, items: [] };
-    } catch { return say('This figure was drawn on another computer, or it was deleted. It stays in the paper as a picture.', true); }
-    sel = new Set(); past = []; ahead = []; tool = 'pick'; dirty = false; from_paper = !!Papers.doc;
+      d = id ? await invoke('paper_load', { kind: 'drawings', id }) : { id: crypto.randomUUID(), kind: 'figure', title: 'New figure', temp: true, changed: now(), page: 'agu-2', w: 190, h: 110, size: 8, lw: 1, styles: {}, items: [] };
+    } catch { Papers.drop_tab(id); return say('This figure was drawn on another computer, or it was deleted. It stays in the paper as a picture.', true); }
+    sel = new Set(); past = []; ahead = []; tool = 'pick'; dirty = false; stored = !!id; from_paper = !!Papers.doc;
     box.hidden = false;
+    box.prepend($('p-open-tabs')); Papers.tab_figure(d);
     q('title').value = d.title; q('saved').textContent = '';
-    q('back').textContent = from_paper ? 'Paper' : 'Write';
+    q('back').textContent = from_paper ? 'Paper' : 'Write & Draw';
     sheet.replaceChildren();
     zoom_fit(); render(); side(); desk.focus();
     if (has_math(d)) load_math().then(() => { if (d) { paint(); checks_(); } }, e => say(String(e.message || e), true));
@@ -924,7 +931,7 @@ const Figures = (() => {
     const e = extent(got.items);
     for (const o of got.items) shift(o, (w - e.w) / 2 - e.x, 2 - e.y);
     got.items.forEach(rounded);
-    return { doc: { id: crypto.randomUUID(), kind: 'figure', title: title || 'Figure from PowerPoint', changed: now(), rev: Date.now(), page: 'agu-2', w, h: Math.max(10, Math.ceil(e.h + 4)), size: 8, lw: 1, styles: {}, items: got.items }, notes: got.notes };
+    return { doc: { id: crypto.randomUUID(), kind: 'figure', title: title || 'Figure from PowerPoint', temp: true, changed: now(), rev: Date.now(), page: 'agu-2', w, h: Math.max(10, Math.ceil(e.h + 4)), size: 8, lw: 1, styles: {}, items: got.items }, notes: got.notes };
   }
   const deck = document.createElement('input');
   deck.type = 'file'; deck.accept = '.pptx,.pptm,.ppsx'; deck.hidden = true; deck.id = 'fg-deck';
@@ -994,28 +1001,52 @@ const Figures = (() => {
   // The list under Write.
   async function shelf(to) {
     if (WEB) return;
-    const s = el_('section', 'folder'), h = el_('div', 'folder-head'), t = el_('div', 'fg-list');
+    const s = el_('section', 'folder'), h = el_('div', 'folder-head'), t = el_('div', 'fg-list'), area = to.querySelector('.area_'), shut = area?.querySelector('.folder-head .plain')?.getAttribute('aria-expanded') === 'false';
     const ppt = el_('button', 'soft', 'From PowerPoint'); ppt.type = 'button'; ppt.title = 'Make a figure of a slide'; ppt.onclick = () => deck.click();
     h.append(el_('b', '', 'Figures'), ppt);
-    s.append(h, t); to.append(s);
+    // The temporary area stays the last one. It holds new figures as well as new papers.
+    s.append(h, t); area ? area.before(s) : to.append(s);
     let all = [];
     try { all = await invoke('papers_list', { kind: 'drawings' }); } catch (e) { return say(String(e), true); }
-    if (!all.length) t.append(el_('p', 'small none', 'Draw the concept figure of a paper here.'));
-    for (const x of all) {
+    const move = async (x, temp) => {
+      if (!!x.temp === temp) return;
+      try { const f = await invoke('paper_load', { kind: 'drawings', id: x.id }); if (temp) f.temp = true; else delete f.temp; await invoke('paper_save', { kind: 'drawings', doc: f }); } catch (e) { return say(String(e), true); }
+      draw(); say(temp ? `${x.title} is in ${Papers.area()}.` : `${x.title} is in Figures.`);
+    };
+    const drops = (box, temp) => {
+      const ours = e => e.dataTransfer.types.includes('text/scholia-figure');
+      box.addEventListener('dragover', e => { if (ours(e)) { e.preventDefault(); box.classList.add('over'); } });
+      box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('over'); });
+      box.addEventListener('drop', e => { if (!ours(e)) return; e.preventDefault(); box.classList.remove('over'); const x = all.find(x => x.id === e.dataTransfer.getData('text/scholia-figure')); if (x) move(x, temp); });
+    };
+    const card = x => {
       const c = el_('div', 'fg-card'), b = el_('button'), m = el_('button', 'soft dots', '…'), p = el_('span', 'fg-pic');
       b.type = m.type = 'button'; m.setAttribute('aria-label', `More for ${x.title}`); m.setAttribute('aria-haspopup', 'menu');
       b.append(p, el_('b', '', x.title), el_('span', 'small', since(x.changed)));
       b.onclick = () => open(x.id);
-      m.onclick = () => menu(m, '', [['twin', 'Duplicate'], ['drop', 'Remove']], '', async k => {
+      c.draggable = !!area; c.ondragstart = e => { e.dataTransfer.setData('text/scholia-figure', x.id); e.dataTransfer.effectAllowed = 'move'; };
+      m.onclick = () => menu(m, '', [...(area ? [x.temp ? ['keep', 'Move to Figures'] : ['temp', `Move to ${Papers.area()}`]] : []), ['twin', 'Duplicate'], null, ['drop', 'Remove']], '', async k => {
+        if (k === 'keep' || k === 'temp') return move(x, k === 'temp');
         try {
-          if (k === 'drop') await invoke('paper_drop', { kind: 'drawings', id: x.id });
+          if (k === 'drop') { await invoke('paper_drop', { kind: 'drawings', id: x.id }); Papers.drop_tab(x.id); }
           else { const f = await invoke('paper_load', { kind: 'drawings', id: x.id }); await invoke('paper_save', { kind: 'drawings', doc: { ...f, id: crypto.randomUUID(), title: `${f.title} copy`, changed: now() } }); }
         } catch (e) { say(String(e), true); }
         draw();
       });
-      c.append(b, m); t.append(c);
-      invoke('paper_load', { kind: 'drawings', id: x.id }).then(async f => { await ready(f); const i = new Image(); i.alt = ''; i.src = URL.createObjectURL(new Blob([svg(f, true)], { type: 'image/svg+xml' })); i.onload = () => URL.revokeObjectURL(i.src); p.append(i); }).catch(() => {});
-    }
+      c.append(b, m);
+      invoke('paper_load', { kind: 'drawings', id: x.id }).then(async f => { await ready(f); const i = new Image(); i.alt = ''; i.draggable = false; i.src = URL.createObjectURL(new Blob([svg(f, true)], { type: 'image/svg+xml' })); i.onload = () => URL.revokeObjectURL(i.src); p.append(i); }).catch(() => {});
+      return c;
+    };
+    const temp = area ? all.filter(x => x.temp) : [], kept = all.filter(x => !temp.includes(x));
+    t.append(...kept.map(card));
+    if (!kept.length) t.append(el_('p', 'small none', temp.length ? 'Empty. Drag a figure here to keep it.' : 'Draw the concept figure of a paper here.'));
+    if (!area) return;
+    drops(s, false); drops(area, true);
+    if (!temp.length) return;
+    const n = area.querySelector('.folder-head .small'); n.textContent = +n.textContent + temp.length;
+    if (shut) return;
+    area.querySelector(':scope > .none')?.remove();
+    const few = el_('div', 'fg-list'); few.append(...temp.map(card)); area.append(few);
   }
   $('p-draw').onclick = () => open();
   addEventListener('blur', () => { if (d) save(); });

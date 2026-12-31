@@ -14,7 +14,7 @@
     <button type="button" data-go="sent">Sent</button>
     <button type="button" data-go="aside">Set aside</button>
   </div>
-  <button type="button" data-go="papers">Write</button>
+  <button type="button" data-go="papers">Write &amp; Draw</button>
   <div id="p-recent"></div>
   <button type="button" data-go="groups">Network<span id="n-groups"></span></button>
   <button type="button" data-go="contacts">Contacts</button>
@@ -82,7 +82,7 @@
 <dialog id="shr"><form><h1>Share</h1><label>What to share<select id="h-what"></select></label><p id="h-text"></p><div class="end"><button class="go" id="h-yes">Share</button><button type="button" class="soft" id="h-no">Cancel</button></div></form></dialog>
 <dialog id="get"><h1>Get the app</h1><p id="get-text"></p><div id="get-list"></div><div id="get-how"></div><div class="end"><button type="button" class="soft" id="get-no">Close</button></div></dialog>
 <dialog id="cod"><form><h1>Give someone a code</h1><label>Name, only for your list<input id="c-name" required maxlength="80" autocomplete="off"></label><label>Papers and folders shared at a time<select id="c-most"><option>1</option><option selected>5</option><option>20</option></select></label><div class="end"><button class="go">Make the code</button><button type="button" class="soft" id="c-no">Cancel</button></div></form></dialog>
-<dialog id="frw"><form><h1>Attach from Write</h1><div id="f-list"></div><div class="end"><button class="go" id="f-yes">Attach</button><button type="button" class="soft" id="f-no">Cancel</button></div></form></dialog>
+<dialog id="frw"><form><h1>Attach from Write &amp; Draw</h1><div id="f-list"></div><div class="end"><button class="go" id="f-yes">Attach</button><button type="button" class="soft" id="f-no">Cancel</button></div></form></dialog>
 <dialog id="one"><form><h1 id="o-title"></h1><label><span id="o-label"></span><input id="o-text" required maxlength="400" autocomplete="off"></label><div class="end"><button class="go" id="o-yes">Save</button><button type="button" class="soft" id="o-no">Cancel</button></div></form></dialog>
 <dialog id="seried"><form id="y-form"><h1>Another name</h1><label>Name<input id="y-name" type="text" maxlength="40" autocomplete="off" spellcheck="false"></label><p class="small" id="y-try"></p><div class="end"><button class="go" id="y-yes">Use this name</button><button type="button" class="soft" id="y-no">Cancel</button></div></form></dialog>
 <dialog id="inkd"><form id="ink-form"><h1>Add a color</h1><div id="ink-field" tabindex="0" role="slider" aria-label="Depth and brightness, with the arrow keys"><i></i></div><input id="ink-hue" type="range" min="0" max="359" aria-label="Hue"><div id="ink-row"><label>Color code<input id="ink-code" maxlength="7" autocomplete="off" spellcheck="false" required></label><span id="ink-try">Text in this color</span></div><p class="small" id="ink-pale" role="status"></p><div class="end"><button class="go" id="ink-yes"></button><button type="button" class="soft" id="ink-no">Cancel</button></div></form></dialog>

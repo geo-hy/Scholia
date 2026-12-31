@@ -257,7 +257,7 @@ const Papers = (() => {
     draw();
   }
   async function drop_paper(p) {
-    if (!await ask(`Remove ${named_(p)}?`, `${shares.has(p.shared) && !shares.get(p.shared).one ? 'It leaves the shared folder too, and the others keep the copy they have now. ' : ''}It goes to Trash, under Write, and stays there for a month. You can put it back until then.`, 'Remove')) return;
+    if (!await ask(`Remove ${named_(p)}?`, `${shares.has(p.shared) && !shares.get(p.shared).one ? 'It leaves the shared folder too, and the others keep the copy they have now. ' : ''}It goes to Trash, under Write & Draw, and stays there for a month. You can put it back until then.`, 'Remove')) return;
     if (shares.get(p.shared)?.one) { if (await stop_share(shares.get(p.shared)) !== true) return; } else if (p.shared && shares.has(p.shared)) await take_out(p, shares.get(p.shared));
     try { await invoke('paper_drop', { kind: 'papers', id: p.id }); } catch (e) { say(String(e), true); }
     await lists();
@@ -325,7 +325,7 @@ const Papers = (() => {
       const s = el('section', real ? 'folder' : 'folder area_'), closed = localStorage[`closed-${name}`] === 'yes';
       {
         const h = el('div', 'folder-head'), t = el('button', 'plain'), x = el('button', 'soft dots');
-        t.append(icon(real ? 'folder' : 'papers'), el('b', '', real ? name : area()), el('span', 'small', String(papers.length + (real ? 0 : waiting_.length))), ...(real ? [] : [el('span', 'small', 'Until you put them in a folder')]));
+        t.append(icon(real ? 'folder' : 'papers'), el('b', '', real ? name : area()), el('span', 'small', String(papers.length + (real ? 0 : waiting_.length))), ...(real ? [] : [el('span', 'small', 'Until you put them in a folder, or in Figures')]));
         t.setAttribute('aria-expanded', String(!closed));
         t.onclick = () => { localStorage[`closed-${name}`] = closed ? '' : 'yes'; draw(); };
         h.append(t);
@@ -386,7 +386,7 @@ const Papers = (() => {
       b.append(el('span', 'sheet word', p.kind === 'word' ? 'Word' : 'Paper'), t);
       y.setAttribute('aria-label', `Put back ${p.title || 'Untitled'}`);
       x.setAttribute('aria-label', `Delete ${p.title || 'Untitled'} for good`);
-      y.onclick = async () => { try { await invoke('paper_restore', { id: p.id }); say(`${p.title || 'Untitled'} is back in Write.`); } catch (e) { say(String(e), true); } await lists(); look_(); };
+      y.onclick = async () => { try { await invoke('paper_restore', { id: p.id }); say(`${p.title || 'Untitled'} is back in Write & Draw.`); } catch (e) { say(String(e), true); } await lists(); look_(); };
       x.onclick = async () => {
         if (!await ask(`Delete ${p.title || 'this paper'} for good?`, 'It cannot be brought back afterwards. Copies you saved or exported stay where they are.', 'Delete')) return;
         try { await invoke('paper_erase', { id: p.id }); } catch (e) { say(String(e), true); }
@@ -396,7 +396,7 @@ const Papers = (() => {
       item.append(b, a);
       box.append(item);
     }
-    if (!gone_?.length) box.append(el('p', 'empty', gone_ ? 'The trash is empty. Papers you remove from Write stay here for a month.' : 'Reading the trash.'));
+    if (!gone_?.length) box.append(el('p', 'empty', gone_ ? 'The trash is empty. Papers and figures you remove stay here for a month.' : 'Reading the trash.'));
   }
   // Recent papers in the sidebar.
   function nav() {
@@ -592,6 +592,7 @@ const Papers = (() => {
 
   // ---- The page
   async function show(d, loose = false) {
+    if (Figures.doc) await Figures.shut();
     if (doc && doc.id !== d.id && await leave(tabs_.some(t => t.id === doc.id)) === false) return false;
     if (note) keep();
     note = null; open = null; adding = false;
@@ -1801,6 +1802,9 @@ const Papers = (() => {
     if (t) Object.assign(t, { name, loose }); else tabs_.push({ id: d.id, name, loose });
     keep_tabs();
   }
+  // A drawn figure has a tab in the same row.
+  function tab_figure(d) { if (BESIDE) return; const t = tabs_.find(t => t.id === d.id); if (t) t.name = d.title; else tabs_.push({ id: d.id, name: d.title, figure: true }); keep_tabs(); }
+  const front_tab = () => Figures.doc ? Figures.doc.id : doc?.id;
   function keep_tabs() { if (!BESIDE) localStorage.tabs = JSON.stringify(tabs_); strip_tabs(); }
   function strip_tabs() {
     if (drag_) return void (drag_.redraw = true);
@@ -1810,14 +1814,15 @@ const Papers = (() => {
     const plus = el('button', 'plus', '+');
     plus.title = 'Open another document';
     plus.setAttribute('aria-label', plus.title);
-    plus.onclick = () => menu(plus, '', [['new', 'New paper…'], ['word', 'Open a Word document…'], ...list.filter(p => !tabs_.some(t => t.id === p.id)).slice(0, 8).map(p => ['p:' + p.id, named_(p) + apart(p)])], '', k => k === 'new' ? start_in(doc?.folder || '') : k === 'word' ? setTimeout(() => open_where(plus)) : openId(k.slice(2)));
+    plus.onclick = () => menu(plus, '', [['new', 'New paper…'], ...(WEB ? [] : [['draw', 'New figure']]), ['word', 'Open a Word document…'], ...list.filter(p => !tabs_.some(t => t.id === p.id)).slice(0, 8).map(p => ['p:' + p.id, named_(p) + apart(p)])], '', k => k === 'new' ? start_in(doc?.folder || '') : k === 'draw' ? Figures.open() : k === 'word' ? setTimeout(() => open_where(plus)) : openId(k.slice(2)));
     box.replaceChildren(...tabs_.map(t => {
-      const p = list.find(p => p.id === t.id), k = el('div', 'tab_' + (doc?.id === t.id ? ' on' : '')), b = el('button', '', (doc?.id === t.id ? named_(doc) : p ? named_(p) : t.name) + (p ? apart(p) : '')), x = el('button', 'x_', '×');
+      const p = list.find(p => p.id === t.id), on = front_tab() === t.id, k = el('div', 'tab_' + (on ? ' on' : '')), b = el('button', '', (doc?.id === t.id ? named_(doc) : p ? named_(p) : t.name) + (p ? apart(p) : '')), x = el('button', 'x_', '×');
       k.dataset.id = t.id;
       b.title = b.textContent;
       if (t.loose) b.append(el('i', '', ' not saved'));
-      b.setAttribute('aria-current', String(doc?.id === t.id));
-      b.onclick = () => { if (doc?.id !== t.id) goto_(t); };
+      if (t.figure) { k.classList.add('fig_'); b.prepend(icon('figure')); }
+      b.setAttribute('aria-current', String(on));
+      b.onclick = () => { if (front_tab() !== t.id) goto_(t); };
       x.setAttribute('aria-label', `Close ${b.title}`);
       x.onclick = () => close_(t);
       k.onauxclick = e => { if (e.button === 1) close_(t); };
@@ -1869,12 +1874,22 @@ const Papers = (() => {
     if (touch) timer = setTimeout(begin, 350);
   }
   async function goto_(t) {
+    if (t.figure) return Figures.open(t.id);
+    // The paper behind a figure only comes to the front again.
+    if (Figures.doc) { await Figures.shut(); if (doc?.id === t.id) return; }
     if (t.loose && !list.some(p => p.id === t.id)) { await lists(); if (!waiting_.some(p => p.id === t.id)) { drop_tab(t.id); return say('This document was not saved.', true); } return openWaiting(t.id); }
     if (await openId(t.id) === undefined && doc?.id !== t.id) drop_tab(t.id);
   }
   function drop_tab(id) { tabs_ = tabs_.filter(t => t.id !== id); spots_.delete(id); steps_.delete(id); keep_tabs(); }
   async function close_(t) {
     const i = tabs_.findIndex(x => x.id === t.id), next = tabs_[i + 1] || tabs_[i - 1];
+    if (t.figure) {
+      const front = Figures.doc?.id === t.id;
+      if (front) await Figures.shut();
+      drop_tab(t.id);
+      if (front && !doc) return next ? goto_(next) : go('papers');
+      return;
+    }
     if (doc?.id === t.id) {
       if (await leave() === false) return;
       drop_tab(t.id);
@@ -3299,7 +3314,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { put_drawn, drawn_in, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { put_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

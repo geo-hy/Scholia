@@ -37,6 +37,7 @@ const ICONS = {
   groups: 'M9 6.500a2.300 2.300 0 1 1-4.600 0 2.300 2.300 0 0 1 4.600 0M15.600 6.500a2.300 2.300 0 1 1-4.600 0 2.300 2.300 0 0 1 4.600 0M2.500 15.500c.2-3 1.800-4.500 4.200-4.500 1.500 0 2.700.6 3.300 1.700.6-1.100 1.800-1.700 3.300-1.700 2.400 0 4 1.500 4.200 4.500M10 12.700v3',
   contacts: 'M5.500 3h9A1.500 1.500 0 0 1 16 4.500v11a1.500 1.500 0 0 1-1.500 1.500h-9zM5.500 3v14M3.500 6.500h2M3.500 10h2M3.500 13.500h2M12.500 8a1.700 1.700 0 1 1-3.400 0 1.700 1.700 0 0 1 3.400 0M8 13.500c.2-1.800 1.200-2.700 2.800-2.700s2.600.9 2.800 2.700',
   more: 'M5 10h.01M10 10h.01M15 10h.01',
+  figure: 'M3.500 4h6v5h-6zM13.500 11.200a2.600 2.600 0 1 0 .001 0M9.500 6.500h4v4.700',
   papers: 'M5.500 3h6l3.500 3.500V17h-9.500zM11.500 3v3.500H15M7.800 10h4.600M7.800 13h4.600',
   junk: 'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M5.100 5.100l9.800 9.800',
   list: 'M7.500 5.500h9M7.500 10h9M7.500 14.500h9M4 5.500h.01M4 10h.01M4 14.500h.01',
@@ -61,7 +62,7 @@ function icon(name) {
 }
 document.querySelectorAll('#mid > button[data-go], #folders > button, #top > [data-go]').forEach(b => b.prepend(icon(b.dataset.go)));
 document.querySelectorAll('#p-bar [data-icon]').forEach(b => { b.setAttribute('aria-label', b.textContent); b.replaceChildren(icon(b.dataset.icon), el('span', 'w', b.textContent)); });
-const NAMES = { inbox: 'Inbox', search: 'Search', aside: 'Set aside', papers: 'Papers', bin: 'Trash', groups: 'Network', contacts: 'Contacts', calendar: 'Calendar', drafts: 'Drafts', sent: 'Sent', junk: 'Junk', removed: 'Recently removed', accounts: 'Settings' };
+const NAMES = { inbox: 'Inbox', search: 'Search', aside: 'Set aside', papers: window.SCHOLIA_WEB ? 'Papers' : 'Write & Draw', bin: 'Trash', groups: 'Network', contacts: 'Contacts', calendar: 'Calendar', drafts: 'Drafts', sent: 'Sent', junk: 'Junk', removed: 'Recently removed', accounts: 'Settings' };
 const unfolded = new Set();
 const letter = $('r-body').attachShadow({ mode: 'open' });
 
@@ -526,7 +527,7 @@ function accounts(box) {
 }
 // The same pages run in a browser for people who open a shared folder without the app.
 const WEB = !!window.SCHOLIA_WEB;
-const VERSION = '0.18';
+const VERSION = '0.19';
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -547,10 +548,10 @@ function writing() {
   b.onclick = () => set_prefs('set_folder', { usual: false });
   u.onclick = () => set_prefs('set_folder', { usual: true });
   r.append(b, ...(prefs.own ? [u] : []));
-  d.append('Folder for saved papers', el('span', 'path', prefs.folder), el('span', 'small', 'Save in Write puts a Word copy here. The paper itself always stays in the app as well.'), r);
+  d.append('Folder for saved papers', el('span', 'path', prefs.folder), el('span', 'small', 'Save in a paper puts a Word copy here. The paper itself always stays in the app as well.'), r);
   f.append(l, go, d);
   const box = el('div');
-  box.append(el('h2', '', 'Write'), f);
+  box.append(el('h2', '', 'Write & Draw'), f);
   return box;
 }
 // The code for sharing. Who owns the server also gives codes to others here.
@@ -1090,6 +1091,7 @@ function addresses_(label, text, known) {
 // Messages opened in this session stay at hand.
 const letters = new Map();
 async function read(m) {
+  if (Figures.doc) await Figures.shut();
   if (Papers.doc && await Papers.leave() === false) return;
   if (note) keep();
   note = null;
@@ -1170,7 +1172,7 @@ async function read(m) {
         const n = c.querySelector('b');
         n.classList.add('opens'); n.title = 'Read'; n.onclick = show;
       }
-      if (into) act('Open in Write', `Open ${x.name} in Write`, into);
+      if (into) act('Edit', `Open ${x.name} in Write & Draw`, into);
       c.append(b);
     });
     Viewer.mark();
@@ -1234,6 +1236,7 @@ function signed(body, was, now) {
   return body.slice(0, body.length - tail.length) + '\n\n' + now + tail;
 }
 function write(d = {}) {
+  if (Figures.doc) { Figures.shut().then(() => write(d)); return; }
   if (Papers.doc) { Papers.leave().then(left => left !== false && write(d)); return; }
   if (note) keep();
   note = { id: crypto.randomUUID(), acct: only || usual_(), to: '', cc: '', bcc: '', subject: '', body: '', reply_uid: null, reply_id: '', ...d, files: d.files || [] };
@@ -1518,14 +1521,16 @@ grip('g-day', 'c-side', 'right', 'day', 280, 220, 440);
 const GUIDE = [
   ['inbox', 'Inbox', 'Mail worth reading, sorted by kind. The rest waits in Set aside.'],
   ['groups', 'Network', 'Groups for your projects, with their mail and files. Private to you.'],
-  ['papers', 'Write', 'Journal templates, Word files, Zotero, suggestions, comments and shared folders.'],
+  ['papers', 'Write & Draw', 'Concept figures, journal templates, Word files, Zotero, suggestions, comments and shared folders.'],
   ['calendar', 'Calendar', 'Flights, bills and invitations are added from your mail.'],
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
-const NEWS = { id: '0.18', items: [
-  ['papers', 'Figures from PowerPoint', 'Under Write, press From PowerPoint beside Figures and choose the slides. Each one becomes a figure that you can change.'],
-  ['papers', 'Draw concept figures', 'Press New figure under Write, or Insert and then Draw a figure. Lines hold on to the shapes, and formulas are written between dollar signs.'],
+const NEWS = { id: '0.19', items: [
+  ['papers', 'Write is now Write & Draw', 'Open figures stand in the same row of tabs as papers. Drag the tabs to change their order.'],
+  ['papers', 'Temporary holds figures too', 'New figures wait there, at the foot of the page, until you put them in a paper or drag them to Figures.'],
+  ['papers', 'Figures from PowerPoint', 'Under Write & Draw, press From PowerPoint beside Figures and choose the slides. Each one becomes a figure that you can change.'],
+  ['papers', 'Draw concept figures', 'Press New figure under Write & Draw, or Insert and then Draw a figure. Lines hold on to the shapes, and formulas are written between dollar signs.'],
   ['papers', 'Drawings stay up to date', 'Put in paper gives a figure its number and caption. Double-click it in the paper to change it.'],
   ['calendar', 'Meetings that repeat', 'A weekly meeting is in the calendar every week, without the ones that were cancelled.'],
   ['papers', 'Figures of every kind', 'Insert asks whether a figure or table is for the main text, Extended Data, the supplement, or a series with a name of your own.'],
@@ -1567,11 +1572,11 @@ $('w-from').onclick = () => menu($('w-from'), '', senders().map(([k, u, f]) => [
 $('w-back').onclick = close;
 $('w-more').onclick = () => { extra(true); $('w-cc').focus(); };
 $('w-drop').onclick = () => discard(gather());
-$('w-attach').onclick = () => menu($('w-attach'), '', [['folder', 'From this computer…'], ['papers', 'From Write…', 'As a Word document']], '', k => k === 'folder' ? $('w-pick').click() : from_write());
+$('w-attach').onclick = () => menu($('w-attach'), '', [['folder', 'From this computer…'], ['papers', 'From Write & Draw…', 'As a Word document']], '', k => k === 'folder' ? $('w-pick').click() : from_write());
 // Papers from Write, chosen from a list. Each becomes a Word file, as it is now.
 function from_write() {
   const all = Papers.all(), box = $('f-list'), folders = [...new Set(all.map(p => p.folder))].sort((a, b) => !a - !b || a.localeCompare(b));
-  if (!all.length) return say('There are no papers in Write yet.');
+  if (!all.length) return say('There are no papers in Write & Draw yet.');
   box.replaceChildren(...folders.flatMap(f => [el('p', 'small', f || Papers.area()), ...all.filter(p => p.folder === f).map(p => { const l = el('label'), c = el('input'); c.type = 'checkbox'; c.value = p.id; c.onchange = () => { $('f-yes').disabled = !box.querySelector(':checked'); }; l.append(c, el('span', '', p.name)); return l; })]));
   $('f-yes').disabled = true;
   $('frw').showModal();
@@ -1835,8 +1840,8 @@ $('sign-in').onsubmit = async e => {
     return parent.beside_ready?.();
   }
   // Command W closes the document in front. With nothing to close, the window is put away and the app goes on.
-  listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) return d.close(); if ($('pdf').contains(document.activeElement)) return Viewer.close(); if (Figures.doc) return Figures.shut(); if (await Papers.shut()) return; invoke('put_away'); });
-  if (!/Mac/.test(navigator.platform)) addEventListener('keydown', async e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'w') { e.preventDefault(); const d = document.querySelector('dialog[open]'); if (d) return d.close(); if (Figures.doc) return Figures.shut(); await Papers.shut(); } });
+  listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) return d.close(); if ($('pdf').contains(document.activeElement)) return Viewer.close(); if (Figures.doc) return Papers.close_figure(); if (await Papers.shut()) return; invoke('put_away'); });
+  if (!/Mac/.test(navigator.platform)) addEventListener('keydown', async e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'w') { e.preventDefault(); const d = document.querySelector('dialog[open]'); if (d) return d.close(); if (Figures.doc) return Papers.close_figure(); await Papers.shut(); } });
   help('gmail');
   await listen('live', e => { const a = view.accounts.find(a => a.user === e.payload.user); if (a) a.live = e.payload.live; draw(); });
   await listen('changed', () => view.accounts.length && refresh());

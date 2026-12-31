@@ -40,7 +40,7 @@ Microsoft 365 mailboxes cannot be connected directly. Their mail can be read thr
 
 ## Sharing
 
-A paper or a folder of papers can be shared with a link. Everyone who has the link can read, change and comment, at the same time, in Scholia (Write, New folder, Open a shared folder) or in a browser without installing anything. It does not matter which mailbox the link was sent to. The content is encrypted on the computers of the people who share; the server cannot read it.
+A paper or a folder of papers can be shared with a link. Everyone who has the link can read, change and comment, at the same time, in Scholia (Write & Draw, New folder, Open a shared folder) or in a browser without installing anything. It does not matter which mailbox the link was sent to. The content is encrypted on the computers of the people who share; the server cannot read it.
 
 **To share your own papers you need a code.** The server that Scholia uses has a limited allowance, so its owner gives a code to each person. Ask for one from whoever gave you Scholia, and paste it under Settings, Sharing. Everything else in the app works without a code, also opening what others share with you.
 
@@ -80,7 +80,7 @@ An app password or authorization code can be withdrawn on the same page where it
 ## Use
 
 1. Open Scholia and add a mailbox, as described above.
-2. Write starts a paper from a template, or opens a Word document. Save puts a dated Word copy in `Documents/Scholia`, which can be changed in Settings.
+2. Write & Draw starts a paper from a template, or opens a Word document. Save puts a dated Word copy in `Documents/Scholia`, which can be changed in Settings.
 3. Guide, at the bottom left, explains the rest.
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).

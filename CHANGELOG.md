@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.19.0: Write & Draw
+
+- Write is now called "Write & Draw". The button "Open in Write" beside a file is now "Edit".
+- An open figure has a tab in the same row as open papers. Tabs can be changed, closed and dragged to another place.
+- Temporary stands at the foot of the page and holds figures as well as papers. New and imported figures wait there. They move to Figures when they are put in a paper, when you drag them there, or with "Move to Figures" in their menu.
+- A level line from a PowerPoint slide stays level and keeps hold of its shapes at both ends.
+
 ## 2026-12-30, version 0.18.1: more of a slide as it is
 
 - EMF pictures of a slide are imported, in print quality when the EMF holds a PDF, as those made on a Mac do.
