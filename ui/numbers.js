@@ -1,7 +1,8 @@
 // Numbers of figures, tables and equations, and the places in the text that name them.
 // Everything stays plain text in the page and in the Word file. The numbers follow the order of the figures.
 const NUMBERS = (() => {
-  const SKIP = '.raw,.cite,.eq,.refs,annotation';
+  // Text that is marked as deleted is not read: "Table S2" crossed out before "Supplementary Table 2" would hide the new name.
+  const SKIP = '.raw,.cite,.eq,.refs,annotation,del';
   // The words of a block with the place of each letter in the page.
   function read(e) {
     const parts = [], w = document.createTreeWalker(e, 5, { acceptNode: n => n.nodeType === 1 ? (n.matches(SKIP) ? 2 : 3) : 1 });

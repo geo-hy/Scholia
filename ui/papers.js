@@ -592,6 +592,16 @@ const Papers = (() => {
   // ---- One choice says what happens to what is typed: written plainly, marked with a name, or nothing, as the page is only read.
   // The two colors for revising, besides black. Dark enough to read in print.
   const INKS = { red: ['Dark red', '#A3211F'], blue: ['Royal blue', '#1F3FA6'], black: ['Black', '#000000'] };
+  // Colors that the person added have their value as the name: x1a7f5a.
+  const hex_ = c => INKS[c]?.[1] || (/^x[0-9a-f]{6}$/.test(c || '') ? '#' + c.slice(1).toUpperCase() : INKS.red[1]);
+  const last_ink = () => { const c = localStorage.ink || 'red'; return INKS[c] || /^x[0-9a-f]{6}$/.test(c) ? c : 'red'; };
+  function pen_() {
+    const c = last_ink(), b = $('p-ink'), name = INKS[c]?.[0] || hex_(c);
+    b.style.setProperty('--pen', hex_(c));
+    b.title = `Text color: ${name}`;
+    b.setAttribute('aria-label', b.title);
+  }
+  const own_inks = () => { try { return JSON.parse(localStorage.inks || '[]').filter(c => /^x[0-9a-f]{6}$/.test(c)); } catch { return []; } };
   const MODES = [['edit', 'Editing', 'Write directly in the text'], ['rev', 'Revising', 'What you write is in color, without marks'], ['track', 'Suggesting', 'Additions and deletions are marked'], ['final', 'Final view', 'Marks are hidden, for reading']];
   function mode(to) {
     if (to) {
@@ -606,8 +616,8 @@ const Papers = (() => {
     // Outside Suggesting the text reads as if all changes were accepted, unless the marks are asked for.
     page_.classList.toggle('calm', /^(edit|rev)$/.test(now_) && !doc.see);
     page_.classList.toggle('noblue', localStorage.blue === 'no');
-    $('p-ink').style.setProperty('--pen', now_ === 'rev' ? INKS[doc.pen][1] : 'currentColor');
-    $('p-mode').style.setProperty('--pen', now_ === 'rev' ? INKS[doc.pen][1] : '');
+    pen_();
+    $('p-mode').style.setProperty('--pen', now_ === 'rev' ? hex_(doc.pen) : '');
     marks();
     tint();
     $('p-say').hidden = $('p-go').hidden = true;
@@ -1005,7 +1015,8 @@ const Papers = (() => {
     return NUMBERS.names(page_, facts).find(r => !r.gone && r.range.isPointInRange(c.startContainer, c.startOffset));
   }
   const own_item = r => known_.find(x => x.kind === r.kind && (x.series || '') === r.series && x.n === r.n) || (doc.main && known_.find(x => x.kind === r.kind && x.n === r.n));
-  const say_name = r => `${{ fig: 'Fig.', tab: 'Table', eq: 'Eq.' }[r.kind]} ${r.kind === 'eq' ? `(${r.series}${r.n})` : r.series + (r.n || '?')}`;
+  // In the words of the text, where these say that it belongs to the supplement.
+  const say_name = r => /^(supp|ext)/i.test(r.word || '') && r.kind !== 'eq' ? `${r.word.replace(/s(\.?)$/i, '$1').replace(/\s+/g, ' ')} ${r.n || '?'}` : `${r.series === 'E' ? 'Extended Data ' : ''}${{ fig: 'Fig.', tab: 'Table', eq: 'Eq.' }[r.kind]} ${r.kind === 'eq' ? `(${r.series}${r.n})` : (r.series === 'E' ? '' : r.series) + (r.n || '?')}`;
   function jump(x) {
     x.el.scrollIntoView({ block: 'center' });
     requestAnimationFrame(() => { const e = x.el.closest('figure') || x.el; e.scrollIntoView({ block: 'center' }); flash_(e); });
@@ -1018,13 +1029,13 @@ const Papers = (() => {
     const r = find_name(e.clientX, e.clientY);
     if (!r) return;
     const mine_ = own_item(r);
-    if (!mine_ && r.series === 'S' && doc.supp?.length) {
+    if (!mine_ && r.series && doc.supp?.length) {
       const hit = await in_supp(r);
-      if (hit && beside_id) { if (beside_id !== hit) await beside(hit); return (doc.id === hit ? window : frame_())?.Papers?.leap(r.kind, r.n); }
-      if (hit) return put_go(e, `Open ${say_name(r)} beside`, async () => { await beside(hit); (doc.id === hit ? window : frame_())?.Papers?.leap(r.kind, r.n); });
+      if (hit && beside_id) { if (beside_id !== hit) await beside(hit); return (doc.id === hit ? window : frame_())?.Papers?.leap(r.kind, r.n, r.series); }
+      if (hit) return put_go(e, `Open ${say_name(r)} beside`, async () => { await beside(hit); (doc.id === hit ? window : frame_())?.Papers?.leap(r.kind, r.n, r.series); });
     }
     if (mine_) return put_go(e, `Go to ${say_name(r)}`, () => jump(mine_));
-    put_go(e, r.series === 'S' && !doc.supp?.length ? 'Add the supplement…' : `${say_name(r)} is not in this paper`, r.series === 'S' && !doc.supp?.length ? () => $('p-supp').click() : null);
+    put_go(e, r.series === 'S' && !doc.supp?.length ? 'Add the supplement…' : `${say_name(r)} is not in ${r.series === 'S' ? 'the supplement' : r.series && doc.supp?.length ? 'this paper or its supplement' : 'this paper'}`, r.series === 'S' && !doc.supp?.length ? () => $('p-supp').click() : null);
   }
   function put_go(e, text, f) {
     const b = $('p-go'), box = $('p-body').getBoundingClientRect();
@@ -1039,7 +1050,7 @@ const Papers = (() => {
   async function name_menu() {
     const own = known_.filter(x => x.n), far = await supp_items(), short = (x, s) => { const t = x.rest.replace(/\s+/g, ' ').trim(); return t.length > 46 ? t.slice(0, 45) + '…' : t; };
     if (!own.length && !far.length) return say('Add a figure, table or equation first. It can then be named in the text.');
-    const all = [...own.map(x => ({ ...x })), ...far.map(x => ({ ...x, series: 'S' }))], used = NUMBERS.names(page_, facts).filter(r => !r.gone);
+    const all = [...own.map(x => ({ ...x })), ...far.map(x => ({ ...x, series: x.series === 'E' ? 'E' : 'S' })).filter(x => !own.some(y => y.kind === x.kind && y.n === x.n && y.series === x.series))], used = NUMBERS.names(page_, facts).filter(r => !r.gone);
     const word = k => used.find(r => r.kind === k)?.word.replace(/s\.?$/, m => m.length > 1 ? '.' : '').trim().replace(/^(Supplementary|Extended Data)\s+/i, '') || NAMES_[k][/Nature|Science|Copernicus/.test(doc.look.family || '') || k === 'eq' ? 1 : 0];
     const text = x => { const w = word(x.kind); return x.kind === 'eq' ? `${w} (${x.series}${x.n})` : x.series === 'E' ? `Extended Data ${w} ${x.n}` : x.series === 'S' && (doc.look.family === 'Nature' || used.some(r => /^Supp/i.test(r.word))) ? `Supplementary ${w} ${x.n}` : `${w} ${x.series}${x.n}`; };
     menu($('p-insert'), 'Name in the text', all.map((x, i) => [String(i), text(x), short(x) || ' ']), '', i => {
@@ -1066,7 +1077,7 @@ const Papers = (() => {
     return asides_.get(id);
   }
   const supp_items = async () => (await Promise.all((doc.supp || []).map(items_of))).flat().filter(x => x.n && x.kind !== 'eq' || x.series === 'S');
-  async function in_supp(r) { for (const id of doc.supp || []) if ((await items_of(id)).some(x => x.kind === r.kind && x.n === r.n)) return id; return null; }
+  async function in_supp(r) { for (const id of doc.supp || []) if ((await items_of(id)).some(x => x.kind === r.kind && x.n === r.n && (x.series === 'E') === (r.series === 'E'))) return id; return null; }
   // New numbers in a supplement also change the text of the paper, whether that is open or not.
   let moved_ = [];
   function told_numbers(to) {
@@ -1736,12 +1747,12 @@ const Papers = (() => {
     s.collapse(ins.firstChild, 1);
   }
   // ---- Text in color. It stays in the Word file as the color of the words.
-  function rev_(c) { const e = el('span', 'rev'); e.dataset.ink = c; e.dataset.rpr = `<w:rPr><w:color w:val="${c === 'black' ? 'auto' : INKS[c][1].slice(1)}"/></w:rPr>`; e.style.color = c === 'black' ? '#1D2022' : INKS[c][1]; return e; }
+  function rev_(c) { const e = el('span', 'rev'); e.dataset.ink = c; e.dataset.rpr = `<w:rPr><w:color w:val="${c === 'black' ? 'auto' : hex_(c).slice(1)}"/></w:rPr>`; e.style.color = c === 'black' ? '#1D2022' : hex_(c); return e; }
   // The caret goes into text of this color: the piece it is in or beside, or a new one.
   function intoInk(c) {
     const s = getSelection(), n = s.anchorNode, o = s.anchorOffset, e = n?.nodeType === 3 ? n.parentElement : n;
     if (!e || !page_.contains(e)) return;
-    const is = x => x?.nodeType === 1 && x.matches(`.rev[data-ink=${c}]`), end = (x, last) => { let t = x; while (last ? t.lastChild : t.firstChild) t = last ? t.lastChild : t.firstChild; if (t.nodeType !== 3) { t = document.createTextNode('\u200b'); last ? x.append(t) : x.prepend(t); } s.collapse(t, last ? t.length : 0); };
+    const is = x => x?.nodeType === 1 && x.matches(`.rev[data-ink="${c}"]`), end = (x, last) => { let t = x; while (last ? t.lastChild : t.firstChild) t = last ? t.lastChild : t.firstChild; if (t.nodeType !== 3) { t = document.createTextNode('\u200b'); last ? x.append(t) : x.prepend(t); } s.collapse(t, last ? t.length : 0); };
     const over = e.closest('.rev');
     if (over && is(over)) { if (n.nodeType !== 3) { const t = document.createTextNode('\u200b'); n.insertBefore(t, n.childNodes[o] || null); s.collapse(t, 1); } return; }
     let before, after;
@@ -1771,7 +1782,8 @@ const Papers = (() => {
       const x = rev_(c), over = n.parentElement.closest('.rev');
       // A piece that is wholly chosen just changes its color.
       if (over && over.childNodes.length === 1 && over.firstChild === n) { Object.assign(over.dataset, { ink: c, rpr: x.dataset.rpr }); over.style.color = x.style.color; made.push(over); continue; }
-      if (!over && c === 'black') { made.push(n); continue; }
+      // Words that have a color from their Word file are not black yet.
+      if (!over && c === 'black' && getComputedStyle(n.parentElement).color === getComputedStyle(page_).color) { made.push(n); continue; }
       n.replaceWith(x); x.append(n); made.push(x);
     }
     if (made.length) { const s = getSelection(), q = document.createRange(); q.setStartBefore(made[0]); q.setEndAfter(made.at(-1)); s.removeAllRanges(); s.addRange(q); }
@@ -2412,7 +2424,7 @@ const Papers = (() => {
         box.append(r);
       }
       box.append(el('p', 'small', `${c.words.toLocaleString('en')} words, ${c.shown_} ${c.shown_ === 1 ? 'figure or table' : 'figures and tables'}, ${c.refs} ${c.refs === 1 ? 'reference' : 'references'}.`));
-      const missing = [...new Set(NUMBERS.names(page_, facts).filter(r => !r.gone && !own_item(r) && !(r.series === 'S' && !doc.main)).map(say_name))], named_in = new Set(NUMBERS.names(page_, facts).filter(r => !r.gone).map(r => `${r.kind}|${r.n}`)), quiet = known_.filter(x => x.kind !== 'eq' && x.n && !named_in.has(`${x.kind}|${x.n}`)).map(say_name);
+      const missing = [...new Set(NUMBERS.names(page_, facts).filter(r => !r.gone && !own_item(r) && !(!doc.main && (r.series === 'S' || r.series && doc.supp?.length))).map(say_name))], named_in = new Set(NUMBERS.names(page_, facts).filter(r => !r.gone).map(r => `${r.kind}|${doc.main ? '' : r.series}|${r.n}`)), quiet = known_.filter(x => x.kind !== 'eq' && x.n && !named_in.has(`${x.kind}|${doc.main ? '' : x.series || ''}|${x.n}`)).map(say_name);
       if (Object.keys(doc.refs || {}).length && page_.querySelector('.cite') && !page_.querySelector('.refs')) { box.append(el('h2', '', 'No reference list'), el('p', 'small', 'The text cites works, but they are not listed at the end.')); const b = el('button', 'soft', 'Add the reference list'); b.onclick = () => { mark(true); const l = el('div', 'refs'); l.contentEditable = 'false'; page_.append(l, Object.assign(el('p'), { innerHTML: '<br>' })); format(); panel(); touched(); l.scrollIntoView({ block: 'start' }); }; box.append(b); }
       if (missing.length) { box.append(el('h2', '', 'Named, but not in the paper')); for (const t of missing) box.append(el('p', 'todo', t)); }
       if (quiet.length) { box.append(el('h2', '', 'Not named in the text')); for (const t of quiet) box.append(el('p', 'todo', t)); }
@@ -2606,19 +2618,73 @@ const Papers = (() => {
   $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', shares.get(doc.shared).one ? 'Copy the link' : 'Copy the link to the folder', shares.get(doc.shared).one ? '' : shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), ['stop', shares.get(doc.shared).owner ? 'Stop sharing…' : 'Leave…', shares.get(doc.shared).one ? '' : `The folder ${shares.get(doc.shared).name}`], null] : [['together', 'Write together…', 'Share this paper or a folder'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group']])], '', k => DO[k]().catch(e => say(String(e), true)));
   $('p-save').onclick = store_;
   $('p-mode').onclick = () => { const now_ = mode(), n = page_.querySelectorAll('ins,del').length; menu($('p-mode'), '', [...MODES.map(m => m[0] === 'track' ? [m[0], m[1], `Your changes are marked as ${me()}`] : m), ...(/^(edit|rev)$/.test(now_) ? [null, ['see', doc.see ? 'Hide tracked changes' : 'Show tracked changes', doc.see ? '' : n ? `${n} in this paper, not shown now` : 'None in this paper']] : [])], now_, k => { if (k !== 'see') return mode(k); doc.see = !doc.see; dirty = true; mode(); lines_(); save(); }); };
-  $('p-ink').onmousedown = e => e.preventDefault();
+  // The letter gives the color that was used last, the arrow beside it opens the list.
+  $('p-ink').onmousedown = $('p-ink-more').onmousedown = e => e.preventDefault();
+  function use_ink(c, picked) {
+    localStorage.ink = c;
+    if (picked) ink_(c); else if (c === 'black') mode('edit'); else { doc.pen = c; mode('rev'); dirty = true; save(); back_(); }
+    pen_();
+  }
   $('p-ink').onclick = () => {
+    const picked = chosen_ink();
+    if (!picked && doc.track) return say('Select the text first. What you write in Suggesting is marked with your name instead.');
+    use_ink(last_ink(), picked);
+  };
+  $('p-ink-more').onclick = () => {
     const picked = chosen_ink(), blue = localStorage.blue !== 'no';
-    menu($('p-ink'), picked ? 'Color of the selected text' : 'Color of what you write', [['ink-red', 'Dark red', picked ? '' : 'For your revisions'], ['ink-blue', 'Royal blue'], ['ink-black', 'Black'], null, ['blue', blue ? 'Citations and figure names in black' : 'Citations and figure names in blue'], ['word', doc.look.blue ? 'Keep them black in the Word file' : 'Make them blue in the Word file too'], ...(page_.querySelector('.rev') ? [null, ['none', 'Make all revisions black', 'When a round of revision is done']] : [])], picked || doc.track ? '' : `ink-${doc.pen || 'black'}`, k => {
+    menu($('p-ink-more'), picked ? 'Color of the selected text' : 'Color of what you write', [['ink-red', 'Dark red', picked ? '' : 'For your revisions', hex_('red')], ['ink-blue', 'Royal blue', '', hex_('blue')], ['ink-black', 'Black', '', '#1D2022'], ...own_inks().map(c => ['ink-' + c, hex_(c), '', hex_(c)]), ['dye-add', 'Add a color…', '', 'add'], ...(own_inks().length ? [['dye-less', 'Remove an added color…', '', 'bare']] : []), null, ['blue', blue ? 'Citations and figure names in black' : 'Citations and figure names in blue'], ['word', doc.look.blue ? 'Keep them black in the Word file' : 'Make them blue in the Word file too'], ...(page_.querySelector('.rev') ? [null, ['none', 'Make all revisions black', 'When a round of revision is done']] : [])], picked || doc.track ? '' : `ink-${doc.pen || 'black'}`, k => {
       if (k === 'blue') { localStorage.blue = blue ? 'no' : ''; mode(); return; }
       if (k === 'word') { doc.look.blue = !doc.look.blue; dirty = true; return save(); }
       if (k === 'none') { mark(true); for (const e of page_.querySelectorAll('.rev')) e.replaceWith(...e.childNodes); page_.normalize(); return touched(); }
-      const c = k.slice(4);
-      if (picked) return ink_(c);
-      if (c === 'black') return mode('edit');
-      doc.pen = c; mode('rev'); dirty = true; save(); back_();
+      const use = c => use_ink(c, picked);
+      if (k === 'dye-add') return palette_(picked, use);
+      if (k === 'dye-less') return setTimeout(() => menu($('p-ink-more'), 'Remove an added color', own_inks().map(c => [c, hex_(c), '', hex_(c)]), '', c => { localStorage.inks = JSON.stringify(own_inks().filter(x => x !== c)); say('Removed from the list. Text in this color keeps it.'); }));
+      use(k.slice(4));
     });
   };
+  // ---- The palette for a color of one's own: a field for depth and brightness, a bar for the hue, and the value itself.
+  let hsv_ = [160, .62, .5];
+  const rgb_ = ([h, s, v]) => [5, 3, 1].map(n => { const k = (n + h / 60) % 6; return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1)))); });
+  const code_ = c => '#' + rgb_(c).map(x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+  function hsv_of(x) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(x.slice(i, i + 2), 16) / 255), v = Math.max(r, g, b), d = v - Math.min(r, g, b);
+    return [d ? (60 * (v === r ? (g - b) / d : v === g ? 2 + (b - r) / d : 4 + (r - g) / d) + 360) % 360 : hsv_[0], v ? d / v : 0, v];
+  }
+  function palette_(picked, use) {
+    const field = $('ink-field'), bar = $('ink-hue'), text = $('ink-code');
+    const contrast = c => { const [r, g, b] = rgb_(c).map(x => (x /= 255) <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4); return 1.05 / (.2126 * r + .7152 * g + .0722 * b + .05); };
+    const show_ = typed => {
+      const [h, s, v] = hsv_, c = code_(hsv_);
+      field.style.setProperty('--hue-now', `hsl(${h} 100% 50%)`);
+      field.firstElementChild.style.cssText = `left:${s * 100}%;top:${(1 - v) * 100}%;background:${c}`;
+      field.setAttribute('aria-valuetext', c);
+      bar.value = h;
+      $('ink-try').style.color = c;
+      if (!typed) text.value = c;
+      text.setCustomValidity('');
+      $('ink-pale').textContent = contrast(hsv_) < 4.5 ? 'This color is pale and may be hard to read on paper.' : '';
+    };
+    const at = e => { const r = field.getBoundingClientRect(), in_ = x => Math.max(0, Math.min(1, x)); hsv_ = [hsv_[0], in_((e.clientX - r.left) / r.width), 1 - in_((e.clientY - r.top) / r.height)]; show_(); };
+    field.onpointerdown = e => { if (e.button) return; e.preventDefault(); field.focus(); try { field.setPointerCapture(e.pointerId); } catch {} at(e); field.onpointermove = at; };
+    field.onpointerup = field.onpointercancel = () => { field.onpointermove = null; };
+    field.onkeydown = e => {
+      const d = { ArrowLeft: [-.02, 0], ArrowRight: [.02, 0], ArrowUp: [0, .02], ArrowDown: [0, -.02] }[e.key];
+      if (d) { e.preventDefault(); hsv_ = [hsv_[0], ...[1, 2].map(i => Math.max(0, Math.min(1, hsv_[i] + d[i - 1])))]; show_(); }
+    };
+    bar.oninput = () => { hsv_[0] = +bar.value % 360; show_(); };
+    text.oninput = () => { const m = text.value.trim().match(/^#?([0-9a-f]{6})$/i); if (m) { hsv_ = hsv_of('#' + m[1]); show_(true); } else text.setCustomValidity('Six letters or digits, such as #1A7F5A'); };
+    $('ink-no').onclick = () => { $('inkd').close(); back_(); };
+    $('ink-form').onsubmit = e => {
+      e.preventDefault();
+      const c = 'x' + code_(hsv_).slice(1).toLowerCase(), old = Object.keys(INKS).find(k => k !== 'black' && INKS[k][1].toLowerCase() === '#' + c.slice(1));
+      if (!old) localStorage.inks = JSON.stringify([...own_inks().filter(x => x !== c), c].slice(-8));
+      $('inkd').close();
+      use(old || c);
+    };
+    $('ink-yes').textContent = picked ? 'Add and use on the selected text' : 'Add and write in it';
+    show_();
+    $('inkd').showModal();
+  }
   $('p-stop').onclick = () => mode(final_ && doc.track ? 'track' : doc.pen ? 'rev' : 'edit');
   $('p-less').onclick = () => bigger(-1);
   $('p-more').onclick = () => bigger(1);
@@ -2721,7 +2787,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n) => { const x = known_.find(x => x.kind === kind && x.n === n); if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => (x.series === 'E') === (series === 'E')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: shelf_, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

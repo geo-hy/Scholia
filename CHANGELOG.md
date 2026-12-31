@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.15.4: names of supplementary figures and tables, and more colors
+
+- "Supplementary Table 2" next to a crossed-out "Table S2" is read as the new name: press it to open that table in the supplement. The label of a caption has the color of the rest of the caption again.
+- When a figure or table is missing, Scholia says whether that is in the supplement or in the paper, in the words of your text.
+- Text color: press A for the color that was used last, or the arrow to choose. The list shows each color, and Add a color opens a palette.
+- Black also works on text that has a color from its Word file.
+
 ## 2026-12-30, version 0.15.3: document tabs you can move
 
 - In Write, hold a document tab and drag it to another place in the row. The order is kept.

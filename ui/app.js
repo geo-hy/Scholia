@@ -216,6 +216,8 @@ function menu(from, title, items, now, pick) {
     if (!i) return el('hr');
     const b = el('button');
     if (ICONS[i[0]] || i[0] === 'hide') b.append(icon(i[0] === 'hide' ? 'aside' : i[0]));
+    // A fourth part is a color, shown as a small round sample.
+    if (i[3]) { const s = el('i', 'dye' + (i[3][0] === '#' ? '' : i[3] === 'add' ? ' add' : ' bare')); if (i[3][0] === '#') s.style.background = i[3]; b.append(s); }
     if (i[2]) { const t = el('span', 'two', i[1]); t.append(el('small', '', i[2])); b.append(t); } else b.append(i[1]);
     b.setAttribute('role', 'menuitemradio');
     b.setAttribute('aria-checked', i[0] === now);

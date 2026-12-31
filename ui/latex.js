@@ -46,7 +46,7 @@ const LATEX = (() => {
         else if (c.tagName === 'BR') out += c.nextSibling ? '\\\\\n' : '';
         else {
           const s = inline(c), w = { B: 'textbf', STRONG: 'textbf', I: 'textit', EM: 'textit', U: 'underline', SUP: 'textsuperscript', SUB: 'textsubscript' }[c.tagName];
-          if (s && c.matches('.rev') && c.dataset.ink !== 'black') { inked = true; out += `\\textcolor{${c.dataset.ink === 'red' ? 'revision' : 'revisionblue'}}{${s}}`; continue; }
+          if (s && c.matches('.rev') && c.dataset.ink !== 'black') { inked = true; out += `\\textcolor${/^x/.test(c.dataset.ink) ? `[HTML]{${c.dataset.ink.slice(1).toUpperCase()}}` : c.dataset.ink === 'red' ? '{revision}' : '{revisionblue}'}{${s}}`; continue; }
           out += !s ? '' : c.tagName === 'A' && c.getAttribute('href') ? `\\href{${c.getAttribute('href').replace(/[%#]/g, '\\$&')}}{${s}}` : w ? `\\${w}{${s}}` : s;
         }
       }
