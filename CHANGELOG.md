@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-30, version 0.15.5: find and replace
+
+- Find in the toolbar of a paper, or Command and F (Control and F on Windows), finds words in the whole paper, also where a word is partly bold or colored.
+- Replace changes one place, Replace all changes every place, and one Undo takes it back. In Suggesting the changes are tracked, in Revising they have the color of the revision.
+- Citations, equations and the reference list are found too, but they are left as they are.
+
 ## 2026-12-30, version 0.15.4: names of supplementary figures and tables, and more colors
 
 - "Supplementary Table 2" next to a crossed-out "Table S2" is read as the new name: press it to open that table in the supplement. The label of a caption has the color of the rest of the caption again.

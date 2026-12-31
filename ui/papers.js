@@ -49,7 +49,7 @@ const Papers = (() => {
       e.dataset.far = h;
     }
     clearTimeout(coloring_);
-    coloring_ = setTimeout(() => { marks_of(); lines_(); }, 120);
+    coloring_ = setTimeout(() => { marks_of(); paint_(); lines_(); }, 120);
   }, { root: $('p-scroll'), rootMargin: '150px 0px' });
   const pad_ = e => { const c = getComputedStyle(e); return parseFloat(c.paddingTop) + parseFloat(c.paddingBottom) + parseFloat(c.borderTopWidth) + parseFloat(c.borderBottomWidth); };
   // ---- Line numbers, as reviewers want them. They stand beside the page and are never part of the text.
@@ -529,6 +529,7 @@ const Papers = (() => {
     do { if (d.shared && held.get(d.id)?.size) { joined = now_shared().map(([, x]) => x.h).join(''); Object.assign(d, JSON.parse(held.get(d.id).get('').h)); } html = clean(await pictures(joined ?? d.html, d.shared)); } while (joined !== undefined && held.get(d.id)?.size && joined !== now_shared().map(([, x]) => x.h).join(''));
     doc = d;
     page_.dataset.of = d.id;
+    find_close();
     loose_ = loose;
     from_ = null;
     way_();
@@ -930,6 +931,7 @@ const Papers = (() => {
   let sending_ = 0;
   function touched() {
     dirty = changedNow = true;
+    refind_();
     $('p-saved').textContent = loose_ ? 'Not saved' : '';
     tidy();
     if (doc.shared) { const w = wires.get(doc.shared); if (w) w.typed = Date.now(); clearTimeout(sending_); sending_ = setTimeout(() => wires.get(doc?.shared)?.flush(), 250); }
@@ -2618,6 +2620,160 @@ const Papers = (() => {
   $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', shares.get(doc.shared).one ? 'Copy the link' : 'Copy the link to the folder', shares.get(doc.shared).one ? '' : shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), ['stop', shares.get(doc.shared).owner ? 'Stop sharing…' : 'Leave…', shares.get(doc.shared).one ? '' : `The folder ${shares.get(doc.shared).name}`], null] : [['together', 'Write together…', 'Share this paper or a folder'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group']])], '', k => DO[k]().catch(e => say(String(e), true)));
   $('p-save').onclick = store_;
   $('p-mode').onclick = () => { const now_ = mode(), n = page_.querySelectorAll('ins,del').length; menu($('p-mode'), '', [...MODES.map(m => m[0] === 'track' ? [m[0], m[1], `Your changes are marked as ${me()}`] : m), ...(/^(edit|rev)$/.test(now_) ? [null, ['see', doc.see ? 'Hide tracked changes' : 'Show tracked changes', doc.see ? '' : n ? `${n} in this paper, not shown now` : 'None in this paper']] : [])], now_, k => { if (k !== 'see') return mode(k); doc.see = !doc.see; dirty = true; mode(); lines_(); save(); }); };
+  // ---- Find and replace. The words are found as they are read: text marked as deleted is left out, and a match may run over bold or colored parts.
+  // Citations, equations and the reference list can be found, but are made from their sources and are never replaced.
+  let hits_ = [], hit_ = -1, finding_ = 0;
+  const same_ = s => s.replace(/[\u00a0\u202f\u2009]/g, ' ').replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+  function flat_() {
+    const w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT), at = [];
+    let s = '', last = null;
+    for (let n; (n = w.nextNode());) {
+      const e = n.parentElement;
+      if (!n.data || e.closest('del,style,.eq-no') || e.closest('.raw') && !e.closest('.raw.seen')) continue;
+      const b = e.closest('p,li,h1,h2,h3,h4,h5,h6,td,th,figcaption,.ref') || page_;
+      if (last && b !== last) s += '\n';
+      last = b;
+      at.push([s.length, n, !!e.closest('.cite,.eq,.raw,.refs,[contenteditable="false"]')]);
+      s += n.data;
+    }
+    return [s, at];
+  }
+  function hunt_() {
+    let q = same_($('f-text').value);
+    hits_ = [];
+    if (!doc || !q) return;
+    let [s, at] = flat_();
+    s = same_(s);
+    // The invisible marks where the caret stood do not break a word. Places are kept in the text without them.
+    const real = [];
+    if (s.includes('\u200b')) { let t = ''; for (let i = 0; i < s.length; i++) if (s[i] !== '\u200b') { real.push(i); t += s[i]; } s = t; }
+    const pos = i => real.length ? real[i] : i;
+    const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $('f-case').getAttribute('aria-pressed') === 'true' ? 'g' : 'gi');
+    let k = 0;
+    for (let m; (m = re.exec(s));) {
+      const from = pos(m.index), to = pos(m.index + m[0].length - 1) + 1, parts = [];
+      let fixed = false;
+      while (k + 1 < at.length && at[k + 1][0] <= from) k++;
+      for (let j = k; j < at.length && at[j][0] < to; j++) {
+        const [o, n, f] = at[j], a = Math.max(0, from - o), b = Math.min(n.length, to - o);
+        if (a < b) { parts.push([n, a, b]); fixed ||= f; }
+      }
+      if (parts.length) hits_.push({ at: m.index, parts, fixed });
+    }
+  }
+  const range_ = h => { const r = document.createRange(), z = h.parts.at(-1); r.setStart(h.parts[0][0], h.parts[0][1]); r.setEnd(z[0], z[2]); return r; };
+  const block_ = n => { while (n.parentNode && n.parentNode !== page_) n = n.parentNode; return n; };
+  function paint_() {
+    const on = doc && !$('p-find').hidden, now = on && hits_[hit_];
+    if (window.Highlight && CSS.highlights) {
+      // Only near the window, as for the names of figures.
+      const l = on ? hits_.filter(h => h !== now && h.parts.every(([n, , b]) => n.isConnected && b <= n.length) && !block_(h.parts[0][0]).dataset?.far) : [];
+      const set = (k, l) => { if (l.length) { const x = new Highlight(...l.map(range_)); x.priority = k === 'found-now' ? 9 : 8; CSS.highlights.set(k, x); } else CSS.highlights.delete(k); };
+      set('found', l);
+      set('found-now', now && now.parts.every(([n, , b]) => n.isConnected && b <= n.length) ? [now] : []);
+    }
+    if (!on) return;
+    // Beside a second paper the box stays over its own.
+    $('p-find').style.setProperty('--by', `${$('p-beside').offsetWidth}px`);
+    const free = hits_.filter(h => !h.fixed).length;
+    $('f-count').textContent = !$('f-text').value ? '' : hits_.length ? `${hit_ + 1} of ${hits_.length}` : 'Not found';
+    $('f-prev').disabled = $('f-next').disabled = !hits_.length;
+    $('f-one').disabled = final_ || !now || now.fixed;
+    $('f-all').disabled = final_ || !free;
+    $('f-one').title = now?.fixed ? 'This is part of a citation, an equation or the reference list. Change it at its source.' : '';
+  }
+  async function to_hit(i) {
+    hit_ = hits_.length ? (i + hits_.length) % hits_.length : -1;
+    paint_();
+    const h = hits_[hit_];
+    if (!h) return;
+    // Paragraphs on the way get their true height only when they come near, so the place is looked at again.
+    for (let k = 0; k < 5 && hits_[hit_] === h && h.parts[0][0].isConnected; k++) {
+      const b = $('p-scroll'), v = b.getBoundingClientRect(), r = in_window(range_(h).getBoundingClientRect());
+      if (!r.height) block_(h.parts[0][0]).scrollIntoView({ block: 'center' });
+      else if (r.top < v.top + 100 || r.bottom > v.bottom - 60) b.scrollTop += r.top - v.top - v.height * .4;
+      else if (k) break;
+      await new Promise(f => setTimeout(f, 60));
+    }
+    paint_();
+  }
+  // The first match from a place in the text on.
+  const from_at = at => { const i = hits_.findIndex(h => h.at >= at); return i < 0 ? 0 : i; };
+  function find_open() {
+    if (!doc) return;
+    const s = getSelection(), t = s.rangeCount && page_.contains(s.anchorNode) ? s.toString().replace(/\u200b/g, '') : '';
+    $('p-find').hidden = false;
+    if (t.trim() && t.length < 80 && !t.includes('\n')) $('f-text').value = t;
+    hunt_();
+    let i = 0;
+    if (caret?.startContainer.isConnected) { i = hits_.findIndex(h => { const [n, a] = h.parts[0]; return caret.comparePoint(n, a) >= 0; }); if (i < 0) i = 0; }
+    $('f-text').focus(); $('f-text').select();
+    to_hit(i);
+  }
+  function find_close(back) {
+    if ($('p-find').hidden) return;
+    const h = hits_[hit_];
+    $('p-find').hidden = true;
+    paint_();
+    hits_ = []; hit_ = -1;
+    if (back && h && !final_ && h.parts[0][0].isConnected) { page_.focus({ preventScroll: true }); const s = getSelection(); s.removeAllRanges(); s.addRange(range_(h)); }
+  }
+  // Called when the text was changed in another way while the box is open.
+  function refind_() {
+    if ($('p-find').hidden) return;
+    clearTimeout(finding_);
+    finding_ = setTimeout(() => { if ($('p-find').hidden) return; const at = hits_[hit_]?.at || 0; hunt_(); hit_ = hits_.length ? from_at(at) : -1; paint_(); }, 200);
+  }
+  // One place gets its new words in the way the paper is written now: tracked, in the color of a revision, or plainly.
+  function swap_(h, text) {
+    const r = range_(h), s = getSelection(), own = doc.track && h.parts.every(([n]) => n.parentElement.closest(mineTag('ins')));
+    if (doc.track && !own) {
+      strike_(r);
+      if (text) { s.collapse(r.endContainer, r.endOffset); typed_(text); }
+      return;
+    }
+    const [n, a, b] = h.parts[0], ink = !doc.track && doc.pen && text;
+    for (const [m, c, d] of h.parts.slice(1)) m.deleteData(c, d - c);
+    n.replaceData(a, b - a, ink ? '' : text);
+    if (ink) { s.collapse(n, a); typed_(text); }
+    const x = n.parentElement.closest('p,li,h1,h2,h3,h4,h5,h6,td,th,figcaption');
+    if (x && !x.textContent.replace(/\u200b/g, '') && !x.querySelector('img,br,.eq,.cite')) x.append(document.createElement('br'));
+  }
+  function replace_(all) {
+    if (!doc || final_) return;
+    const now = hits_[hit_], text = $('f-with').value;
+    clearTimeout(finding_);
+    hunt_();
+    const l = all ? hits_.filter(h => !h.fixed) : hits_.filter(h => h.at === now?.at && !h.fixed), left = hits_.length - l.length;
+    if (!l.length) return;
+    const field = document.activeElement, top = $('p-scroll').scrollTop;
+    mark(true);
+    // From the end, so that the places before stay as they were found.
+    for (const h of l.reverse()) swap_(h, text);
+    join_(page_);
+    touched();
+    clearTimeout(finding_);
+    getSelection().removeAllRanges();
+    if (field?.closest?.('#p-find')) field.focus({ preventScroll: true });
+    $('p-scroll').scrollTop = top;
+    hunt_();
+    if (all) { hit_ = hits_.length ? 0 : -1; paint_(); say(`${l.length} replaced.${left ? ` ${left} in citations, equations or the reference list ${left === 1 ? 'was' : 'were'} left as ${left === 1 ? 'it is' : 'they are'}.` : ''}`); }
+    else to_hit(hits_.length ? from_at(l[0].at + text.length) : -1);
+  }
+  $('p-find-open').onmousedown = e => e.preventDefault();
+  $('p-find-open').onclick = () => $('p-find').hidden ? find_open() : find_close(true);
+  $('f-text').oninput = () => { const at = hits_[hit_]?.at || 0; hunt_(); to_hit(hits_.length ? from_at(at) : -1); };
+  $('f-prev').onclick = () => to_hit(hit_ - 1);
+  $('f-next').onclick = () => to_hit(hit_ + 1);
+  $('f-one').onclick = () => replace_(false);
+  $('f-all').onclick = () => replace_(true);
+  $('f-shut').onclick = () => find_close(true);
+  $('f-case').onclick = () => { const b = $('f-case'); b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); $('f-text').oninput(); };
+  $('p-find').addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); find_close(true); }
+    if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); if (e.target === $('f-with')) { if (!$('f-one').disabled) replace_(false); } else to_hit(hit_ + (e.shiftKey ? -1 : 1)); }
+  });
   // The letter gives the color that was used last, the arrow beside it opens the list.
   $('p-ink').onmousedown = $('p-ink-more').onmousedown = e => e.preventDefault();
   function use_ink(c, picked) {
@@ -2691,7 +2847,7 @@ const Papers = (() => {
   $('p-zoom').onclick = () => menu($('p-zoom'), '', [['0', 'Fit the window'], ...[.75, 1, 1.25, 1.5, 2].map(z => [String(z), `${z * 100}%`])], String(scale), z => zoom(+z));
   addEventListener('keydown', e => {
     if (!doc || page !== 'papers' || !(e.metaKey || e.ctrlKey) || e.altKey || document.querySelector('dialog[open]')) return;
-    const go_ = { s: e.shiftKey ? () => MORE.as().catch(e => say(String(e), true)) : store_, '=': () => bigger(1), '+': () => bigger(1), '-': () => bigger(-1), 0: () => zoom(1) }[e.key.toLowerCase()];
+    const go_ = { s: e.shiftKey ? () => MORE.as().catch(e => say(String(e), true)) : store_, '=': () => bigger(1), '+': () => bigger(1), '-': () => bigger(-1), 0: () => zoom(1), f: find_open }[e.key.toLowerCase()];
     if (go_) { e.preventDefault(); go_(); }
   });
   $('p-back').onclick = () => go('papers');
