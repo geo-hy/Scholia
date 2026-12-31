@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.20.3: bold formulas and line spacing in figures
+
+- B makes formulas bold too, for the whole shape or, while you write, for the formula at the cursor. Command B does the same.
+- Text in figures has a line spacing.
+
 ## 2026-12-31, version 0.20.2: formulas inside a shape
 
 - While you write in a shape or a text, the formula button turns the line into a formula, or only the words you selected. Press it again to get the words back.

@@ -70,7 +70,7 @@ const Figures = (() => {
   // Marks of a list. Each is a letter in the text, and is drawn so that it does not depend on a font.
   const MARK = /^([•✓☐]) /, marked = p => MARK.exec(p?.[0]?.t || '')?.[1], SIGN = { '✓': 'M.08 -.3L.3 -.08L.7 -.64', '☐': 'M.08 -.66H.68V-.06H.08Z' };
   const mark_ = (r, m) => { const t = (r[0]?.t || '').replace(MARK, ''), x = [{ ...(r[0] || {}), t: (m ? m + ' ' : '') + t }, ...r.slice(1)]; return x[0].t ? x : x.slice(1); };
-  function flow(paras, room, size, bold) {
+  function flow(paras, room, size, bold, lead = 1) {
     const lines = [];
     for (const runs of paras) {
       const bullet = marked(runs), hang = bullet === '•' ? width('• ', 0, 0) * size : bullet ? 1.02 * size : 0;
@@ -82,7 +82,7 @@ const Figures = (() => {
         for (const part of (bullet && !n ? r.t.slice(2) : r.t).split(/(\$[^$\n]+\$)/)) {
           if (!part) continue;
           const m = /^\$[^$\n]+\$$/.test(part) ? math(part.slice(1, -1)) : null;
-          if (m && !m.bad) { const o = { m, s, w: m.w * s, r }; if (last) last.push(o); else chunks.push(last = [o]); continue; }
+          if (m && !m.bad) { const o = { m, b, s, w: m.w * s, r }; if (last) last.push(o); else chunks.push(last = [o]); continue; }
           for (const w of part.split(/(\s+)/)) {
             if (!w) continue;
             if (/^\s+$/.test(w)) { chunks.push(Object.assign([{ t: w.replace(/\s/g, ' '), b, i: r.i, s, r, w: width(' ', b, r.i) * w.length * s }], { gap: true })); last = null; continue; }
@@ -107,6 +107,7 @@ const Figures = (() => {
     let y = 0;
     for (const l of lines) {
       const ms = l.segs.filter(o => o.m), up = Math.max(.93 * size, ...ms.map(o => o.m.up * o.s + .06 * size)), down = Math.max(.27 * size, ...ms.map(o => o.m.down * o.s + .06 * size));
+      if (l !== lines[0]) y += (up + down) * (lead - 1);
       l.y = y + up; y += up + down;
     }
     return { lines, h: y, w: Math.max(0, ...lines.map(l => l.w)) };
@@ -123,7 +124,7 @@ const Figures = (() => {
       at += l.hang;
       for (let i = 0; i < l.segs.length; i++) {
         const o = l.segs[i];
-        if (o.m) { out += `<svg x="${n_(at)}" y="${n_(by - o.m.up * o.s)}" width="${n_(o.w)}" height="${n_((o.m.up + o.m.down) * o.s)}" viewBox="0 ${n_(-o.m.up * 1000)} ${n_(o.m.w * 1000)} ${n_((o.m.up + o.m.down) * 1000)}" overflow="visible">${o.m.body.replaceAll('currentColor', o.r.c || ink)}</svg>`; at += o.w; continue; }
+        if (o.m) { out += `<svg x="${n_(at)}" y="${n_(by - o.m.up * o.s)}" width="${n_(o.w)}" height="${n_((o.m.up + o.m.down) * o.s)}" viewBox="0 ${n_(-o.m.up * 1000)} ${n_(o.m.w * 1000)} ${n_((o.m.up + o.m.down) * 1000)}" overflow="visible">${(o.b ? o.m.body.replace('stroke-width="0"', 'stroke-width="34" stroke-linejoin="round"') : o.m.body).replaceAll('currentColor', o.r.c || ink)}</svg>`; at += o.w; continue; }
         let t = o.t, w = o.w;
         while (l.segs[i + 1] && !l.segs[i + 1].m && l.segs[i + 1].r === o.r) { t += l.segs[++i].t; w += l.segs[i].w; }
         say_(t, at, o.r.v ? (o.r.v > 0 ? -.33 : .16) * o.s / .75 : 0, o.s, o);
@@ -189,7 +190,7 @@ const Figures = (() => {
   }
   function lettering(d, o) {
     if (!plain(o.p).trim()) return null;
-    const r = inside(o), side = !!o.up, room = side ? r.h : r.w, f = flow(o.p, room, size_(d, o), o.bold);
+    const r = inside(o), side = !!o.up, room = side ? r.h : r.w, f = flow(o.p, room, size_(d, o), o.bold, o.lead);
     return { r, f, room, tall: side ? r.w : r.h, side };
   }
   function lettered(d, o) {
@@ -263,7 +264,7 @@ const Figures = (() => {
   function beside(d, l, pts) {
     let best = [0, 0], long = -1;
     for (let i = 1; i < pts.length; i++) { const n = Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]) * (pts[i][0] === pts[i - 1][0] ? 1.5 : 1); if (n > long) { long = n; best = [i - 1, i]; } }
-    const [a, b] = best.map(i => pts[i]), f = flow(l.p, 60, size_(d, l), l.bold), flat = Math.abs(a[1] - b[1]) < Math.abs(a[0] - b[0]);
+    const [a, b] = best.map(i => pts[i]), f = flow(l.p, 60, size_(d, l), l.bold, l.lead), flat = Math.abs(a[1] - b[1]) < Math.abs(a[0] - b[0]);
     const x = (a[0] + b[0]) / 2 + (flat ? -f.w / 2 : 1.4) + (l.lx || 0), y = (a[1] + b[1]) / 2 + (flat ? -f.h - .8 : -f.h / 2) + (l.ly || 0);
     return { f, x, y, w: f.w, h: f.h };
   }
@@ -465,9 +466,9 @@ const Figures = (() => {
         const l = el_('label', 'fg-tick'); l.append(alone, 'Only what I chose');
         l.title = `Without this, everything that means “${ROLES[k][0]}” changes together.`;
         part('Colors', row(...(o.t === 'line' || o.t === 'text' ? [] : [color('Fill', look(d, o, 'fill'), set('fill'))]), ...(o.t === 'text' ? [] : [color('Line', look(d, o, 'line'), set('line'))]), color('Text', look(d, o, 'ink'), set('ink'))), l);
-        const cmd = (c, key) => () => { if (writing) document.execCommand(c); else if (key) { const on = all.every(o => o[key] || (o.p || []).flat().every(r => r[key === 'bold' ? 'b' : 'i'])); act(() => { const tight = snug(all); for (const o of all) { if (key === 'bold') { o.bold = !on; if (on) o.p?.flat().forEach(r => delete r.b); } else o.p?.flat().forEach(r => { r.i = !on; }); } fit_text(all); hug(tight); }); } else say('Double-click the text and select the letters first.'); };
+        const cmd = (c, key) => () => { if (writing) { if (c === 'bold') whole_(); document.execCommand(c); } else if (key) { const on = all.every(o => o[key] || (o.p || []).flat().every(r => r[key === 'bold' ? 'b' : 'i'])); act(() => { const tight = snug(all); for (const o of all) { if (key === 'bold') { o.bold = !on; if (on) o.p?.flat().forEach(r => delete r.b); } else o.p?.flat().forEach(r => { r.i = !on; }); } fit_text(all); hug(tight); }); } else say('Double-click the text and select the letters first.'); };
         const al = o.align || (o.t === 'text' ? 'left' : 'center'), align = k => press({ left: I('<path d="M4 5h12M4 10h7M4 15h10"/>'), center: I('<path d="M4 5h12M6.500 10h7M5 15h10"/>'), right: I('<path d="M4 5h12M9 10h7M6 15h10"/>') }[k], al === k, () => act(() => all.forEach(o => { o.align = k; })), { left: 'Left', center: 'Center', right: 'Right' }[k]);
-        part('Text', row(number('Size, pt', o.size || d.size, 3, 72, .5, v => { const tight = snug(all); all.forEach(o => { o.size = v; }); fit_text(all); hug(tight); })),
+        part('Text', row(number('Size, pt', o.size || d.size, 3, 72, .5, v => { const tight = snug(all); all.forEach(o => { o.size = v; }); fit_text(all); hug(tight); }), number('Line spacing', o.lead || 1, .7, 3, .1, v => { all.forEach(o => { if (v === 1) delete o.lead; else o.lead = v; }); fit_text(all); })),
           row(press('<b>B</b>', o.bold, cmd('bold', 'bold'), 'Bold'), press('<em>I</em>', false, cmd('italic', 'it'), 'Italic'), press('x²', false, cmd('superscript'), 'Superscript'), press('x₂', false, cmd('subscript'), 'Subscript')),
           ...(o.t === 'line' ? [row(list_(all), ...(all.length === 1 ? [press(I('<path d="M3 11h2l2.500 5L11 4h6M11.500 9l4.500 6M16 9l-4.500 6"/>'), false, () => formula_(o), 'Formula: the selected words, or this line')] : []))] : [row(align('left'), align('center'), align('right')), row(list_(all), ...(all.length === 1 ? [press(I('<path d="M3 11h2l2.500 5L11 4h6M11.500 9l4.500 6M16 9l-4.500 6"/>'), false, () => formula_(o), 'Formula: the selected words, or this line')] : []), press(I('<path d="M6 16V4M3 7l3-3 3 3M12 5h5M12 10h5M12 15h5"/>'), o.up, () => act(() => all.forEach(o => { const was = !!o.up; if (was) delete o.up; else o.up = -1; if (o.t === 'text') { [o.w, o.h] = [o.h, o.w]; } })), 'Upright, along the shape'), press(I('<path d="M4 4h12M10 16V8M7 11l3-3 3 3"/>'), o.va === 'top', () => act(() => all.forEach(o => { if (o.va) delete o.va; else o.va = 'top'; })), 'Text at the top'))]));
         const w = el_('select'); w.setAttribute('aria-label', 'Width of the line');
@@ -514,7 +515,7 @@ const Figures = (() => {
   }
   function fit_height() { const b = d.items.map(o => bounds(d, o)), y0 = Math.min(...b.map(b => b.y)), y1 = Math.max(...b.map(b => b.y + b.h)), up = 2 - y0; for (const o of d.items) shift(o, 0, up); d.h = Math.max(10, Math.ceil(y1 - y0 + 4)); }
   // A text without a shape is as high as its words.
-  function fit_text(all) { for (const o of all) if (o.t === 'text' && !o.up && plain(o.p).trim()) o.h = Math.max(2, flow(o.p, o.w, size_(d, o), o.bold).h); }
+  function fit_text(all) { for (const o of all) if (o.t === 'text' && !o.up && plain(o.p).trim()) o.h = Math.max(2, flow(o.p, o.w, size_(d, o), o.bold, o.lead).h); }
   // A box that is as wide as its text stays so when the text changes.
   const natural = o => flow(o.p, 1e4, size_(d, o), o.bold).w + .4;
   const snug = all => all.filter(o => o.t === 'text' && !o.up && plain(o.p).trim() && Math.abs(natural(o) - o.w) < .8);
@@ -539,16 +540,31 @@ const Figures = (() => {
     return b;
   }
 
+  // A formula is bold as a whole: the selection grows over the formulas that it touches.
+  function whole_() {
+    const { e } = writing, g = getSelection(), own = x => { while (x && x !== e && x.parentNode !== e) x = x.parentNode; return x; };
+    if (!g.rangeCount || !e.contains(g.anchorNode)) return;
+    const n = g.getRangeAt(0), at = own(n.startContainer), len = (c, k) => { const m = document.createRange(); m.selectNodeContents(at); m.setEnd(c, k); return m.toString().length; };
+    if (!at || at === e && e.children.length || own(n.endContainer) !== at) return;
+    const a = len(n.startContainer, n.startOffset), b = len(n.endContainer, n.endOffset), hit = [...at.textContent.matchAll(/\$[^$\n]+\$/g)].map(m => [m.index, m.index + m[0].length]).filter(([x, y]) => a === b ? a >= x && a <= y : a < y && b > x);
+    if (hit.length) letters_(at, Math.min(a === b ? 1e9 : a, hit[0][0]), Math.max(a === b ? 0 : b, hit.at(-1)[1]));
+  }
+  // Selects letters a to b of a line.
+  function letters_(at, a, b) {
+    const g = getSelection(), n = document.createRange(), w = document.createTreeWalker(at, NodeFilter.SHOW_TEXT);
+    let k = 0, t, on = false;
+    while ((t = w.nextNode())) { const l = t.data.length; if (!on && a <= k + l) { n.setStart(t, a - k); on = true; } if (on && b <= k + l) { n.setEnd(t, b - k); break; } k += l; }
+    g.removeAllRanges(); g.addRange(n);
+  }
   // The selected words, or else the line where the writer is, become a formula. Once more makes them words again.
   function formula_(o) {
     if (!writing) { write(o, false); if (plain(o.p).trim()) document.execCommand('insertParagraph'); }
-    const { e } = writing, g = getSelection(), n = document.createRange();
+    const { e } = writing, g = getSelection();
     if (!e.contains(g.anchorNode)) { g.selectAllChildren(e.lastElementChild || e); g.collapseToEnd(); }
     const own = x => { while (x && x !== e && x.parentNode !== e) x = x.parentNode; return x; };
     let at = own(g.anchorNode); if (at === e) at = e.children[Math.min(g.anchorOffset, e.children.length - 1)] || e;
     const put = t => document.execCommand('insertText', false, t), line = at.textContent.replace(/\u00a0/g, ' '), picked = g.toString();
-    // Selects letters a to b of the line.
-    const pick = (a, b) => { const w = document.createTreeWalker(at, NodeFilter.SHOW_TEXT); let k = 0, t, on = false; while ((t = w.nextNode())) { const l = t.data.length; if (!on && a <= k + l) { n.setStart(t, a - k); on = true; } if (on && b <= k + l) { n.setEnd(t, b - k); break; } k += l; } g.removeAllRanges(); g.addRange(n); };
+    const pick = (a, b) => letters_(at, a, b);
     const lead = (MARK.exec(line) || [''])[0].length, body = line.slice(lead).trim();
     if (picked.trim() && !/\n/.test(picked.trim()) && picked.trim() !== body) put(/^\$[^$]+\$$/.test(picked.trim()) ? picked.trim().slice(1, -1) : `$${picked.replaceAll('$', '').trim()}$`);
     else if (!body) { const x = '\\hat{y} = f(x)'; put(`$${x}$`); const end = at.textContent.length; pick(end - 1 - x.length, end - 1); }
@@ -593,11 +609,12 @@ const Figures = (() => {
     else { r = inside(o); if (o.up) { const [cx, cy] = [r.x + r.w / 2, r.y + r.h / 2], w = Math.max(r.h, 24); r = { x: cx - w / 2, y: cy - 3, w, h: 6 }; } }
     e.contentEditable = 'true'; e.spellcheck = false; e.setAttribute('role', 'textbox'); e.setAttribute('aria-label', 'Text');
     e.innerHTML = as_html(o.p);
-    Object.assign(e.style, { left: `${r.x * s}px`, width: `${r.w * s}px`, fontSize: `${size}px`, fontWeight: o.bold ? 'bold' : '', textAlign: o.align || (o.t === 'text' || o.t === 'line' ? 'left' : 'center'), color: look(d, o, 'ink') });
+    Object.assign(e.style, { left: `${r.x * s}px`, width: `${r.w * s}px`, fontSize: `${size}px`, fontWeight: o.bold ? 'bold' : '', lineHeight: 1.2 * (o.lead || 1), textAlign: o.align || (o.t === 'text' || o.t === 'line' ? 'left' : 'center'), color: look(d, o, 'ink') });
     const place = () => { const h = e.offsetHeight; e.style.top = `${o.t === 'text' || o.t === 'line' || o.va === 'top' ? r.y * s : (r.y + r.h / 2) * s - h / 2}px`; };
     e.oninput = place;
     e.onpaste = x => { x.preventDefault(); document.execCommand('insertText', false, x.clipboardData.getData('text/plain')); };
     e.onkeydown = x => { x.stopPropagation();
+      if ((x.metaKey || x.ctrlKey) && x.key.toLowerCase() === 'b') { x.preventDefault(); whole_(); document.execCommand('bold'); return; }
       // A list goes on in the next line. Return in an empty line of a list ends it.
       if (x.key === 'Enter' && !x.isComposing && !x.shiftKey) { let n = getSelection().anchorNode; while (n && n !== e && n.parentNode !== e) n = n.parentNode; const t = (n && n !== e ? n : e).textContent.replace(/\u00a0/g, ' '), m = MARK.exec(t.length === 1 ? t + ' ' : t); if (m) { x.preventDefault(); if (t.trim() === m[1]) for (let i = t.length; i; i--) document.execCommand('delete'); else { document.execCommand('insertParagraph'); document.execCommand('insertText', false, m[1] + '\u00a0'); } place(); return; } }
       if (x.key === 'Escape') { x.preventDefault(); finish(); desk.focus(); } if ((x.metaKey || x.ctrlKey) && x.key === 's') { x.preventDefault(); finish(); save(); } };
@@ -618,7 +635,7 @@ const Figures = (() => {
     if (!fresh) note_();
     const tight = fresh ? [] : snug([o]);
     if (plain(p).trim()) o.p = p; else { delete o.p; if (o.t === 'text') { d.items = d.items.filter(x => x !== o); sel.clear(); } }
-    if (o.t === 'text' && fresh && o.p) { const f = flow(o.p, Math.min(80, d.w - o.x), size_(d, o), o.bold); o.w = Math.max(4, f.w + .4); }
+    if (o.t === 'text' && fresh && o.p) { const f = flow(o.p, Math.min(80, d.w - o.x), size_(d, o), o.bold, o.lead); o.w = Math.max(4, f.w + .4); }
     fit_text([o]); hug(tight.filter(o => o.p));
     changed();
   }
