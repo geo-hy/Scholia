@@ -1723,4 +1723,8 @@ Add works… ⇒ 添加文献…
 Remove this citation ⇒ 删除此处引用
 Adding to this citation ⇒ 正在添加到这处引用
 This citation has that work already. ⇒ 这处引用已包含该文献。
+As a PDF ⇒ PDF 格式
+Connect a mailbox first. ⇒ 请先连接一个邮箱。
+{} was not ready yet. Drag it once more. ⇒ {}尚未准备好，请再拖一次。
+The file could not be made: {} ⇒ 无法生成文件：{}
 `;

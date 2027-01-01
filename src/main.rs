@@ -740,6 +740,85 @@ fn copied(h: AppHandle, look: bool) -> Res<clip::Copied> {
     rx.recv_timeout(Duration::from_secs(20)).map_err(|e| e.to_string())
 }
 
+/// Starts to drag a file out of the window, to the desktop or to another app. Returns whether it was let go somewhere that took it.
+#[tauri::command(async)]
+fn carry(h: AppHandle, w: tauri::WebviewWindow, name: String, data: Option<String>, id: Option<String>, image: String, scale: f64) -> Res<bool> {
+    let un64 = |s: &str| base64::Engine::decode(&base64::engine::general_purpose::STANDARD, s).map_err(|e| e.to_string());
+    let data = match id {
+        Some(id) => papers::read_data(&h.state::<App>().dir, &id)?,
+        None => data.ok_or("There is nothing to drag.")?,
+    };
+    let dir = carried(Duration::from_secs(86400)).join(format!("{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis()));
+    let file = dir.join(clean_name(&name));
+    let raw = un64(&data)?;
+    std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(&file, raw)).map_err(|e| format!("The file could not be made: {e}"))?;
+    let image = drag::Image::Raw(sized(un64(&image)?, scale));
+    let (tx, rx) = std::sync::mpsc::channel();
+    h.run_on_main_thread(move || {
+        // The button may have been let go while the file was made.
+        if !button_held() {
+            tx.send(Ok(false)).ok();
+            return;
+        }
+        let end = tx.clone();
+        if let Err(e) = drag::start_drag(&w, drag::DragItem::Files(vec![file]), image, move |r, _| { end.send(Ok(matches!(r, drag::DragResult::Dropped))).ok(); }, drag::Options::default()) {
+            tx.send(Err(e.to_string())).ok();
+        }
+    }).map_err(|e| e.to_string())?;
+    rx.recv_timeout(Duration::from_secs(600)).map_err(|e| e.to_string())?
+}
+
+/// The folder for files that are dragged out. Another app may still read one after the drag, so they stay for a while.
+fn carried(keep: Duration) -> PathBuf {
+    let dir = std::env::temp_dir().join("scholia-dragged");
+    for f in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+        if f.metadata().and_then(|m| m.modified()).is_ok_and(|t| t.elapsed().is_ok_and(|e| e >= keep)) {
+            std::fs::remove_dir_all(f.path()).ok();
+        }
+    }
+    dir
+}
+
+#[cfg(target_os = "macos")]
+fn button_held() -> bool {
+    // SAFETY: a class method without arguments that returns the buttons as bits.
+    let now: usize = unsafe { objc2::msg_send![objc2::class!(NSEvent), pressedMouseButtons] };
+    now & 1 == 1
+}
+
+#[cfg(windows)]
+fn button_held() -> bool {
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetAsyncKeyState(key: i32) -> i16;
+        fn GetSystemMetrics(what: i32) -> i32;
+    }
+    // SAFETY: both only read the state of the mouse. With the buttons swapped (23) the main one is the right one.
+    unsafe { GetAsyncKeyState(if GetSystemMetrics(23) != 0 { 2 } else { 1 }) < 0 }
+}
+
+/// A Mac shows a picture by its size in points, which a PNG tells by its density.
+#[cfg(target_os = "macos")]
+fn sized(mut png: Vec<u8>, scale: f64) -> Vec<u8> {
+    if png.len() > 33 && png.starts_with(b"\x89PNG") {
+        let per_meter = ((72. * scale / 0.0254).round() as u32).to_be_bytes();
+        let mut part = b"pHYs".to_vec();
+        part.extend([per_meter, per_meter].concat());
+        part.push(1);
+        let mut sum = flate2::Crc::new();
+        sum.update(&part);
+        part.extend(sum.sum().to_be_bytes());
+        part.splice(0..0, 9u32.to_be_bytes());
+        png.splice(33..33, part);
+    }
+    png
+}
+
+#[cfg(not(target_os = "macos"))]
+fn sized(png: Vec<u8>, _: f64) -> Vec<u8> {
+    png
+}
+
 #[tauri::command(async)]
 fn paper_restore(h: AppHandle, id: String) -> Res<()> {
     papers::restore(&h.state::<App>().dir, &id)
@@ -1305,6 +1384,18 @@ fn open_link(url: String) -> Res<()> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_dragged_picture_keeps_its_size() {
+        let png = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==").unwrap();
+        let f = std::env::temp_dir().join("scholia-dpi.png");
+        std::fs::write(&f, super::sized(png, 2.)).unwrap();
+        let out = std::process::Command::new("sips").args(["-g", "dpiWidth"]).arg(&f).output().unwrap();
+        std::fs::remove_file(&f).ok();
+        let said = String::from_utf8_lossy(&out.stdout).to_string();
+        assert!(said.contains("144") || said.contains("143.99"), "{said}");
+    }
+
     #[test]
     fn puts_the_day_in_file_names() {
         let day = chrono::Local::now().format("%Y-%m-%d").to_string();
@@ -1490,7 +1581,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, draft_files, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, carry, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, draft_files, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]

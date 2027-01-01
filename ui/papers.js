@@ -353,6 +353,7 @@ const Papers = (() => {
   let few_ = 0;
   function shelf_(box) {
     const file_ = p => {
+      const kept_ = async () => ({ name: full_(p), id: p.id });
       const item = el('div', 'item doc-row'), b = el('button', 'paper-row'), x = el('button', 'soft dots');
       b.append(badge_(p), called_(p), el('span', 'kind_', 'To read'), el('span', 'time_', since(p.changed)));
       b.title = full_(p);
@@ -361,14 +362,14 @@ const Papers = (() => {
       x.append(icon('more'));
       x.setAttribute('aria-label', `More for ${named_(p)}`);
       x.setAttribute('aria-haspopup', 'menu');
-      x.onclick = () => menu(x, '', [['read', 'Read'], ['name', 'Rename…'], ['folder', 'Move to a project'], ['copy', 'Save a copy in Downloads'], null, ['drop', 'Remove']], '', async k => {
+      x.onclick = () => menu(x, '', [['read', 'Read'], ['name', 'Rename…'], ['folder', 'Move to a project'], ['copy', 'Save a copy in Downloads'], ['post', 'Send by email'], null, ['drop', 'Remove']], '', async k => {
         if (k === 'read') return read_(p);
+        if (k === 'post') return Carry.mail(kept_, named_(p));
         if (k === 'copy') { try { say(`Saved in Downloads as ${await twin_(p)}.`); } catch (e) { say(String(e), true); } return; }
         DEEDS[k](p, x);
       });
       item.oncontextmenu = e => { e.preventDefault(); x.click(); place_at($('menu'), new DOMRect(e.clientX, e.clientY, 1, 1)); };
-      item.draggable = true;
-      item.ondragstart = e => { e.dataTransfer.setData('text/scholia-paper', p.id); e.dataTransfer.effectAllowed = 'move'; };
+      Carry.row(item, 'paper', p.id, full_(p), kept_);
       item.append(b, x);
       return item;
     };
@@ -384,10 +385,9 @@ const Papers = (() => {
       x.append(icon('more'));
       x.setAttribute('aria-label', `More for ${named_(p)}`);
       x.setAttribute('aria-haspopup', 'menu');
-      x.onclick = () => menu(x, '', [['name', 'Rename…'], ['folder', 'Move to a project'], ['past', 'Earlier versions…'], null, ...(f?.one ? link_menu(f) : [['share', 'Share…', 'Write in it together'], ...(f ? [['stop', f.owner ? 'Stop sharing…' : 'Leave…', `The project ${f.name}`]] : [])]), null, ['drop', 'Remove']], '', k => k === 'share' ? share_what('p:' + p.id) : LINKS[k] ? LINKS[k](f) : DEEDS[k](p, x));
+      x.onclick = () => menu(x, '', [['name', 'Rename…'], ['folder', 'Move to a project'], ['past', 'Earlier versions…'], ...(WEB ? [] : [['post', 'Send by email', 'As a Word document']]), null, ...(f?.one ? link_menu(f) : [['share', 'Share…', 'Write in it together'], ...(f ? [['stop', f.owner ? 'Stop sharing…' : 'Leave…', `The project ${f.name}`]] : [])]), null, ['drop', 'Remove']], '', k => k === 'post' ? Carry.mail(() => file_of(p.id), named_(p)) : k === 'share' ? share_what('p:' + p.id) : LINKS[k] ? LINKS[k](f) : DEEDS[k](p, x));
       item.oncontextmenu = e => { e.preventDefault(); x.click(); place_at($('menu'), new DOMRect(e.clientX, e.clientY, 1, 1)); };
-      item.draggable = true;
-      item.ondragstart = e => { e.dataTransfer.setData('text/scholia-paper', p.id); e.dataTransfer.effectAllowed = 'move'; };
+      Carry.row(item, 'paper', p.id, named_(p), () => file_of(p.id));
       item.append(b, x);
       return item;
     };
@@ -439,6 +439,7 @@ const Papers = (() => {
       const files = e => e.dataTransfer.types.includes('Files'), ours = e => files(e) || e.dataTransfer.types.includes('text/scholia-paper');
       s.ondragover = e => { if (ours(e)) { e.preventDefault(); s.classList.add('over'); } };
       s.ondragleave = e => { if (!s.contains(e.relatedTarget)) s.classList.remove('over'); };
+      Carry.takes(s, 'paper', id => { const p = all_.find(p => p.id === id); if (p) put_in(p, real ? name : ''); });
       s.ondrop = e => { if (!ours(e)) return; e.preventDefault(); s.classList.remove('over'); if (files(e)) return take_in([...e.dataTransfer.files], real ? name : ''); const p = all_.find(p => p.id === e.dataTransfer.getData('text/scholia-paper')); if (p) put_in(p, real ? name : ''); };
       if (!closed && real) s.append(...papers.map(row));
       // The temporary area shows a few rows and scrolls, so that the page stays short.

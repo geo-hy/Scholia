@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.30.0: drag papers and figures out of Scholia
+
+- Drag a paper, a figure or a file from Write & Draw to the desktop, a folder or another app. A paper becomes a Word document, a figure a PDF, and other files stay as they are. Dragging into a project works as before.
+- Send by email is in the menu of every paper, figure and file in the list. It opens a new message with the file attached.
+
 ## 2026-12-31, version 0.29.0: several works in one citation, projects, and a thorough round of fixes
 
 New

@@ -1198,6 +1198,8 @@ const Figures = (() => {
     for (const id of new Set([...root.querySelectorAll('img[data-figure]')].map(i => i.dataset.figure))) try { const x = await invoke('paper_load', { kind: 'drawings', id }); await ready(x); out[id] = await invoke('figure_pdf', { svg: svg(x) }); } catch {}
     return out;
   }
+  // A figure as a file of its own.
+  async function printed(id) { const x = await invoke('paper_load', { kind: 'drawings', id }); await ready(x); return { name: `${x.title || 'Figure'}.pdf`, data: await invoke('figure_pdf', { svg: svg(x) }) }; }
   async function into(id, at) {
     const f = await invoke('paper_load', { kind: 'drawings', id });
     delete f.temp; delete f.folder;
@@ -1237,6 +1239,7 @@ const Figures = (() => {
     };
     const drops = (box, at) => {
       const ours = e => e.dataTransfer.types.includes('text/scholia-figure');
+      Carry.takes(box, 'figure', id => { const x = all.find(x => x.id === id); if (x) move(x, at); });
       box.addEventListener('dragover', e => { if (ours(e)) { e.preventDefault(); box.classList.add('over'); } });
       box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('over'); });
       box.addEventListener('drop', e => { if (!ours(e)) return; e.preventDefault(); box.classList.remove('over'); const x = all.find(x => x.id === e.dataTransfer.getData('text/scholia-figure')); if (x) move(x, at); });
@@ -1248,8 +1251,9 @@ const Figures = (() => {
       b.title = x.title; b.append(p, el_('b', 'theirs', x.title), el_('span', 'kind_', 'Figure'), el_('span', 'time_', since(x.changed)));
       c.oncontextmenu = e => { e.preventDefault(); m.click(); place_at($('menu'), new DOMRect(e.clientX, e.clientY, 1, 1)); };
       b.onclick = () => open(x.id);
-      c.draggable = true; c.ondragstart = e => { e.dataTransfer.setData('text/scholia-figure', x.id); e.dataTransfer.effectAllowed = 'move'; };
-      m.onclick = () => menu(m, '', [['move', 'Move to…'], ['twin', 'Duplicate'], null, ['drop', 'Remove']], '', async k => {
+      Carry.row(c, 'figure', x.id, x.title, () => printed(x.id));
+      m.onclick = () => menu(m, '', [['move', 'Move to…'], ['twin', 'Duplicate'], ['post', 'Send by email', 'As a PDF'], null, ['drop', 'Remove']], '', async k => {
+        if (k === 'post') return Carry.mail(() => printed(x.id), x.title);
         if (k === 'move') return setTimeout(() => menu(m, 'Move to', [...known.map(f => ['=' + f, f]), ['keep', 'Figures'], ...(area ? [['temp', Papers.area()]] : []), null, ['new', 'New project…']], place(x), at => at === 'new' ? Papers.add_folder(f => move(x, '=' + f)) : move(x, at)));
         try {
           if (k === 'drop') { await invoke('paper_drop', { kind: 'drawings', id: x.id }); Papers.drop_tab(x.id); }
