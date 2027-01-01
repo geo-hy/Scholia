@@ -30,6 +30,8 @@ struct Account {
     run: AtomicU64,
     /// None while connecting.
     live: Mutex<Option<bool>>,
+    /// The server closes connections that are silent for a minute.
+    hasty: AtomicBool,
     /// Why there is no connection.
     why: Mutex<String>,
     /// Messages that are too large to be read ahead. Asking for them again would mean another sign-in each time.
@@ -122,7 +124,7 @@ impl App {
 
 impl Account {
     fn new(file: PathBuf, state: State) -> Arc<Account> {
-        Arc::new(Account { user: state.user.clone(), file, state: Mutex::new(state), link: Mutex::new(None), quick: Mutex::new(None), heavy: Mutex::new(None), folders: Default::default(), recent: Default::default(), secret: Mutex::new(None), run: AtomicU64::new(0), live: Mutex::new(None), why: Default::default(), large: Default::default(), nudge: Default::default() })
+        Arc::new(Account { user: state.user.clone(), file, state: Mutex::new(state), link: Mutex::new(None), quick: Mutex::new(None), heavy: Mutex::new(None), folders: Default::default(), recent: Default::default(), secret: Mutex::new(None), run: AtomicU64::new(0), live: Mutex::new(None), hasty: AtomicBool::new(false), why: Default::default(), large: Default::default(), nudge: Default::default() })
     }
 
     fn secret(&self) -> Res<String> {
@@ -199,6 +201,14 @@ impl Account {
             if let Some(q) = q.as_mut() {
                 guard(|| q.enter("INBOX")).ok();
             }
+        }
+    }
+
+    /// Keeps the connection for lists and searches from being silent for too long, or every refresh would sign in again.
+    fn tend(&self) {
+        let Ok(mut link) = self.link.try_lock() else { return };
+        if link.as_mut().is_some_and(|s| guard(|| s.noop().map_err(|e| e.to_string())).is_err()) {
+            *link = None;
         }
     }
 
@@ -302,9 +312,18 @@ fn unseen(h: &AppHandle, a: &Arc<Account>) {
 fn listen(h: AppHandle, a: Arc<Account>) {
     let run = a.run.load(Ordering::SeqCst);
     let b = a.clone();
-    std::thread::spawn(move || while b.run.load(Ordering::SeqCst) == run {
-        b.warm();
-        std::thread::sleep(Duration::from_secs(90));
+    std::thread::spawn(move || for turn in 0u64.. {
+        if b.run.load(Ordering::SeqCst) != run {
+            break;
+        }
+        let hasty = b.hasty.load(Ordering::SeqCst);
+        if hasty || turn % 3 == 0 {
+            b.warm();
+        }
+        if hasty {
+            b.tend();
+        }
+        std::thread::sleep(Duration::from_secs(30));
     });
     std::thread::spawn(move || {
         let alive = || a.run.load(Ordering::SeqCst) == run;
@@ -320,6 +339,7 @@ fn listen(h: AppHandle, a: Arc<Account>) {
             let mut since = None;
             let ended = guard(|| a.connect().and_then(|mut s| {
                 s.examine("INBOX").map_err(|e| e.to_string())?;
+                a.hasty.store(!mailbox::reports(&mut s)?, Ordering::SeqCst);
                 say(Some(true), "");
                 (worked, since) = (true, Some(std::time::Instant::now()));
                 while alive() {

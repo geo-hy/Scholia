@@ -650,9 +650,14 @@ pub fn keep_sent(s: &mut Session, raw: &[u8]) -> Result<(), String> {
     }
 }
 
+/// Whether the server reports news by itself. Those that do not, such as 163.com, close a connection after a minute of silence.
+pub fn reports<T: Read + Write>(s: &mut Session<T>) -> Result<bool, String> {
+    Ok(s.capabilities().map_err(err)?.has_str("IDLE"))
+}
+
 /// Returns when something in the inbox changed, or after nine minutes.
 pub fn wait(s: &mut Session) -> Result<bool, String> {
-    if !s.capabilities().map_err(err)?.has_str("IDLE") {
+    if !reports(s)? {
         return ask(s, Duration::from_secs(30), 4);
     }
     let out = s.idle().and_then(|i| i.wait_with_timeout(Duration::from_secs(540))).map_err(err)?;

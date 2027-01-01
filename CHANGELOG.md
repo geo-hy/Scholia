@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.31.2: messages open at once in 163 mailboxes too
+
+- 163.com closes a connection after about a minute of silence. The connections for opening messages and for refreshing are now kept in use as well, so that opening a message does not wait for a new sign-in.
+
 ## 2027-01-01, version 0.31.1: 163 mailboxes stay connected
 
 - Mailboxes at 163.com, 126.com and other services that cannot report new mail by themselves are now asked every 30 seconds instead of every two minutes, so that the connection is not closed for being silent.
