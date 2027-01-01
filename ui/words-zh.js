@@ -1634,7 +1634,7 @@ The model {} was not found. Choose another one under Settings. ⇒ 找不到模�
 The credit or the limit of your key is used up for now. Look under Billing at the service, or try again later. ⇒ 您的密钥额度暂时用完了。请在该服务的 Billing 中查看，或稍后再试。
 When a newer version is out, a small card shows what is new. Press Update there, or later at the bottom left. ⇒ 有新版本时会弹出小卡片，显示更新内容。点“更新”即可，也可以稍后在左下角更新。
 Scholia {} is ready ⇒ Scholia {} 可以更新了
-Your work is saved first. Scholia then closes and opens again by itself. ⇒ 会先保存您的内容，然后 Scholia 自动关闭并重新打开。
+Saves your work, then opens again. ⇒ 先保存内容，再自动重新打开。
 New versions show up by themselves ⇒ 新版本会自动提示
 Later ⇒ 稍后
 Improve wording and clarity ⇒ 润色措辞与表达

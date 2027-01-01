@@ -567,7 +567,8 @@ impl<T: Read + Write + SetReadTimeout> Quick<T> {
     /// Whether the server still answers. A dead connection is found out in three seconds, not after a minute.
     pub fn alive(&mut self) -> bool {
         self.patience(3);
-        let ok = self.s.noop().is_ok();
+        // Not NOOP: 163.com ends a connection that hears nothing else for three minutes.
+        let ok = self.s.capabilities().is_ok();
         self.patience(60);
         self.used = Instant::now();
         ok

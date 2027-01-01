@@ -727,8 +727,8 @@ function new_card() {
   yes.onclick = () => update_(true);
   for (const [v, what] of news) list.append(el('dt', '', v), el('dd', '', what));
   if (news.length) { list.tabIndex = 0; list.setAttribute('aria-label', 'What is new'); }
-  r.append(no, yes);
-  c.append(el('b', '', `Scholia ${next_.next} is ready`), ...(news.length ? [list] : []), el('p', 'small', 'Your work is saved first. Scholia then closes and opens again by itself.'), r);
+  r.append(el('p', 'small', 'Saves your work, then opens again.'), no, yes);
+  c.append(el('b', '', `Scholia ${next_.next} is ready`), ...(news.length ? [list] : []), r);
   document.body.append(c);
 }
 function new_line() {
