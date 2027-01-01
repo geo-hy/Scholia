@@ -69,14 +69,14 @@ const NUMBERS = (() => {
       out.push(...fact(facts, b, 'items', () => {
         const l = [];
         for (const e of b.matches(holders) ? [b] : b.querySelectorAll(holders)) { const c = caption(e); if (c) l.push(c); }
-        for (const q of b.querySelectorAll('.eq[data-no]')) { const m = q.dataset.no.match(/^(S?)(\d*)$/); if (m) l.push({ el: q, kind: 'eq', series: m[1], n: +m[2] || 0, rest: q.dataset.tex || q.querySelector('math')?.textContent || '' }); }
+        for (const q of b.querySelectorAll('.eq[data-no]')) { if (q.closest('del')) continue; const m = q.dataset.no.match(/^(S?)(\d*)$/); if (m) l.push({ el: q, kind: 'eq', series: m[1], n: +m[2] || 0, rest: q.dataset.tex || q.querySelector('math')?.textContent || '' }); }
         return l;
       }));
     }
     return out;
   }
   const NAME = /(?:\b(Supplementary|Supporting(?:\s+Information)?|Extended\s+Data)\s+)?\b(Figures?|Figs?|Tables?|Equations?|Eqs?)(\.?)\s*(?=[(S\d?])/gi;
-  const ONE = /^(\(?)(S?)(\d+|\?)([a-z](?![a-z])(?:\s?[,–-]\s?[a-z](?![a-z]))*)?(\)?)/, SEP = /^\s*(?:,\s*(?:and\s+)?|and\s+|&\s*|–|-|to\s+)(?=\(?S?\d)/;
+  const ONE = /^(\(?)(S?)(\d+|\?)([a-z](?![a-z])(?:\s?[,–-]\s?[a-z](?![a-z]))*)?(\)?)/, SEP = /^\s*(?:,\s*(?:and\s+)?|and\s+|&\s*|–|-|to\s+)(?=\(?S?(?:\d|\?\)?))/;
   function namesIn(t) {
     const out = [], own = own_in ? [...t.text.matchAll(own_in)] : [];
     for (const m of [...own, ...t.text.matchAll(NAME)]) {

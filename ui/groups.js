@@ -62,6 +62,8 @@ function person(at, addr, name) {
   }, 'soft edge_');
   later();
   later2();
+  if (hushed(addr)) act('Stop hiding', () => hush(addr, name, false));
+  else if (from_(addr).length) act('Set all aside', () => hush(addr, name, true));
   box.replaceChildren(head, list, acts);
   box.showPopover();
   place_at(box, at);

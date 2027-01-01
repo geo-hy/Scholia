@@ -185,7 +185,7 @@ pub fn sync<T: Read + Write>(s: &mut Session<T>, state: &mut State, now: i64) ->
         state.flags.clear();
         state.removed.clear();
         state.events.retain(|e| e.uid == 0);
-        state.bills = 0;
+        state.ledger = 0;
     }
     let mut new: Vec<Msg> = vec![];
     let mut names = std::collections::BTreeMap::new();
@@ -225,7 +225,7 @@ pub fn sync<T: Read + Write>(s: &mut Session<T>, state: &mut State, now: i64) ->
         state.excerpts = EXCERPTS;
         // Payments are read again too.
         state.events.retain(|e| e.kind.is_empty());
-        state.bills = 0;
+        state.ledger = 0;
     }
     for m in &mut new {
         if let Some(o) = old.remove(&m.uid) {
@@ -277,16 +277,16 @@ pub fn payments<T: Read + Write>(s: &mut Session<T>, new: &[Msg], after: u32, no
     let mut out = vec![];
     // Offers use the same words as bills.
     let offers: HashSet<u32> = new.iter().filter(|m| m.tab.as_deref() == Some("promotions")).map(|m| m.uid).collect();
-    let mut want: HashSet<u32> = new.iter().filter(|m| m.uid > after && bills::likely(&m.subject)).map(|m| m.uid).collect();
+    let mut want: HashSet<u32> = new.iter().filter(|m| m.uid > after && (bills::likely(&m.subject) || bills::moves(&m.subject))).map(|m| m.uid).collect();
     if after == 0 {
         let since = chrono::DateTime::from_timestamp(now - 400 * 86_400, 0).unwrap_or_default().format("%d-%b-%Y");
-        for w in bills::SUBJECTS {
+        for w in bills::SUBJECTS.iter().chain(bills::MOVES) {
             want.extend(s.uid_search(format!("SINCE {since} SUBJECT \"{w}\"")).map_err(err)?);
         }
     }
     let mut want: Vec<u32> = want.difference(&offers).copied().collect();
     want.sort_by_key(|u| std::cmp::Reverse(*u));
-    want.truncate(400);
+    want.truncate(600);
     for group in want.chunks(20) {
         for f in some(s, group, &format!("(UID INTERNALDATE BODY.PEEK[]<0.{START}>)"))?.iter().flat_map(|g| g.iter()) {
             let (Some(uid), Some(raw)) = (f.uid, f.body()) else { continue };

@@ -2,6 +2,31 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.33.0: References to several equations, and a calendar that keeps your money
+
+- Changing an equation no longer turns the references to it into "(?)". An equation that is deleted and written anew in the same place gets its references back too.
+- A press on a "?" that is already in a paper offers the numbers to choose from.
+- Insert, Refer to can name several equations, figures or tables at once, as in "equations (1)–(3)" or "Figs. 1, 2 and 5".
+- In Draw, Control, Command or Shift and a press add an object to the selection or take it out, ready for Group.
+- A picture in a paper can be replaced with a figure of your own from Write & Draw. Its number, caption and width stay.
+- Figures from Draw no longer have thin lines at their left and right edges. Those already in papers are made again when the paper is opened.
+- One press of an arrow key passes an equation or a citation.
+- The list of comments stays where it is when a comment is deleted, answered or resolved.
+- The boxes for adding to a citation take less room.
+- The search for a reference is cleared after one is inserted.
+- Justified lines reach the right edge, also before an equation or in a long address. A comma or semicolon after an equation no longer begins a line.
+- Selected text is shaded evenly, without white gaps or brighter equations.
+- Without Track changes, deleting an equation on a line of its own could take the equations and paragraphs beside it with it. Now only that equation goes.
+- The Up and Down keys no longer stop at an equation or an empty line.
+- New event: the month no longer opens by itself over the buttons, and an event can repeat every day, weekday, week, two weeks, month or year.
+- Calendar stands above Network and shows how many things take place today. Mark as seen takes one out of the number.
+- Transfers, receipts and bills without a date are in the calendar on the day they came, with the amount. Beside it stands what came in and went out in the month.
+- The card behind a sender's name has Set all aside: all mail of that sender leaves the inbox, now and from now on, in every mailbox. Stop hiding brings it back.
+- A short paper or supplement is as tall as a sheet of paper, so it scrolls with the wheel like a long one.
+- Move to the supplement, in the menu of a figure, a table or a caption number, takes it there with its caption. It gets the next number of the supplement, and the text of the paper follows, as in "Supplementary Fig. 1". Cutting it out and putting it into the supplement does the same.
+- The icon in the menu bar of the Mac is a round one.
+- With the inbox folded, a group with unread mail stays in sight until it is read.
+
 ## 2027-01-01, version 0.32.0: Citations show their works, and comments can be copied
 
 - A press on a citation shows the authors, the year and the title. Before, works from Zotero could stand there as "Unknown, n.d.".

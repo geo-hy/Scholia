@@ -16,6 +16,14 @@ pub fn likely(subject: &str) -> bool {
     SUBJECTS.iter().chain(MORE).any(|w| s.contains(w))
 }
 
+/// Words in the subject of mail about a transfer.
+pub const MOVES: &[&str] = &["transfer", "sent you", "you sent", "deposited"];
+
+pub fn moves(subject: &str) -> bool {
+    let s = subject.to_lowercase();
+    MOVES.iter().chain(&["you've received", "you received", "转账", "汇款", "到账"]).any(|w| s.contains(w))
+}
+
 const MONEY: &str = r"(?:(?:CA|US|C|A|HK)?[$€£¥￥]\s?\d[\d,]*(?:\.\d{2})?|(?:CAD|USD|EUR|GBP|CNY|RMB)\s?\d[\d,]*(?:\.\d{2})?|\d[\d,]*(?:\.\d{1,2})?\s?元)";
 static CASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(MONEY).unwrap());
 static TOTAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i:total|amount due|balance due|payment of|合计|总额|金额)[^$€£¥￥\d]{{0,20}}({MONEY})")).unwrap());
@@ -29,6 +37,43 @@ static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?:@\S+|Ex
 static APP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bApp\s+(.{2,60}?)\s+Subscription\s+.{2,60}?\s+Content Provider").unwrap());
 static HEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Subscription Confirmed\s+(.{2,60}?)\s+Dear").unwrap());
 static QUOTED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"“([^”]{2,40})”").unwrap());
+
+const WHO: &str = r"(.{2,70}?)";
+static CAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?:(?i:received)(?i:\s+a (?:payment|transfer) of)?\s+(?P<a>{MONEY})\s+(?i:from)\s+(?P<w>{WHO})(?:\s+(?i:and|has|is|on|via)\b|[.!,]?\s*$|[.!]\s)|(?P<w2>{WHO})\s+(?i:sent you)\s+(?P<a2>{MONEY})|(?:到账|收到|转入)[^¥￥$\d]{{0,20}}(?P<a3>{MONEY}))")).unwrap());
+static WENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?:(?i:your)\s+(?P<a>{MONEY})\s+(?i:transfer|payment)\s+(?i:to)\s+(?P<w>{WHO})\s+(?i:has|was|is)\b|(?i:you sent|you've sent|transfer of)\s+(?P<a2>{MONEY})\s+(?i:to)\s+(?P<w2>{WHO})(?:\s+(?i:has|was|is|on|via)\b|[.!,]?\s*$|[.!]\s)|(?:转出|汇出)[^¥￥$\d]{{0,20}}(?P<a3>{MONEY}))")).unwrap());
+static NO_MOVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:request(?:s|ed|ing)?|remind(?:er|s)?|cancel+ed|expire[sd]?|expiring|declined|failed|returned)\b|退回|失败|取消").unwrap());
+/// A bill that is ready, in words that a problem statement or a book on invoices does not use.
+static BILLED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:bill|invoice|e-?bill|e?statement)\b.{0,40}\b(?:is|are|now)\s+(?:now\s+)?(?:ready|available|here)\b|(?:电子)?账单").unwrap());
+
+/// Money that came or went, as the notice of the bank says it. The subject has it all with most banks.
+fn moved(subject: &str, text: &str, name: &str, sent: i64, day: NaiveDate) -> Option<Event> {
+    if !moves(subject) || NO_MOVE.is_match(subject) {
+        return None;
+    }
+    let start: String = text.chars().take(600).collect();
+    let read = |r: &Regex, kind: &str| {
+        [subject, &start].iter().find_map(|t| r.captures(t)).map(|c| {
+            let part = |l: &[&str]| l.iter().find_map(|n| c.name(n)).map(|m| m.as_str().trim().to_string());
+            let who = part(&["w", "w2"]).map(|w| w.rsplit(": ").next().unwrap_or("").trim_start_matches("Interac e-Transfer").trim().to_string()).filter(|w| !w.is_empty());
+            let low = subject.to_lowercase();
+            let done = ["deposit", "accept", "complete", "到账"].iter().any(|w| low.contains(w));
+            Event { id: format!("money {kind} {sent}"), kind: kind.into(), title: who.unwrap_or_else(|| name.to_string()), start: day.to_string(), amount: part(&["a", "a2", "a3"]).unwrap_or_default(), every: if kind == "out" && !done { "sent".into() } else { String::new() }, ..Default::default() }
+        })
+    };
+    read(&WENT, "out").or_else(|| read(&CAME, "in"))
+}
+
+/// The same money in two messages: a receipt for a bill that is in the calendar, or "sent" and later "deposited" for one transfer.
+pub fn told_twice(e: &Event, all: &[&Event]) -> bool {
+    let day = |e: &Event| e.start.get(..10).and_then(|s| s.parse::<NaiveDate>().ok());
+    let after = |x: &Event| Some((day(x)? - day(e)?).num_days());
+    match e.kind.as_str() {
+        "paid" | "spent" => all.iter().any(|x| matches!(x.kind.as_str(), "bill" | "renews") && x.addr == e.addr && x.amount == e.amount && after(x).is_some_and(|n| n.abs() < 4)),
+        "billed" => all.iter().any(|x| x.kind == "bill" && x.addr == e.addr && after(x).is_some_and(|n| (0..40).contains(&n))),
+        "out" if e.every == "sent" => all.iter().any(|x| x.kind == "out" && x.every != "sent" && x.title == e.title && x.amount == e.amount && after(x).is_some_and(|n| (0..=31).contains(&n))),
+        _ => false,
+    }
+}
 
 fn around(text: &str, from: usize, to: usize) -> &str {
     let start = text[..from].char_indices().rev().nth(from.min(119)).map_or(0, |c| c.0);
@@ -54,6 +99,12 @@ pub fn find(raw: &[u8], name: &str, addr: &str, sent: i64) -> Option<Event> {
     let text = plain(&m);
     let subject = m.subject().unwrap_or("");
     let day = chrono::DateTime::from_timestamp(sent, 0)?.date_naive();
+    if let Some(e) = moved(subject, &text, name, sent, day) {
+        return Some(e);
+    }
+    if !likely(subject) {
+        return None;
+    }
     let hit = |r: &Regex| {
         r.captures_iter(&text).find_map(|c| {
             let whole = c.get(0)?;
@@ -79,7 +130,15 @@ pub fn find(raw: &[u8], name: &str, addr: &str, sent: i64) -> Option<Event> {
         // A receipt without a date. Two alike a month apart show a subscription.
         let low = text.to_lowercase().replace("subscriptions and purchases", "");
         let regular = ["subscription", "monthly", "membership", "订阅", "会员", "包月"].iter().any(|w| low.contains(w)) && !low.contains("in-app purchase");
-        let amount = total().filter(|_| regular && !low.contains("refund"))?;
+        let amount = total().filter(|_| !low.contains("refund"));
+        if !regular || amount.is_none() {
+            // Any other receipt, and a bill that names no day, are kept on the day they came.
+            let s = subject.to_lowercase();
+            let receipt = ["receipt", "payment", "invoice", "bill", "收据", "发票", "缴费", "扣款"].iter().any(|w| s.contains(w)) && !BILLED.is_match(subject);
+            let kind = if receipt && amount.is_some() { "spent" } else if BILLED.is_match(subject) { "billed" } else { return None };
+            return Some(Event { id: format!("money {kind} {sent}"), kind: kind.into(), title: what, start: day.to_string(), amount: amount.unwrap_or_default(), ..Default::default() });
+        }
+        let amount = amount?;
         return Some(Event { id: format!("paid {addr} {amount} {day}"), kind: "paid".into(), title: what, start: day.to_string(), amount, ..Default::default() });
     };
     let near = || {
@@ -104,7 +163,7 @@ fn alike(a: &Event, b: &Event) -> bool {
 pub fn expect(all: &[&Event], today: NaiveDate) -> Vec<Event> {
     let day = |e: &Event| e.start.get(..10).and_then(|s| s.parse::<NaiveDate>().ok());
     let mut series: HashMap<(String, String), Vec<&Event>> = HashMap::new();
-    for &e in all.iter().filter(|e| !e.kind.is_empty() && e.kind != "due") {
+    for &e in all.iter().filter(|e| matches!(e.kind.as_str(), "renews" | "bill" | "ends" | "paid")) {
         // Bills of one company vary in amount. Receipts belong together only with the same amount.
         let part = if e.kind == "paid" { format!("paid {}", e.amount) } else if e.kind == "bill" { "bill".into() } else { e.title.clone() };
         series.entry((format!("{} {}", e.acct, e.addr), part)).or_default().push(e);
@@ -131,7 +190,7 @@ pub fn expect(all: &[&Event], today: NaiveDate) -> Vec<Event> {
         for n in 1..=13 {
             let Some(x) = later(d, every, n).filter(|x| (*x - today).num_days() <= 366) else { break };
             // A message about that payment is better than the guess, and may name it a little differently.
-            if x < today || all.iter().any(|e| alike(e, last) && e.kind != "paid" && day(e).is_some_and(|d| (d - x).num_days().abs() < 4)) {
+            if x < today || all.iter().any(|e| alike(e, last) && matches!(e.kind.as_str(), "renews" | "bill" | "ends") && day(e).is_some_and(|d| (d - x).num_days().abs() < 4)) {
                 continue;
             }
             out.push(Event { id: format!("next {} {}", last.addr, last.title), start: x.to_string(), about: true, kind: if last.kind == "paid" { "renews".into() } else { last.kind.clone() }, every: every.into(), ..last.clone() });
@@ -183,9 +242,30 @@ mod tests {
 
     #[test]
     fn other_receipts_are_not_payments_to_come() {
-        assert!(read("Your receipt", "Chat $4.99 In-App Purchase TOTAL $5.64 Get help with subscriptions", SENT).is_none());
-        assert!(read("Sales receipt", "Shop Total $120.00 Date 2026-11-23", SENT).is_none());
+        let spent = |e: Option<Event>| e.map(|e| (e.kind, e.amount));
+        assert_eq!(spent(read("Your receipt", "Chat $4.99 In-App Purchase TOTAL $5.64 Get help with subscriptions", SENT)), Some(("spent".into(), "$5.64".into())));
+        assert_eq!(spent(read("Sales receipt", "Shop Total $120.00 Date 2026-11-23", SENT)), Some(("spent".into(), "$120.00".into())));
         assert!(read("Your hard work deserves a receipt", "This offer ends December 24, 2026", SENT).is_none());
+    }
+
+    #[test]
+    fn reads_transfers_and_bills_without_a_day() {
+        let t = |s: &str| read(s, "Hi SAM,", SENT).map(|e| (e.kind, e.title, e.amount, e.every));
+        let is = |k: &str, w: &str, a: &str, e: &str| Some((k.to_string(), w.to_string(), a.to_string(), e.to_string()));
+        assert_eq!(t("Interac e-Transfer: Your $1,234.50 transfer to ALEX DOE has been successfully deposited."), is("out", "ALEX DOE", "$1,234.50", ""));
+        assert_eq!(t("Interac e-Transfer: Your $71.00 transfer to CORNER SHOP DELIVERY INC. has been successfully deposited."), is("out", "CORNER SHOP DELIVERY INC.", "$71.00", ""));
+        assert_eq!(t("Interac e-Transfer: You've received $42.10 from KIM ROE and it has been automatically deposited."), is("in", "KIM ROE", "$42.10", ""));
+        assert_eq!(t("INTERAC e-Transfer: Kim Roe sent you $20.00"), is("in", "Kim Roe", "$20.00", ""));
+        assert_eq!(t("You sent $15.00 to Kim Roe"), is("out", "Kim Roe", "$15.00", "sent"));
+        assert_eq!(t("Interac e-Transfer: Kim Roe requests $20.00 from you"), None);
+        assert_eq!(t("Transfer of copyright for your article"), None);
+        assert_eq!(t("Your invoice is available"), is("billed", "Sender", "", ""));
+        assert_eq!(t("Revised problem statement"), None);
+        let e = |kind: &str, start: &str, every: &str| Event { kind: kind.into(), start: start.into(), every: every.into(), title: "K".into(), amount: "$5".into(), ..Default::default() };
+        let (a, b, c) = (e("out", "2026-12-01", "sent"), e("out", "2026-12-02", ""), e("in", "2026-12-02", ""));
+        let all = [&a, &b, &c];
+        assert_eq!(all.map(|x| told_twice(x, &all)), [true, false, false]);
+        assert!(expect(&all, "2026-12-15".parse().unwrap()).is_empty());
     }
 
     #[test]

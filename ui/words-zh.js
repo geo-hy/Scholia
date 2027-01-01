@@ -399,6 +399,9 @@ One from Write & Draw ⇒ 从“写作与绘图”中选择
 Replace it with ⇒ 替换为
 No project ⇒ 未归入项目
 There are no other figures in Write & Draw yet. ⇒ “写作与绘图”中还没有其他图。
+Choose the number… ⇒ 选择编号…
+This number is missing ⇒ 这个编号缺失
+Insert {} ⇒ 插入 {}
 ## 通讯录、合作圈与搜索
 Search by name or address ⇒ 按名字或邮箱搜索
 Search contacts ⇒ 搜索通讯录
@@ -1739,4 +1742,32 @@ Connect a mailbox first. ⇒ 请先连接一个邮箱。
 The file could not be made: {} ⇒ 无法生成文件：{}
 {} paragraph was left as it was, because a number or a link would have changed. ⇒ {} 段保持原样，因为数字或链接会被改动。
 {} paragraphs were left as they were, because a number or a link would have changed. ⇒ {} 段保持原样，因为数字或链接会被改动。
+Mark as seen ⇒ 标记为已知
+Mark all as seen ⇒ 全部标记为已知
+Takes it out of the number beside Calendar ⇒ 不再计入“日历”旁的数字
+Never ⇒ 不重复
+Every 2 weeks ⇒ 每两周
+Until ⇒ 截止
+No last day ⇒ 不限
+Came in ⇒ 收入
+Went out ⇒ 支出
+Money received ⇒ 收到转账
+Money sent ⇒ 转出
+Paid ⇒ 已付款
+The bill came on this day ⇒ 当天收到账单
+Money in {} ⇒ {}收支
+Write when it starts, too. ⇒ 请同时填写开始时间。
+The end has to be after the start. ⇒ 结束时间须晚于开始时间。
+The last day is before the first one. ⇒ 截止日期早于第一天。
+All of them are taken off this calendar. ⇒ 所有场次都会从日历中移除。
+It is taken off this calendar. ⇒ 将从日历中移除。
+{} today ⇒ 今天 {} 项
+Set all aside ⇒ 全部收起
+Mail from {} goes to Set aside from now on. ⇒ 今后 {} 的邮件会自动收起。
+Mail from {} is no longer hidden. ⇒ 不再隐藏 {} 的邮件。
+Move to the supplement ⇒ 移到补充材料
+The text follows with its new number ⇒ 正文引用随新编号更新
+Moved to the supplement as {}. The text follows. ⇒ 已移到补充材料，编号为 {}，正文引用已更新。
+The supplement could not be opened. ⇒ 无法打开补充材料。
+The supplement could not take it. ⇒ 无法移入补充材料。
 `;

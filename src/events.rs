@@ -23,10 +23,10 @@ pub struct Event {
     pub uid: u32,
     pub addr: String,
     pub cancelled: bool,
-    /// Payments: "renews", "bill", "ends" or "paid". "due" for a deadline. Empty for everything else.
+    /// Payments to come: "renews", "bill" or "ends". Money that has moved: "paid" for a subscription, "spent" for another receipt, "in" and "out" for a transfer. "billed" for a bill that names no day. "due" for a deadline. Empty for everything else.
     pub kind: String,
     pub amount: String,
-    /// "month" or "year", when the message says so.
+    /// "month" or "year", when the message says so. "sent" for a transfer that the other side does not have yet.
     pub every: String,
     /// Worked out from earlier payments, not named in a message.
     pub about: bool,

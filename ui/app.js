@@ -397,6 +397,19 @@ function ask_name(title, text, value, yes) {
     $('one').onclose = () => { if (!$('one').open) done(''); };
   });
 }
+// All mail of one sender, in every mailbox: out of sight now and from now on, or back again.
+const from_ = addr => view.rows.filter(m => m.addr.toLowerCase() === addr);
+const hushed = addr => from_(addr).some(m => m.rule === 'hide');
+async function hush(addr, name, on) {
+  const l = from_(addr), who = name || nameOf(addr);
+  if (on && !await ask(`Move ${l.length > 1 ? `all ${l.length} messages` : 'the message'} from ${who} to Set aside?`, `New mail from ${addr} will go there too. Nothing is deleted from your mailbox. You can put it back from Set aside, under Recently removed.`, 'Move')) return;
+  try {
+    for (const a of view.accounts) view = await invoke('set_rule', { acct: a.user, addr, rule: on ? 'hide' : null, kind: null });
+    draw();
+    if (on && open && open.addr.toLowerCase() === addr) close();
+    say(on ? `Mail from ${who} goes to Set aside from now on.` : `Mail from ${who} is no longer hidden.`);
+  } catch (e) { say(e, true); }
+}
 async function move(m, to) {
   const n = view.rows.filter(x => x.acct === m.acct && x.addr.toLowerCase() === m.addr.toLowerCase()).length;
   const mail = n > 1 ? `all ${n} messages` : 'the message', name = to === 'hide' ? 'Set aside' : KINDS[to];
@@ -461,7 +474,8 @@ function inbox(box) {
 }
 function kinds() {
   const all = Object.keys(KINDS).filter(k => k === 'people' || k === 'research' || k === page || shown().some(m => m.kind === k)), folded = localStorage.folded === 'yes';
-  const used = folded ? all.filter(k => k === 'people' || k === 'research' || k === page) : all;
+  // One with unread mail stays until it is read.
+  const used = folded ? all.filter(k => k === 'people' || k === 'research' || k === page || shown().some(m => m.kind === k && m.unread)) : all;
   $('fold').setAttribute('aria-expanded', !folded);
   $('fold').setAttribute('aria-label', folded ? 'Show all groups' : 'Show only People and Research');
   $('kinds').replaceChildren(...used.map(k => {
@@ -1064,8 +1078,11 @@ function days(e) {
   return out;
 }
 const pay = e => !!e.kind && e.kind !== 'due';
+// Money that has moved already, which the calendar keeps like an account book.
+const moved = e => ['in', 'out', 'spent', 'paid', 'billed'].includes(e.kind);
+const sum_ = e => e.amount ? (e.kind === 'in' ? '+' : '−') + e.amount : '';
 // "Phone Company bill $48.20", "Cloud Storage ends"
-const label = e => e.kind === 'bill' ? `${e.title} bill${e.amount ? ' ' + e.amount : ''}` : e.kind === 'renews' ? `${e.title} renews${e.amount ? ' ' + e.amount : ''}` : e.kind === 'ends' ? `${e.title} ends` : e.title;
+const label = e => e.kind === 'billed' ? `${e.title} bill${e.amount ? ' ' + e.amount : ''}` : moved(e) ? `${sum_(e)} ${e.title}`.trim() : e.kind === 'bill' ? `${e.title} bill${e.amount ? ' ' + e.amount : ''}` : e.kind === 'renews' ? `${e.title} renews${e.amount ? ' ' + e.amount : ''}` : e.kind === 'ends' ? `${e.title} ends` : e.title;
 // The country of an airport, from its code. Other airports are shown by city.
 const AIRPORTS = {
   Canada: 'YYZ YTZ YUL YVR YYC YOW YEG YHZ YWG YQB YYJ YXE YQR YHM YKF YLW YQM YYT YXU', US: 'IAH HOU JFK LGA EWR BOS PHL DCA IAD BWI ATL MIA MCO FLL TPA CLT RDU ORD MDW DTW MSP STL MSY DFW DAL AUS SAT DEN SLC PHX LAS LAX SFO SJC OAK SAN SEA PDX HNL ANC CLE CMH PIT BNA IND MCI ABQ',
@@ -1083,7 +1100,7 @@ function brief(e) {
   return e.kind === 'bill' || e.kind === 'renews' ? `${e.about ? '≈ ' : ''}${e.title}${e.amount ? ' ' + e.amount : ''}` : label(e);
 }
 function chip(e, d) {
-  const k = el('div', 'ev' + (pay(e) ? e.about ? ' about' : ' pay' : e.kind === 'due' ? ' due' : ''));
+  const k = el('div', 'ev' + (moved(e) ? e.kind === 'in' ? ' came' : ' went' : pay(e) ? e.about ? ' about' : ' pay' : e.kind === 'due' ? ' due' : ''));
   k.event = e;
   k.append(el('span', '', brief(e)));
   if (e.start.length >= 16 && (!d || d === e.start.slice(0, 10))) k.append(el('time', '', e.start.slice(11)));
@@ -1096,7 +1113,8 @@ function calendar() {
   every = REPEAT.all(view.events.filter(e => mine(e) || !e.uid), last_day()).sort((a, b) => a.start < b.start ? -1 : 1);
   if (!$('c-week').children.length) $('c-week').append(...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => el('div', 'wd', d)));
   const byDay = new Map(), today = iso(new Date()), start = firstDay(), cells = [];
-  for (const e of every) for (const d of days(e)) (byDay.get(d) || byDay.set(d, []).get(d)).push(e);
+  // What takes place comes before what was paid.
+  for (const e of [...every.filter(e => !moved(e)), ...every.filter(moved)]) for (const d of days(e)) (byDay.get(d) || byDay.set(d, []).get(d)).push(e);
   for (let i = 0; i < WEEKS * 7; i++) {
     const d = plus(start, i), s = iso(d), now = s === today, fest = festivals(s);
     const box = el('div', `day${s < today ? ' past' : d.getDay() % 6 ? '' : ' free'}${now ? ' now' : ''}${s === picked ? ' picked' : ''}`), top = el('div', 'top'), things = el('div', 'things');
@@ -1132,8 +1150,38 @@ let stood = 0, week_high = 0;
 // Scrolls so that the week of a day is the middle row.
 function toDay(s, how = smooth()) { $('c-scroll').scrollTo({ top: rowOf(s) * high() - ($('c-scroll').clientHeight - high()) / 2, behavior: how }); }
 // The month of the middle row, which the title names.
-function middle() { return plus(firstDay(), Math.floor(($('c-scroll').scrollTop + $('c-scroll').clientHeight / 2) / high()) * 7 + 3); }
-function heading() { $('c-title').textContent = middle().toLocaleDateString(LOC(), { month: 'long', year: 'numeric' }); }
+function middle() { const d = plus(firstDay(), Math.floor(($('c-scroll').scrollTop + $('c-scroll').clientHeight / 2) / high()) * 7 + 3), now = new Date(iso(new Date()) + 'T12:00'); return Math.abs(Math.round((d - now) / 864e5)) <= 3 ? now : d; }
+function heading() { $('c-title').textContent = middle().toLocaleDateString(LOC(), { month: 'long', year: 'numeric' }); money(); }
+// What came in and went out in the month that is shown, for each currency.
+const money_now = () => money();
+function money() {
+  const box = $('c-money'), m = middle(), key = iso(m).slice(0, 7), today = iso(new Date());
+  if (!box || box.dataset.of === key) return;
+  box.dataset.of = key;
+  const sums = new Map();
+  for (const e of every) {
+    if (!pay(e) || e.about || e.kind === 'ends' || e.start.slice(0, 7) !== key || e.start.slice(0, 10) > today) continue;
+    const n = parseFloat((e.amount.match(/[\d,]+(?:\.\d+)?/) || [''])[0].replace(/,/g, ''));
+    if (!n) continue;
+    const unit = e.amount.replace(/[\d,.\s]/g, '').replace('￥', '¥').replace('元', '¥'), s = sums.get(unit) || sums.set(unit, [0, 0]).get(unit);
+    s[e.kind === 'in' ? 0 : 1] += n;
+  }
+  const show = (n, u) => `${u}${n.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  box.hidden = !sums.size;
+  box.replaceChildren(el('h2', '', `Money in ${m.toLocaleDateString(LOC(), { month: 'long' })}`), ...[...sums].map(([u, [a, b]]) => { const k = el('div', 'card sums_'); k.append(el('span', '', 'Came in'), el('b', '', show(a, u)), el('span', '', 'Went out'), el('b', '', show(b, u))); return k; }));
+}
+// What takes place today and was not marked as seen yet. The number beside Calendar counts it.
+const seen_ = () => new Set(JSON.parse(localStorage.seen_events || '[]'));
+const mark_of = e => `${iso(new Date())} ${e.acct} ${e.id}`;
+function todays() {
+  const today = iso(new Date()), seen = seen_();
+  return REPEAT.all(view.events.filter(e => (mine(e) || !e.uid) && !moved(e)), today).filter(e => days(e).includes(today) && !seen.has(mark_of(e))).sort((a, b) => a.start < b.start ? -1 : 1);
+}
+function have_seen(l) {
+  const today = iso(new Date());
+  localStorage.seen_events = JSON.stringify([...[...seen_()].filter(x => x.startsWith(today)), ...l.map(mark_of)]);
+  draw();
+}
 let goal = null, calm;
 function turn(n) {
   const m = goal || middle();
@@ -1164,7 +1212,7 @@ function side() {
   const box = $('c-side'), today = iso(new Date()), note = (t, c) => el('p', c || 'small', t);
   box.replaceChildren();
   if (picked) {
-    const list = every.filter(e => days(e).includes(picked)), fest = festivals(picked), back = el('button', 'plain back-to', '‹ Coming up');
+    const day_ = every.filter(e => days(e).includes(picked)), list = [...day_.filter(e => !moved(e)), ...day_.filter(moved)], fest = festivals(picked), back = el('button', 'plain back-to', '‹ Coming up');
     back.onclick = () => pick(picked);
     box.append(back, el('h1', '', new Date(picked + 'T12:00').toLocaleDateString(LOC(), { weekday: Tongue.now === 'zh' ? 'short' : 'long', month: 'long', day: 'numeric' }) + (picked === today ? ', today' : '')));
     box.append(...list.map(e => card(e, true)));
@@ -1179,14 +1227,21 @@ function side() {
     box.append(add);
     return;
   }
+  const now_ = todays(), shown_ = new Set(now_.map(e => e.acct + e.id));
+  if (now_.length) {
+    const h = el('h2', '', 'Today');
+    if (now_.length > 1) { const b = el('button', 'plain', 'Mark all as seen'); b.onclick = () => have_seen(now_); h.append(b); }
+    box.append(h, ...now_.map(e => card(e, true)));
+  }
   // Only the next one of each series.
-  const series = new Set(), next = every.filter(e => !pay(e) && (e.end || e.start).slice(0, 10) >= today && !(e.rule && series.has(e.id)) && series.add(e.id)).slice(0, 8);
+  const series = new Set(), next = every.filter(e => !pay(e) && !(shown_.has(e.acct + e.id) && days(e).includes(today)) && (e.end || e.start).slice(0, 10) >= today && !(e.rule && series.has(e.id)) && series.add(e.id)).slice(0, 8);
   box.append(el('h2', '', 'Coming up'));
   if (!next.length) box.append(note('Nothing planned. Flights, reservations and invitations in your inbox are added by themselves.'));
   box.append(...next.map(e => card(e)));
   // Only the next one of each payment.
-  const seen = new Set(), money = every.filter(e => pay(e) && e.start >= today && !seen.has(e.acct + e.addr + e.title) && seen.add(e.acct + e.addr + e.title)).slice(0, 8);
+  const seen = new Set(), money = every.filter(e => pay(e) && !moved(e) && e.start >= today && !(shown_.has(e.acct + e.id) && e.start === today) && !seen.has(e.acct + e.addr + e.title) && seen.add(e.acct + e.addr + e.title)).slice(0, 8);
   if (money.length) box.append(el('h2', '', 'Next payments'), ...money.map(e => card(e)));
+  { const m = el('div'); m.id = 'c-money'; box.append(m); money_now(); }
   const fest = [];
   for (let i = 0; i < 90 && fest.length < 5; i++) {
     const s = iso(plus(new Date(), i));
@@ -1199,7 +1254,7 @@ function source(e) {
   if (m) read(m);
 }
 async function gone_event(e) {
-  if (!await ask(`Remove ${label(e)}?`, e.about ? 'All expected payments of this kind are taken off this calendar.' : e.rule ? 'This meeting repeats. All of them are taken off this calendar. The message stays where it is.' : 'It is taken off this calendar. The message stays where it is.', 'Remove')) return;
+  if (!await ask(`Remove ${label(e)}?`, e.about ? 'All expected payments of this kind are taken off this calendar.' : e.rule ? 'This meeting repeats. All of them are taken off this calendar.' + (e.uid ? ' The message stays where it is.' : '') : 'It is taken off this calendar.' + (e.uid ? ' The message stays where it is.' : ''), 'Remove')) return;
   try { view = await invoke('drop_event', { acct: e.acct, id: e.id }); } catch (y) { say(String(y), true); }
   draw();
 }
@@ -1241,6 +1296,7 @@ async function bubble(at, e) {
   const act = (label_, go, cls = 'soft') => { const b = el('button', cls, label_); b.onclick = () => { box.hidePopover(); go(); }; acts.append(b); };
   if (link) act(join_name(link), () => join_(link), 'go');
   if (m) act('Open message', () => read(m), link ? 'soft' : 'go');
+  if (todays().some(t => t.id === e.id && t.acct === e.acct && t.start === e.start)) act('Mark as seen', () => have_seen([e]));
   act('Remove', () => gone_event(e));
   const letter_box = el('div', 'letter_box');
   letter_box.tabIndex = 0;
@@ -1282,12 +1338,13 @@ function invited(raw, m, save) {
 function card(e, onDay) {
   const k = el('div', 'card'), links = el('div', 'links'), name_ = el('button', 'opens_', label(e));
   name_.onclick = () => bubble(name_, e);
-  k.append(name_, el('div', '', pay(e) ? (onDay ? e.about ? 'Expected date' : e.kind === 'ends' ? 'No more payments after this' : 'Payment date' : `${e.about ? 'About ' : ''}${dayName(e.start)}`) : onDay ? hours(e) : `${dayName(e.start)}, ${hours(e)}`));
+  k.append(name_, el('div', '', pay(e) ? (moved(e) ? { in: 'Money received', out: 'Money sent', billed: 'The bill came on this day' }[e.kind] || 'Paid' : onDay ? e.about ? 'Expected date' : e.kind === 'ends' ? 'No more payments after this' : 'Payment date' : `${e.about ? 'About ' : ''}${dayName(e.start)}`) : onDay ? hours(e) : `${dayName(e.start)}, ${hours(e)}`));
   if (e.about) k.append(el('div', '', `Worked out from earlier payments. The amount and the day can differ.`));
   const link = link_of(e), at_ = where_(e);
   if (at_ && !e.title.includes(at_)) k.append(el('div', '', at_));
   if (link) { const b = el('button', 'plain', join_name(link)); b.title = link; b.onclick = () => join_(link); links.append(b); }
   if (view.rows.some(m => same(m, e))) { const b = el('button', 'plain', 'Open message'); b.onclick = () => source(e); links.append(b); }
+  if (todays().some(t => t.id === e.id && t.acct === e.acct && t.start === e.start)) { const b = el('button', 'plain', 'Mark as seen'); b.title = 'Takes it out of the number beside Calendar'; b.onclick = () => have_seen([e]); links.append(b); }
   const x = el('button', 'gone_', '×');
   x.title = 'Remove';
   x.setAttribute('aria-label', `Remove ${e.title}`);
@@ -1327,6 +1384,7 @@ function draw() {
   $('users').style.setProperty('--tag', `${Math.max(40, ...[...$('users').querySelectorAll('.acct')].map(t => t.textContent.length * 7 + 12))}px`);
   $('n-inbox').textContent = shown().filter(m => m.unread).length || '';
   $('n-drafts').textContent = view.drafts.filter(mine).length || '';
+  { const n = todays().length, b = $('n-day'); b.textContent = n || ''; b.title = n ? `${n} today` : ''; }
   { const n = groups.reduce((n, g) => n + news(g).length, 0), b = $('n-groups'); b.className = n ? 'dot-new' : ''; b.textContent = ''; b.title = n ? `${n} new ${n === 1 ? 'file' : 'files'} in your groups` : ''; b.setAttribute('aria-label', b.title); }
   kinds();
   document.querySelectorAll('[data-go]').forEach(b => b.dataset.go === (AWAY[page] ? 'aside' : page) && part !== 'write' && !form ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
@@ -2071,7 +2129,7 @@ $('c-grid').onkeydown = e => {
 // A field with a day keeps it as 2027-01-05. The button in front of it shows it in words and opens a month.
 function day_field(input, name) {
   const face = el('button', 'daybox'), raw = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
-  const show = () => { const v = raw.get.call(input); face.textContent = v ? new Date(v + 'T12:00').toLocaleDateString(LOC(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : 'Choose a day'; };
+  const show = () => { const v = raw.get.call(input); face.textContent = v ? new Date(v + 'T12:00').toLocaleDateString(LOC(), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : input.id === 'new-until' ? 'No last day' : 'Choose a day'; };
   face.type = 'button';
   face.setAttribute('aria-haspopup', 'dialog');
   face.setAttribute('aria-label', name);
@@ -2120,6 +2178,7 @@ function month_of(from, day, done) {
 }
 day_field($('c-date'), 'Go to a day');
 day_field($('new-day'), 'Day');
+day_field($('new-until'), 'Until');
 day_field($('i-day'), 'Day');
 // "2pm", "930" and "9.30" are times too.
 function clock_(s) {
@@ -2137,13 +2196,22 @@ addEventListener('change', e => {
 }, true);
 addEventListener('input', e => { if (e.target.matches?.('.clock')) e.target.setCustomValidity(''); }, true);
 let dated_for = null;
-function fresh(day, g) { dated_for = g || null; $('new-form').reset(); $('new-day').value = day || iso(new Date()); $('new').showModal(); }
+function fresh(day, g) { dated_for = g || null; $('new-form').reset(); $('new-day').value = day || iso(new Date()); $('new-until').value = ''; often_(); $('new').showModal(); $('new-title').focus(); }
+const often_ = () => { $('new-last').hidden = !$('new-rule').value; };
+$('new-rule').onchange = often_;
+$('new-end').addEventListener('input', () => $('new-end').setCustomValidity(''));
 $('c-add').onclick = () => fresh(picked);
 $('new-no').onclick = () => $('new').close();
-$('new-form').onsubmit = async () => {
-  const d = $('new-day').value, a = $('new-start').value, b = $('new-end').value;
-  try { await DATES.add(dated_for, { title: $('new-title').value, start: a ? `${d}T${a}` : d, end: a && b > a ? `${d}T${b}` : null }); } catch (y) { say(String(y), true); }
+$('new-form').onsubmit = async ev => {
+  const d = $('new-day').value, a = clock_($('new-start').value) || '', b = clock_($('new-end').value) || '', r = $('new-rule').value, last = $('new-until').value;
+  const wrong = (f, t) => { ev.preventDefault(); f.setCustomValidity(t); f.reportValidity(); };
+  if (b && !a) return wrong($('new-start'), 'Write when it starts, too.');
+  if (b && b <= a) return wrong($('new-end'), 'The end has to be after the start.');
+  if (r && last && last < d) { ev.preventDefault(); return say('The last day is before the first one.', true); }
+  try { await DATES.add(dated_for, { title: $('new-title').value, start: a ? `${d}T${a}` : d, end: a && b > a ? `${d}T${b}` : null, rule: r ? r + (last ? `;UNTIL=${last.replace(/-/g, '')}` : '') : null });
+    picked = d; } catch (y) { say(String(y), true); }
   draw();
+  if (page === 'calendar') toDay(d, 'auto');
 };
 $('refresh').onclick = refresh;
 // The servers and the kind of password follow from the address.

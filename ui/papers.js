@@ -22,7 +22,7 @@ const Papers = (() => {
   const kept = new WeakMap(), watch = new MutationObserver(l => stale(l));
   function stale(l) {
     for (const m of l) {
-      if (m.attributeName === 'data-far' || m.attributeName === 'data-low') continue;
+      if (['data-far', 'data-low', 'data-even'].includes(m.attributeName)) continue;
       if (m.target === page_ && looking_) for (const n of m.addedNodes) if (n.nodeType === 1) near_.observe(n);
       if (looking_) for (const n of m.addedNodes) if (n.nodeType === 1) locks_(n);
       let e = m.target; while (e && e.parentNode !== page_) e = e.parentNode; if (e) kept.delete(e);
@@ -32,7 +32,7 @@ const Papers = (() => {
   const facts = e => kept.get(e) || kept.set(e, {}).get(e);
   const fresh_ = () => stale(watch.takeRecords());
   const loose = () => page_.childNodes.length !== page_.children.length;
-  const bare_html = h => h.includes(' data-') ? h.replace(/ data-(?:far="\d+"|low="")/g, '') : h;
+  const bare_html = h => h.includes(' data-') ? h.replace(/ data-(?:far="\d+"|low=""|even="")/g, '') : h;
   const pieces = () => { fresh_(); return loose() ? null : Array.from(page_.children, e => facts(e).html ??= bare_html(e.outerHTML)); };
   const whole = () => { const l = pieces(); return l ? l.join('') : bare_html(page_.innerHTML); };
   // The lines of a list and the cells of a table are not one word where they meet.
@@ -75,6 +75,7 @@ const Papers = (() => {
       far.push([e, `${(e.getBoundingClientRect().height * real - pad_(e)).toFixed(1)}|${/^(UL|OL|DIV|FIGURE|BLOCKQUOTE)$/.test(e.tagName) ? `;margin-top:${reach_(e)}px!important;margin-bottom:${reach_(e, true)}px!important` : ''}`]);
     }
     for (const e of near) delete e.dataset.far;
+    if (near.length) even_soon();
     for (const [e, k] of far) {
       if (!heights.has(k)) { heights.set(k, heights.size + 1); tall_.insertRule(rule_(heights.size, k.split('|'))); }
       e.dataset.far = heights.get(k);
@@ -104,42 +105,81 @@ const Papers = (() => {
     }
     return out.map(([a, z]) => [(a - top) * unit, (z - a) * unit]);
   }
-  // ---- The room between selected lines. WebKit only fills it at 100%, so at other sizes strips of the same color close it, for the blocks in sight.
+  // ---- Justified lines. Where the spaces of a paragraph are kept, WebKit leaves a line short that breaks at something else than a space, such as before an equation or in a long address. Word stretches it.
+  // So a paragraph with such a line is set with plain spaces, as long as none of its spaces would be lost by that. The mark for it is not saved, and it is off at the moment text goes in, as WebKit would write other spaces then.
+  let evening = 0;
+  const even_soon = () => { if (!evening) evening = requestAnimationFrame(() => { evening = 0; even_(); }); };
+  const lax_ = () => { const s = getSelection(); if (!s.rangeCount || !page_.contains(s.anchorNode)) return; const r = s.getRangeAt(0); for (const b of page_.querySelectorAll('[data-even]')) if (r.intersectsNode(b) || b.nextElementSibling && r.intersectsNode(b.nextElementSibling) || b.previousElementSibling && r.intersectsNode(b.previousElementSibling)) { delete b.dataset.even; for (let e = b; e; e = e.parentNode === page_ ? null : e.parentNode) if (e.parentNode === page_) delete facts(e).even; } };
+  const exec_ = (...a) => { lax_(); if (/^(delete|forwardDelete|insert\w+)$/.test(a[0]) && whole_() === 'done' && /elete$/.test(a[0])) return true; return document.execCommand(...a); };
+  const spaced_ = b => { let t = ''; const w = document.createTreeWalker(b, 5, n => n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT : n.matches(FIXED + ',br,img') ? (t += '', NodeFilter.FILTER_ACCEPT) : NodeFilter.FILTER_SKIP); for (let n = w.nextNode(); n;) { if (n.nodeType === 3) { t += n.data; n = w.nextNode(); } else { if (n.getClientRects().length) t += 'x'; let e = n; while (e && e !== b && !e.nextSibling) e = e.parentNode; if (!e || e === b) break; const f = n; do n = w.nextNode(); while (n && f.contains(n)); } } return /^[ \u200b]* |  | $|[\n\t]/.test(t); };
+  function even_() {
+    if (!doc) return;
+    fresh_();
+    const key_ = `${page_.offsetWidth} ${page_.style.zoom}${page_.style.fontFamily}${page_.style.fontSize}${marks_}${final_}`, l = [];
+    for (const e of page_.children) {
+      if (e.dataset.far) continue;
+      const f = facts(e);
+      if (f.even === key_) continue;
+      f.even = key_;
+      for (const b of e.matches('p,li') ? [e] : e.querySelectorAll('p,li')) if (b.firstChild && getComputedStyle(b).textAlign === 'justify') l.push(b);
+    }
+    if (!l.length) return;
+    for (const b of l) delete b.dataset.even;
+    const short = l.filter(b => {
+      const r = document.createRange(), q = [], w = b.getBoundingClientRect();
+      r.selectNodeContents(b);
+      for (const c of r.getClientRects()) { if (c.height < 2 || !c.width) continue; const e = q.at(-1); if (e && (c.top + c.bottom) / 2 < e[0]) { e[0] = Math.max(e[0], c.bottom); e[1] = Math.max(e[1], c.right); } else q.push([c.bottom, c.right]); }
+      // The right edge is where the other lines end.
+      const edge = Math.min(w.right, Math.max(...q.map(x => x[1])));
+      return q.length > 1 && q.slice(0, -1).some(x => edge - x[1] > 2) && !spaced_(b);
+    });
+    for (const b of short) b.dataset.even = '';
+  }
+  new ResizeObserver(even_soon).observe(page_);
+  // ---- What is selected, in one even color. The engines leave white strips between lines, around equations and raised numbers, each in its own way. So their own color is off in the page, and the lines in sight are shaded here.
   let filling = 0;
   const fill_soon = () => { if (!filling) filling = requestAnimationFrame(() => { filling = 0; fill_(); }); };
   function fill_() {
     const box = $('p-fill'), s = getSelection(), out = [];
-    if (doc && !s.isCollapsed && s.rangeCount && page_.style.zoom !== '1' && page_.contains(s.anchorNode) && page_.contains(s.focusNode)) {
+    if (doc && !s.isCollapsed && s.rangeCount && page_.contains(s.anchorNode) && page_.contains(s.focusNode)) {
       const sel = s.getRangeAt(0), view = $('p-scroll').getBoundingClientRect(), at = box.getBoundingClientRect(), all = page_.children, px = devicePixelRatio || 1;
       // WebKit gives places inside the zoomed page in the units of that page.
       const k = Math.abs(page_.getBoundingClientRect().width / page_.offsetWidth - 1) < .01 ? +page_.style.zoom || 1 : 1;
       let a = 0, z = all.length;
       while (a < z) { const m = (a + z) >> 1; if (all[m].getBoundingClientRect().bottom * k < view.top) a = m + 1; else z = m; }
       // Parts of one line are put together: a raised number does not start a line of its own.
-      const rows = r => { const l = []; for (const q of r.getClientRects()) { if (q.height < 2 || !q.width) continue; const c = { top: q.top * k, bottom: q.bottom * k, left: q.left * k, right: q.right * k }, e = l.at(-1); if (e && (c.top + c.bottom) / 2 < e[1]) { e[0] = Math.min(e[0], c.top); e[1] = Math.max(e[1], c.bottom); e[2] = Math.min(e[2], c.left); e[3] = Math.max(e[3], c.right); } else l.push([c.top, c.bottom, c.left, c.right]); } return l; };
+      const rows = r => { const l = []; for (const q of r.getClientRects()) { if (q.height < 2 || !q.width) continue; const c = { top: q.top * k, bottom: q.bottom * k, left: q.left * k, right: q.right * k }, e = l.at(-1); if (e && ((c.top + c.bottom) / 2 < e[1] || c.bottom <= e[1])) { e[0] = Math.min(e[0], c.top); e[1] = Math.max(e[1], c.bottom); e[2] = Math.min(e[2], c.left); e[3] = Math.max(e[3], c.right); } else l.push([c.top, c.bottom, c.left, c.right]); } return l; };
+      const to = n => Math.round(n * px) / px, paint = (x0, y0, x1, y1) => {
+        const e = document.createElement('i'), x = to(x0 - at.left), y = to(y0 - at.top);
+        e.style.cssText = `left:${x}px;top:${y}px;width:${to(x1 - at.left) - x}px;height:${to(y1 - at.top) - y}px`;
+        out.push(e);
+      };
+      const inside = e => { const n = [...e.parentNode.childNodes].indexOf(e); return sel.comparePoint(e.parentNode, n) >= 0 && sel.comparePoint(e.parentNode, n + 1) <= 0; };
       for (; a < all.length && all[a].getBoundingClientRect().top * k < view.bottom; a++) {
         if (!sel.intersectsNode(all[a])) continue;
         const q = 'p,li,h1,h2,h3,h4,figcaption,td,th,blockquote,.ref';
         for (const b of all[a].matches(q) ? [all[a]] : all[a].querySelectorAll(q)) {
-          if (!sel.intersectsNode(b) || b.querySelector('p,li,.ref,.brk,.eq.wide')) continue;
+          if (!sel.intersectsNode(b) || b.querySelector('p,li,.ref,.brk')) continue;
+          const o = b.getBoundingClientRect();
+          if (o.bottom * k < view.top || o.top * k > view.bottom) continue;
           const r = document.createRange();
           r.selectNodeContents(b);
-          const whole = rows(r);
-          if (whole.length < 2) continue;
-          if (sel.comparePoint(b, 0) > 0) continue;
-          if (r.compareBoundaryPoints(Range.START_TO_START, sel) < 0) r.setStart(sel.startContainer, sel.startOffset);
-          if (r.compareBoundaryPoints(Range.END_TO_END, sel) > 0) r.setEnd(sel.endContainer, sel.endOffset);
-          for (const [top, low, left, right] of rows(r)) {
-            const mid = (top + low) / 2, i = whole.findIndex(w => mid > w[0] && mid < w[1]), y = i > 0 ? whole[i - 1][1] : top;
-            if (top - y < .2) continue;
-            const e = document.createElement('i'), y0 = Math.floor((y - at.top) * px) / px, x0 = left - at.left;
-            e.style.cssText = `left:${x0}px;top:${y0}px;width:${right - left}px;height:${Math.ceil((top - at.top) * px) / px - y0}px`;
-            out.push(e);
-          }
+          const whole = rows(r), starts = r.compareBoundaryPoints(Range.START_TO_START, sel) < 0, ends = r.compareBoundaryPoints(Range.END_TO_END, sel) > 0;
+          if (b.querySelector('.eq.wide')) { if ([...b.querySelectorAll('.eq.wide')].every(inside)) paint(o.left * k, o.top * k, o.right * k, o.bottom * k); continue; }
+          if (!whole.length) { if (!starts && !ends) paint(o.left * k, o.top * k, o.left * k + 6, o.bottom * k); continue; }
+          if (starts) r.setStart(sel.startContainer, sel.startOffset);
+          if (ends) r.setEnd(sel.endContainer, sel.endOffset);
+          const mine = rows(r), left = Math.min(...whole.map(w => w[2])), right = b.matches('td,th') ? Math.max(...whole.map(w => w[3])) : o.right * k;
+          const of = w => { const mid = (w[0] + w[1]) / 2, i = whole.findIndex(v => mid > v[0] && mid < v[1]); return i < 0 ? whole.length - 1 : i; };
+          if (!mine.length) continue;
+          const from = of(mine[0]), last = of(mine.at(-1));
+          for (let i = from; i <= last; i++) paint(i === from ? mine[0][2] : left, i ? whole[i - 1][1] : whole[0][0], i === last ? Math.min(mine.at(-1)[3], o.right * k) : right, whole[i][1]);
         }
+        for (const g of all[a].matches('img') ? [all[a]] : all[a].querySelectorAll('img')) if (inside(g)) { const o = g.getBoundingClientRect(); paint(o.left * k, o.top * k, o.right * k, o.bottom * k); }
       }
     }
     if (out.length || box.firstChild) box.replaceChildren(...out);
+    page_.classList.toggle('picked_', !!out.length);
   }
   document.addEventListener('selectionchange', fill_soon);
   $('p-scroll').addEventListener('scroll', () => { if (!getSelection().isCollapsed) fill_soon(); }, { passive: true });
@@ -882,6 +922,8 @@ const Papers = (() => {
     // On a phone the text runs over the whole width of the screen in a size that can be read. The page keeps its own size in the file.
     const [w, a, b] = small_() ? [Math.max(280, $('p-scroll').clientWidth || innerWidth), 20, 20] : doc.sheet?.page || (l.page === 'letter' ? [816, 96, 96] : [794, 76, 76]);
     Object.assign(page_.style, { width: `${w}px`, paddingLeft: `${a}px`, paddingRight: `${b}px` });
+    // A page is never shorter than its sheet of paper, so that a new text can be scrolled like any other.
+    page_.style.setProperty('--sheet', `${Math.round(w * (l.page === 'letter' ? 11 / 8.5 : 297 / 210))}px`);
     mode();
     zoom();
     count_();
@@ -1290,6 +1332,7 @@ const Papers = (() => {
   let unsaved_at = 0;
   function save_soon() { unsaved_at ||= Date.now(); clearTimeout(saving_); saving_ = setTimeout(save, Math.max(0, Math.min(1200, unsaved_at + 10000 - Date.now()))); }
   function touched() {
+    even_soon();
     dirty = changedNow = true;
     if (!composing) bare_();
     refind_();
@@ -1336,15 +1379,25 @@ const Papers = (() => {
     if (same_ || composing) return marks_of();
     const to = new Map(), keys = new Set([...now_, ...known_].map(x => `${x.kind}|${x.series ?? ''}`));
     // A caption that is just being changed by hand is left alone until it reads as one again.
-    if (!first && known_.some(x => x.el.isConnected && x.el.textContent.trim() && !now_.some(y => y.el === x.el))) return marks_of();
+    if (!first && known_.some(x => x.el.isConnected && !x.el.closest('del') && x.el.textContent.trim() && !now_.some(y => y.el === x.el))) return marks_of();
     for (const x of now_) if (x.series === null) { const l = known_.filter(y => y.kind === x.kind && y.form); x.series = !doc.main && l.some(y => !y.series) ? '' : l.find(y => !NUMBERS.custom(y.series))?.series ?? ''; }
     for (const k of keys) {
       const cur = now_.filter(x => NUMBERS.key(x) === k), was = known_.filter(x => NUMBERS.key(x) === k), old = new Map();
       // Numbers that do not simply count up were chosen by somebody and stay.
       const plain = was.every((x, i) => x.n === i + 1);
       if (first || !plain) { let top = Math.max(0, ...cur.map(x => x.n)); for (const x of cur) if (!x.n) NUMBERS.set(x, ++top); continue; }
-      for (const x of was) old.set(cur.find(y => y.el === x.el) || cur.find(y => !was.some(z => z.el === y.el) && body_(y) === body_(x)), x);
-      for (const x of was) if (![...old].some(([y, z]) => y && z === x)) to.set(`${k}|${x.n}`, 0);
+      const free = y => !old.has(y) && !was.some(z => z.el === y.el), put = (y, x) => y && old.set(y, x);
+      for (const x of was) put(cur.find(y => y.el === x.el) || cur.find(y => free(y) && body_(y) === body_(x)), x);
+      // What was changed in its place, such as an equation that was edited, is still the same one: it stands between the same neighbors.
+      const met = () => was.map(x => cur.findIndex(y => old.get(y) === x));
+      for (let i = 0, at_ = met(); i < was.length; i++) {
+        if (at_[i] >= 0) continue;
+        let j = i; while (j < was.length && at_[j] < 0) j++;
+        const a = i ? at_[i - 1] + 1 : 0, z = j < was.length ? at_[j] : cur.length;
+        if (z - a === j - i && cur.slice(a, z).every(free)) for (let k = i; k < j; k++) put(cur[a + k - i], was[k]);
+        i = j;
+      }
+      for (const x of was) if (![...old.values()].includes(x)) to.set(`${k}|${x.n}`, 0);
       cur.forEach((x, i) => { const o = old.get(x); if (o && o.n !== i + 1) to.set(`${k}|${o.n}`, i + 1); });
       // A number typed by hand into a caption that was there before is the person's choice.
       if (cur.some(x => { const o = old.get(x); return o && x.n && x.n !== o.n; })) continue;
@@ -1353,12 +1406,15 @@ const Papers = (() => {
     if (!first) {
       // Names of a figure that was taken out show a question mark. When it is put in again, for example further down, they get its new number.
       const missing = known_.filter(x => to.get(`${NUMBERS.key(x)}|${x.n}`) === 0);
-      if (missing.length) { const l = NUMBERS.names(page_, facts); for (const x of missing) lost_.push({ body: body_(x), rest: x.rest, places: l.filter(r => r.kind === x.kind && r.series === (x.series || '') && r.n === x.n && !r.gone).map(r => r.range.cloneRange()) }); }
+      if (missing.length) { const l = NUMBERS.names(page_, facts); for (const x of missing) lost_.push({ body: body_(x), rest: x.rest, eq: x.kind === 'eq' && `${NUMBERS.key(x)}|${x.n}`, of: known_.filter(y => NUMBERS.key(y) === NUMBERS.key(x)).length, places: l.filter(r => r.kind === x.kind && r.series === (x.series || '') && r.n === x.n && !r.gone).map(r => r.range.cloneRange()) }); }
       if (to.size) NUMBERS.rename(page_, to, facts);
       fresh_();
       now_ = NUMBERS.items(page_, facts);
       for (const x of now_) {
-        const i = lost_.findIndex(l => l.rest && l.body === body_(x) && !known_.some(k => k.el === x.el));
+        if (known_.some(k => k.el === x.el)) continue;
+        let i = lost_.findIndex(l => l.rest && l.body === body_(x));
+        // An equation that was deleted and written anew in the same place.
+        if (i < 0) i = lost_.findIndex(l => l.eq === `${NUMBERS.key(x)}|${x.n}` && l.of === now_.filter(y => NUMBERS.key(y) === NUMBERS.key(x)).length);
         if (i < 0) continue;
         for (const g of lost_[i].places) { const n = g.startContainer; if (!n.isConnected) continue; const e = (n.nodeType === 3 ? n.parentElement : n).closest('p,li,h2,h3,h4,figcaption,td'); const m = e && NUMBERS.names(page_).find(r => r.el === e && !r.n && r.kind === x.kind && r.range.compareBoundaryPoints(Range.START_TO_START, g) === 0); if (m) put_name(m, x.n); }
         lost_.splice(i, 1);
@@ -1554,6 +1610,17 @@ const Papers = (() => {
     if (!getSelection().isCollapsed) return;
     const r = find_name(e.clientX, e.clientY);
     if (!r) return;
+    // A name that lost its number can be given one again.
+    if (!r.n) {
+      const at = pointed_(e), l = known_.filter(x => x.kind === r.kind && x.n && (x.series || '') === r.series);
+      return put_go(e, l.length ? 'Choose the number…' : 'This number is missing', l.length ? () => menu(at, 'Refer to', l.map((x, i) => [String(i), ref_text(x), short_rest(x)]), '', i => {
+        if (!r.el.isConnected) return;
+        mark(true);
+        put_name(r, l[+i].n);
+        touched();
+        renumber();
+      }) : null);
+    }
     const mine_ = own_item(r);
     if (!mine_ && r.series && doc.supp?.length) {
       const hit = await in_supp(r);
@@ -1583,6 +1650,22 @@ const Papers = (() => {
     if (x.series === 'S' && (doc.look.family === 'Nature' || used.some(r => /^Supp/i.test(r.word)))) return `Supplementary ${w} ${x.n}`;
     return `${w} ${x.series || ''}${x.n}`;
   }
+  // Several at once: "equations (1)–(3)", "Figs. 1, 2 and 5". Those of other series follow with their own name.
+  function refs_text(l) {
+    if (l.length === 1) return ref_text(l[0]);
+    const by = new Map();
+    for (const x of l) by.set(x.series || '', [...(by.get(x.series || '') || []), x]);
+    return [...by.values()].map(g => {
+      g.sort((a, b) => a.n - b.n);
+      if (g.length === 1) return ref_text(g[0]);
+      const one = ref_text(g[0]), tail = one.match(/\S+$/)[0], word = one.slice(0, -tail.length).trim(), no = n => tail.replace(/\d+/, n), parts = [];
+      for (let i = 0; i < g.length; i++) { let j = i; while (g[j + 1]?.n === g[j].n + 1) j++; if (j - i > 1) parts.push(`${no(g[i].n)}–${no(g[j].n)}`); else for (let k = i; k <= j; k++) parts.push(no(g[k].n)); i = j; }
+      return `${/\.$/.test(word) ? word.slice(0, -1) + 's.' : /[a-z]$/i.test(word) ? word + 's' : word} ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`;
+    }).join(' and ');
+  }
+  const tied_ = s => s.replace(/ (?=\(?S?\d+\)?(?:[–,]|$| and))/, '\u00a0');
+  const short_rest = x => { const t = x.rest.replace(/\s+/g, ' ').trim(); return t.length > 46 ? t.slice(0, 45) + '…' : t; };
+  const pointed_ = e => ({ getBoundingClientRect: () => new DOMRect(e.clientX, e.clientY, 1, 1), closest: () => null, focus: () => page_.focus({ preventScroll: true }), dataset: {} });
   // First what it is, then which one.
   async function name_menu() {
     renumber();
@@ -1593,18 +1676,40 @@ const Papers = (() => {
     const which = k => {
       const order = [...new Set(['', 'E', 'S', ...of(k).map(x => x.series || '')])], list = [];
       for (const s of order) { const l = of(k).filter(x => (x.series || '') === s).sort((a, b) => a.n - b.n); if (l.length) list.push(...(list.length ? [null] : []), ...l); }
-      const short = x => { const t = x.rest.replace(/\s+/g, ' ').trim(); return t.length > 46 ? t.slice(0, 45) + '…' : t; };
-      menu($('p-insert'), `Which ${kinds.find(x => x[0] === k)[1].toLowerCase()}?`, list.map((x, i) => x && [String(i), ref_text(x), short(x)]), '', i => {
+      menu($('p-insert'), `Which ${kinds.find(x => x[0] === k)[1].toLowerCase()}?`, list.map((x, i) => x && [String(i), ref_text(x), short_rest(x)]), '', i => put_refs([list[+i]]));
+      several_(list.filter(Boolean));
+    };
+    const put_refs = l => {
         to_spot();
         back_();
         mark(true);
         // A space goes in where the name would stick to the words around it.
         const r = caret?.cloneRange(), b = blockAt(), side_ = end => { const q = document.createRange(); q.selectNodeContents(b); end ? q.setStart(r.endContainer, r.endOffset) : q.setEnd(r.startContainer, r.startOffset); return q.toString().replace(/\u200b/g, ''); };
-        const t = (r && /[^\s([{\u2013/-]$/.test(side_()) ? ' ' : '') + ref_text(list[+i]).replace(' ', '\u00a0') + (r && /^[\p{L}\d]/u.test(side_(true)) ? ' ' : '');
+        const t = (r && /[^\s([{\u2013/-]$/.test(side_()) ? ' ' : '') + tied_(refs_text(l)) + (r && /^[\p{L}\d]/u.test(side_(true)) ? ' ' : '');
         if (doc.track) { cut_(); typed_(t); } else place_(safe(t));
         touched();
         renumber();
+    };
+    // A press ticks a line, so that several can be named in one place. Two presses, or Enter, name that one at once.
+    const several_ = all => {
+      const box = $('menu'), rows = [...box.querySelectorAll('button')], on = new Set();
+      if (rows.length < 2) return;
+      const foot = el('div', 'refs_'), go = el('button', 'go_');
+      go.type = 'button';
+      go.onclick = () => { box.hidePopover(); put_refs(all.filter(x => on.has(x))); };
+      go.textContent = 'Insert';
+      go.disabled = true;
+      foot.append(go);
+      rows.forEach((b, i) => {
+        const t = el('i', 'check_'), one = b.onclick, flip = () => { on.has(all[i]) ? on.delete(all[i]) : on.add(all[i]); b.setAttribute('aria-checked', on.has(all[i])); go.disabled = !on.size; go.textContent = on.size ? `Insert ${refs_text(all.filter(x => on.has(x)))}` : 'Insert'; };
+        b.setAttribute('role', 'menuitemcheckbox');
+        b.prepend(t);
+        b.onclick = flip;
+        b.ondblclick = one;
+        b.addEventListener('keydown', e => { if (e.key === ' ') { e.preventDefault(); flip(); } else if (e.key === 'Enter') { e.preventDefault(); on.size ? go.click() : one(); } });
       });
+      box.append(foot);
+      place_at(box, $('p-insert'));
     };
     if (kinds.length === 1) return which(kinds[0][0]);
     menu($('p-insert'), 'Refer to', kinds.map(([k, one, many]) => [k, `${one}…`, `${of(k).length} ${of(k).length === 1 ? one.toLowerCase() : many}`]), '', k => setTimeout(which, 0, k));
@@ -1616,7 +1721,7 @@ const Papers = (() => {
     // Each kind is shown with the name that the next one would get.
     const line = s => { const n = known_.filter(x => x.kind === kind && x.own !== num && (doc.main ? series_of(x) === s : (x.series || '') === s)).length; return label_(kind, n + 1, s).replace(/\s*[|.:]?\s*$/, ''); };
     const name = s => ({ '': 'Main text', E: 'Extended Data', S: 'Supplementary' })[s] || s;
-    menu(from, kind === 'tab' ? 'Kind of table' : 'Kind of figure', [...[...new Set([first, 'E', 'S'])].map(s => ['=' + s, name(s), line(s)]), ...own.map(s => ['=' + s, s, line(s)]), null, ['+', 'Another name…', kind === 'tab' ? 'Such as Appendix Table' : 'Such as Scheme or Appendix Fig.']], now_ === null ? '' : '=' + now_, k => k === '+' ? setTimeout(own_name, 0, kind, pick) : setTimeout(pick, 0, k.slice(1)));
+    menu(from, kind === 'tab' ? 'Kind of table' : 'Kind of figure', [...[...new Set([first, 'E', 'S'])].map(s => ['=' + s, name(s), line(s)]), ...own.map(s => ['=' + s, s, line(s)]), null, ['+', 'Another name…', kind === 'tab' ? 'Such as Appendix Table' : 'Such as Scheme or Appendix Fig.'], ...(num && may_move(item_at(num)) ? [['>', 'Move to the supplement', 'The text follows with its new number']] : [])], now_ === null ? '' : '=' + now_, k => k === '>' ? setTimeout(to_supp, 0, num) : k === '+' ? setTimeout(own_name, 0, kind, pick) : setTimeout(pick, 0, k.slice(1)));
   }
   function own_name(kind, pick) {
     const d = $('seried'), i = $('y-name'), read = () => i.value.replace(/\s+/g, ' ').replace(/\s*\d+\s*[.:|]?$/, '').trim();
@@ -1645,20 +1750,35 @@ const Papers = (() => {
     d.showModal();
     i.focus();
   }
+  // While a figure changes its name, the places in the text that name it hold a sign. The next one of a list, as in "Figs. 3 and 4", gets a name of its own.
+  const HOLD = '\uE001';
+  function hold_names(is) {
+    const by = new Map();
+    for (const r of NUMBERS.names(page_, facts)) if (!r.gone) by.set(r.el, [...(by.get(r.el) || []), r]);
+    for (const [e, l] of by) {
+      l.sort((a, b) => a.a - b.a);
+      const hit = l.map(is), next = (i, j) => l[j] && l[j].word === l[i].word && l[j].a - l[i].z < 8 && !/fig|tab|eq/i.test(NUMBERS.read(e).text.slice(l[j].a, l[j].from));
+      if (!hit.includes(true)) continue;
+      for (let i = l.length - 1; i >= 0; i--) {
+        if (hit[i]) NUMBERS.put(NUMBERS.read(e), l[i].a, l[i].z, HOLD + l[i].part);
+        else if (i && hit[i - 1] && next(i - 1, i)) { const t = NUMBERS.read(e).text.slice(l[i].a, l[i].z); NUMBERS.put(NUMBERS.read(e), l[i].a, l[i].z, `${l[i].word.replace(/s(\.?)$/i, '$1')}\u00a0${t}`); }
+      }
+    }
+  }
+  function give_names(t) {
+    const w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) if (n.data.includes(HOLD)) n.data = n.data.replaceAll(HOLD, t);
+  }
   // A figure moves to another series. The places in the text that name it follow.
   function change_series(num, s) {
-    const x = known_.find(x => x.own === num), HOLD = '\uE001';
+    const x = known_.find(x => x.own === num);
     mark(true);
-    if (x) {
-      const by = new Map();
-      for (const r of NUMBERS.names(page_, facts)) if (!r.gone && r.kind === x.kind && r.n === x.n && own_item(r) === x && r.from > r.a && !r.part) by.set(r.el, [...(by.get(r.el) || []), r]);
-      for (const [e, l] of by) for (const r of l.sort((a, b) => b.a - a.a)) NUMBERS.put(NUMBERS.read(e), r.a, r.z, HOLD);
-    }
+    if (x) hold_names(r => r.kind === x.kind && r.n === x.n && own_item(r) === x);
     num.dataset.series = s;
     num.textContent = '';
     renumber();
-    const y = known_.find(x => x.own === num), w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT);
-    for (let n; (n = w.nextNode());) if (n.data.includes(HOLD)) n.data = n.data.replaceAll(HOLD, y ? ref_text(y).replace(' ', '\u00a0') : '?');
+    const y = known_.find(x => x.own === num);
+    give_names(y ? ref_text(y).replace(' ', '\u00a0') : '?');
     touched();
     renumber();
   }
@@ -1723,11 +1843,101 @@ const Papers = (() => {
         if (k.startsWith('o:')) return beside(k.slice(2));
         if (k === 'word') return choose_word('supp');
         if (k === 'close') return beside(null);
-        if (k === 'new') { const id = crypto.randomUUID(); await invoke('paper_save', { kind: 'papers', doc: { id, kind: 'paper', refs: {}, changed: now(), track: false, template: doc.template, look: { ...doc.look, numbered: false }, folder: doc.folder, title: 'Supplementary materials', html: '<h1>Supplementary materials</h1><p><br></p>', ...(await own_supp()) } }); await lists(); await bind_(id); return beside(id); }
+        if (k === 'new') return beside(await new_supp());
         if (k === 'pick') { const free = list.filter(p => p.id !== doc.id && !(doc.supp || []).includes(p.id)); if (!free.length) return say('There is no other document in Papers yet.'); return setTimeout(() => menu($('p-supp'), 'Add as a supplement', free.slice(0, 20).map(p => [p.id, named_(p) + apart(p)]), '', async id => { try { await bind_(id); beside(id); } catch (e) { say(String(e), true); } })); }
         setTimeout(() => menu($('p-supp'), 'Take off this paper', l.map(p => [p.id, named_(p), 'The document stays in Papers']), '', async id => { try { if (beside_id === id) await beside(null); const { d } = await peek(id); delete d.main; await put_paper(d); doc.supp = doc.supp.filter(x => x !== id); dirty = true; await save(); await lists(); } catch (e) { say(String(e), true); } }));
       } catch (e) { say(String(e), true); }
     });
+  }
+  // ---- A figure or table moves to the supplement. The text of the paper names it by its number there.
+  // The blocks that belong to an item: a figure with its caption, or a caption and the picture or table beside it.
+  function set_of_(x) {
+    const f = x.el.closest('figure');
+    if (f) return [f];
+    let c = x.el; while (c.parentElement && c.parentElement !== page_) c = c.parentElement;
+    const is = e => e && !known_.some(y => y !== x && e.contains(y.el)) && (x.kind === 'tab' ? e.matches('table') || e.querySelector('table') : e.querySelector('img')), a = c.previousElementSibling, b = c.nextElementSibling, l = x.kind === 'tab' ? [b, a] : [a, b], o = l.find(is);
+    return is(c) ? [c] : o ? (o === a ? [o, c] : [c, o]) : null;
+  }
+  const item_at = e => known_.find(x => x.kind !== 'eq' && set_of_(x)?.some(b => b.contains(e)));
+  const may_move = x => !!x && !!x.n && !BESIDE && !WEB && !loose_ && !final_ && !doc.main && !doc.shared && !!set_of_(x);
+  async function new_supp() {
+    const id = crypto.randomUUID();
+    await invoke('paper_save', { kind: 'papers', doc: { id, kind: 'paper', refs: {}, changed: now(), track: false, template: doc.template, look: { ...doc.look, numbered: false }, folder: doc.folder, title: 'Supplementary materials', html: '<h1>Supplementary materials</h1><p><br></p>', ...(await own_supp()) } });
+    await lists();
+    await bind_(id);
+    return id;
+  }
+  async function to_supp(e) {
+    try {
+      renumber();
+      if (!may_move(item_at(e))) return;
+      const here = doc.id;
+      if (!beside_id) await beside(doc.supp?.[0] || await new_supp());
+      const far = beside_id && frame_()?.Papers, x = item_at(e), l = x && set_of_(x);
+      if (!far?.receive || !l || doc.id !== here) return say('The supplement could not be opened.', true);
+      const box = el('div'), refs = {};
+      box.append(...l.map(b => b.cloneNode(true)));
+      box.querySelectorAll('del').forEach(d => d.remove());
+      box.querySelectorAll('ins').forEach(i => i.replaceWith(...i.childNodes));
+      for (const c of box.querySelectorAll('.cite')) for (const k of (c.dataset.keys || '').split(' ')) if (doc.refs?.[k]) refs[k] = doc.refs[k];
+      const y = far.receive(JSON.parse(JSON.stringify({ html: bare_html(box.innerHTML), refs, from: here })));
+      if (!y) return say('The supplement could not take it.', true);
+      mark(true);
+      hold_names(r => r.kind === x.kind && r.n === x.n && own_item(r) === x);
+      const by = l.at(-1).nextElementSibling || l[0].previousElementSibling;
+      l.forEach(b => b.remove());
+      if (!page_.firstElementChild) page_.append(Object.assign(el('p'), { innerHTML: '<br>' }));
+      else if (by) getSelection().collapse(by, 0);
+      give_names(tied_(ref_text(y)));
+      touched();
+      renumber();
+      panel();
+      say(`Moved to the supplement as ${ref_text(y)}. The text follows.`);
+    } catch (e) { say(String(e), true); }
+  }
+  // In the supplement: blocks from the paper go to its end, before the references.
+  function receive_(piece) {
+    const list = piece_(piece);
+    if (!list.length) return null;
+    mark(true);
+    const r = page_.querySelector(':scope>.refs');
+    let p = r ? r.previousElementSibling : page_.lastElementChild;
+    if (r && p?.matches('h2,h3')) p = p.previousElementSibling;
+    if (!p || !p.matches('p') || !empty_(p)) { const n = el('p'); n.append(el('br')); p ? p.after(n) : page_.prepend(n); p = n; }
+    getSelection().collapse(p, 0);
+    lay_in(list);
+    as_supp_(list);
+    DOCX.signs(page_);
+    marks();
+    touched();
+    renumber();
+    panel();
+    const x = known_.find(x => x.kind !== 'eq' && list.some(b => b.contains(x.el))) || known_.filter(x => x.kind !== 'eq').at(-1);
+    if (x) jump(x);
+    return x && { kind: x.kind, series: series_of(x), n: x.n, rest: x.rest };
+  }
+  // A figure of the paper is a supplementary one in the supplement.
+  function as_supp_(list) {
+    if (!doc.main) return;
+    for (const b of list) for (const e of b.matches('p,figcaption') ? [b] : b.querySelectorAll('p,figcaption')) {
+      const c = NUMBERS.caption(e);
+      if (!c || c.series) continue;
+      if (c.own) { c.own.dataset.series = 'S'; c.own.textContent = ''; }
+      else NUMBERS.put(NUMBERS.read(e), 0, c.to, label_(c.kind, c.n || 1, 'S').replace(/\s*[|.:]?\s*$/, ''));
+    }
+  }
+  // What was cut out of the paper and put into the supplement: the places that lost their number get the new name.
+  function found_(y) {
+    renumber();
+    const i = lost_.findIndex(l => l.rest && l.body === body_(y));
+    if (i < 0) return;
+    const at = lost_[i].places.filter(g => g.startContainer.isConnected);
+    lost_.splice(i, 1);
+    if (!at.length) return;
+    hold_names(r => !r.n && r.kind === y.kind && at.some(g => r.range.compareBoundaryPoints(Range.START_TO_START, g) === 0));
+    give_names(tied_(ref_text(y)));
+    touched();
+    renumber();
   }
   // The right half holds the same editor again, in a frame, so that the supplement can be changed too.
   async function beside(id) {
@@ -2592,7 +2802,51 @@ const Papers = (() => {
     return true;
   }
   const cut_ = () => { const s = getSelection(); if (s.isCollapsed) return; const r = s.getRangeAt(0).cloneRange(); strike_(r); s.collapse(r.endContainer, r.endOffset); const d = (s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode).closest('del'); if (d && page_.contains(d)) { const t = document.createTextNode('\u200b'); d.after(t); s.collapse(t, 1); } };
+  // ---- An equation on a line of its own. WebKit does not know how to delete beside one: it joins the paragraphs around it and takes other equations with it.
+  const para_ = n => (n.nodeType === 3 ? n.parentElement : n).closest('p,li,h1,h2,h3,h4,td,th,figcaption');
+  const bare_eq = b => { const q = b?.matches('p') && b.querySelector('.eq.wide'); if (!q || b.querySelector('img') || b.querySelectorAll('.eq').length > 1) return null; const r = document.createRange(); r.setStart(b, 0); r.setEndBefore(q); let t = r.toString(); r.setStartAfter(q); r.setEnd(b, b.childNodes.length); t += r.toString(); return t.replace(/[\u200b\s]/g, '') ? null : q; };
+  const vacant_ = b => b.matches('p') && !b.textContent.replace(/[\u200b\s]/g, '') && !b.querySelector('img,.eq,.cite,.raw,table');
+  const clear_eq = (b, q) => { q.remove(); if (!b.textContent.replace(/\u200b/g, '') && !b.querySelector('br')) b.append(el('br')); getSelection().collapse(b, 0); };
+  // Selected text that begins or ends at such an equation is made ready for WebKit. 'done': the equation was all there was.
+  function whole_() {
+    const s = getSelection();
+    if (!s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode)) return '';
+    const r = s.getRangeAt(0), from = r.startContainer === page_ ? page_.children[r.startOffset] : para_(r.startContainer), to = r.endContainer === page_ ? page_.children[r.endOffset - 1] : para_(r.endContainer);
+    if (!from || !to) return '';
+    const a = bare_eq(from), z = bare_eq(to), has = q => r.intersectsNode(q);
+    if (from === to) { if (!a || !has(a)) return ''; clear_eq(from, a); return 'done'; }
+    if (!a && !z) return '';
+    const n = document.createRange(), put = q => { const t = document.createTextNode('\u200b'); q.replaceWith(t); return t; };
+    n.setStart(r.startContainer, r.startOffset); n.setEnd(r.endContainer, r.endOffset);
+    const in_a = a && has(a), in_z = z && has(z);
+    if (a) { if (in_a) n.setStart(put(a), 0); else if (from.nextElementSibling) n.setStart(from.nextElementSibling, 0); }
+    if (z) { if (in_z) n.setEnd(put(z), 1); else if (to.previousElementSibling) n.setEnd(to.previousElementSibling, to.previousElementSibling.childNodes.length); }
+    s.removeAllRanges(); s.addRange(n);
+    return 'ready';
+  }
+  // One press of a delete key beside such an equation. Next to it only an empty line goes, or the caret moves. At the equation itself it goes, and its line stays.
+  function by_eq_(back) {
+    const s = getSelection(), b = s.rangeCount && s.isCollapsed && page_.contains(s.anchorNode) && para_(s.anchorNode);
+    if (!b) return false;
+    const r = document.createRange(), own = bare_eq(b);
+    r.selectNodeContents(b);
+    back ? r.setEnd(s.anchorNode, s.anchorOffset) : r.setStart(s.anchorNode, s.anchorOffset);
+    if (own && r.intersectsNode(own) && r.comparePoint(own.parentNode, [...own.parentNode.childNodes].indexOf(own)) === 0 && r.comparePoint(own.parentNode, [...own.parentNode.childNodes].indexOf(own) + 1) === 0) { if (doc.track) { r.selectNode(own); s.removeAllRanges(); s.addRange(r); cut_(); } else clear_eq(b, own); return true; }
+    const left = r.cloneContents();
+    if (left.textContent.replace(/\u200b/g, '') || left.querySelector('img,.eq,.cite')) return false;
+    let t = back ? b.previousElementSibling : b.nextElementSibling;
+    while (t && !t.getClientRects().length) t = back ? t.previousElementSibling : t.nextElementSibling;
+    if (!t) return false;
+    const q = bare_eq(t);
+    if (!own && !q) return false;
+    if (vacant_(t)) { t.remove(); return true; }
+    if (vacant_(b)) b.remove();
+    if (q) s.collapse(t, [...t.childNodes].indexOf(q) + (back ? 1 : 0));
+    else { const x = document.createRange(); x.selectNodeContents(t); x.collapse(!back); s.collapse(x.startContainer, x.startOffset); }
+    return true;
+  }
   page_.addEventListener('beforeinput', e => {
+    lax_();
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
     if (e.inputType === 'historyRedo') { e.preventDefault(); return step(ahead, past); }
     mark(!/^insertText|^insertComp|^deleteContentBackward/.test(e.inputType));
@@ -2602,7 +2856,7 @@ const Papers = (() => {
       const s = getSelection(), n = s.anchorNode, cap = (n?.nodeType === 3 ? n.parentElement : n)?.closest('figcaption');
       if (cap && page_.contains(cap)) {
         e.preventDefault();
-        if (!s.isCollapsed) doc.track ? cut_() : document.execCommand('delete');
+        if (!s.isCollapsed) doc.track ? cut_() : exec_('delete');
         if (!cap.isConnected) return touched();
         const r = document.createRange(), p = el('p'), f = cap.closest('figure') || cap, c = getSelection();
         r.selectNodeContents(cap);
@@ -2613,18 +2867,23 @@ const Papers = (() => {
         return touched();
       }
     }
+    if (!e.isComposing && !composing) {
+      if (/^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && by_eq_(!/Forward/.test(e.inputType))) { e.preventDefault(); return touched(); }
+      if (!doc.track && /^delete/.test(e.inputType)) { const w = whole_(); if (w) { e.preventDefault(); if (w === 'ready') exec_('delete'); return touched(); } }
+      else if (!doc.track && !doc.pen && /^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && whole_()) { e.preventDefault(); if (!getSelection().isCollapsed) exec_('delete'); exec_(e.inputType, false, e.data ?? undefined); return; }
+    }
     if (!(doc.track || doc.pen) || e.isComposing || composing) return;
     if (doc.track && /^delete/.test(e.inputType) && !/Composition/.test(e.inputType)) { if (erase(e)) { e.preventDefault(); touched(); } return; }
     // Enter in place of selected text: the text is marked as deleted, then the line is broken.
-    if (doc.track && /^insert(Paragraph|LineBreak)$/.test(e.inputType) && !getSelection().isCollapsed) { e.preventDefault(); cut_(); document.execCommand(e.inputType); past.pop(); return; }
+    if (doc.track && /^insert(Paragraph|LineBreak)$/.test(e.inputType) && !getSelection().isCollapsed) { e.preventDefault(); cut_(); exec_(e.inputType); past.pop(); return; }
     if (/^insert(Text|ReplacementText)$/.test(e.inputType)) {
       const text = e.data ?? e.dataTransfer?.getData('text/plain'), s = getSelection(), t = e.inputType === 'insertReplacementText' && e.getTargetRanges?.()[0];
       if (t) s.setBaseAndExtent(t.startContainer, t.startOffset, t.endContainer, t.endOffset);
-      doc.track ? cut_() : getSelection().isCollapsed || document.execCommand('delete');
+      doc.track ? cut_() : getSelection().isCollapsed || exec_('delete');
       if (text && typed_(text)) { e.preventDefault(); touched(); }
     }
   });
-  page_.addEventListener('compositionstart', () => { composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) document.execCommand('delete'); intoInk(doc.pen); } });
+  page_.addEventListener('compositionstart', () => { composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) exec_('delete'); intoInk(doc.pen); } });
   page_.addEventListener('compositionend', () => { composing = false; ends_here(); });
   // What is written in a place has the look of the template there: no leftovers of other text, and text after a heading is text.
   // A line that was centered for its picture is a normal line when the picture is gone.
@@ -2645,7 +2904,7 @@ const Papers = (() => {
     }
     if (moved && n.isConnected) s.collapse(n, Math.min(o, n.nodeType === 3 ? n.length : n.childNodes.length));
   }
-  document.execCommand('defaultParagraphSeparator', false, 'p');
+  exec_('defaultParagraphSeparator', false, 'p');
   page_.addEventListener('input', e => { neat(e.inputType); ends_here(); touched(); });
   // Tab gives a paragraph the first-line indent of the journal's file, or half an inch where the file has none. Shift and Tab take it away.
   // It is kept as a format of the paragraph, as Word does, so no spaces stand in the text and the next paragraph has it too.
@@ -2948,6 +3207,33 @@ const Papers = (() => {
     const top = up ? Math.max(c.top, c.bottom - 40) : c.top, low = up ? c.bottom : Math.min(c.bottom, c.top + 40), edge = Math.min(28, v.height / 6);
     if (top < v.top + edge) box.scrollTop -= Math.ceil(v.top + edge - top); else if (low > v.bottom - edge) box.scrollTop += Math.ceil(low - v.bottom + edge);
   }
+  function caret_(n, o) {
+    const r = document.createRange();
+    r.setStart(n, o);
+    let b = [...r.getClientRects()].at(-1);
+    if (!b?.height) { const e = n.nodeType === 3 ? n.parentElement : n.childNodes[o]?.nodeType === 1 ? n.childNodes[o] : n; b = e.getBoundingClientRect(); }
+    return in_window(b);
+  }
+  const block_of = n => { while (n && n !== page_ && n.parentNode !== page_) n = n.parentNode; return n === page_ ? null : n; };
+  // WebKit can stay where it is, or go the wrong way, above and below an equation on a line of its own. Then the caret goes to the next paragraph by hand.
+  function past_eq_(up, more, n, o, from) {
+    const s = getSelection(), b = block_of(n);
+    if (!from || !b) return;
+    const now = block_of(s.focusNode);
+    if (now && now !== b && !!(b.compareDocumentPosition(now) & 2) === up) return;
+    const c = caret_(s.focusNode, s.focusOffset), moved = (c.top + c.bottom - from.top - from.bottom) / 2;
+    if (now === b && (up ? moved < -3 : moved > 3)) return;
+    let t = up ? b.previousElementSibling : b.nextElementSibling;
+    while (t && !t.getClientRects().length) t = up ? t.previousElementSibling : t.nextElementSibling;
+    if (!t) return;
+    const put = (x, i) => more ? s.extend(x, i) : s.collapse(x, i), eq = t.querySelector(':scope > .eq.wide');
+    if (eq) return put(t, [...t.childNodes].indexOf(eq));
+    const q = in_window(t.getBoundingClientRect()), p = document.caretRangeFromPoint?.(from.left, up ? q.bottom - 6 : q.top + 6);
+    if (p && t.contains(p.startContainer) && !(p.startContainer.nodeType === 3 ? p.startContainer.parentElement : p.startContainer).closest(FIXED)) return put(p.startContainer, p.startOffset);
+    const r = document.createRange();
+    r.selectNodeContents(t); r.collapse(!up);
+    put(r.startContainer, r.startOffset);
+  }
   // Whether anything that can be seen, or the end of a paragraph, lies between two places in the text.
   function passed_(n, o, m, q) {
     const block = x => (x.nodeType === 3 ? x.parentElement : x).closest(PART + ',td,th');
@@ -2970,10 +3256,12 @@ const Papers = (() => {
     e.preventDefault();
     const go = () => s.modify(e.shiftKey ? 'extend' : 'move', ...way), closes = !e.shiftKey && !s.isCollapsed;
     let n = s.focusNode, o = s.focusOffset;
+    const from_ = way[1] === 'line' && !closes ? caret_(n, o) : null;
     go();
     // Beside equations and citations stand marks without width. A press that only passes such marks goes on to the next place that can be seen.
     if (way[1] === 'character' && !closes) for (let i = 0; i < 40 && !passed_(n, o, s.focusNode, s.focusOffset); i++) { const was = [s.focusNode, s.focusOffset]; if (was[0] === n && was[1] === o && i) break; n = was[0]; o = was[1]; go(); if (s.focusNode === n && s.focusOffset === o) break; }
     const up = e.key === 'ArrowUp' || e.key === 'ArrowLeft';
+    if (way[1] === 'line') past_eq_(up, e.shiftKey, n, o, from_);
     follow_(up);
     // A part that was not drawn yet has its lines only now.
     requestAnimationFrame(() => follow_(up));
@@ -2999,11 +3287,12 @@ const Papers = (() => {
     if (!list.length) return;
     mark(true);
     const s = getSelection();
-    if (doc.track) cut_(); else if (!s.isCollapsed) { document.execCommand('delete'); past.length > 1 && (stamp = Date.now()); }
+    if (doc.track) cut_(); else if (!s.isCollapsed) { exec_('delete'); past.length > 1 && (stamp = Date.now()); }
     lay_in(list);
-    if (same) { DOCX.signs(page_); marks(); }
+    if (same) { if (piece.from !== doc.id) as_supp_(list); DOCX.signs(page_); marks(); }
     touched();
     if (same) { renumber(); panel(); }
+    if (same && BESIDE && piece.from === parent.Papers.doc?.id) for (const x of known_) if (x.kind !== 'eq' && x.n && list.some(b => b.contains(x.el))) parent.Papers.found({ kind: x.kind, series: series_of(x), n: x.n, rest: x.rest });
   });
   // ---- Pieces of a paper on the clipboard. Other programs get the text with its simple look. Scholia keeps the piece itself, also for the paper beside this one.
   const board_ = () => BESIDE ? parent : window, TEXTY = 'p,h1,h2,h3,h4';
@@ -3017,7 +3306,7 @@ const Papers = (() => {
     const box = el('div');
     let part = r.cloneContents();
     if (part.childNodes.length === 1 && part.firstChild.tagName === 'IMG') return;
-    for (let n = up(r.commonAncestorContainer); n && n !== page_ && (n.matches('ul,ol') || !n.matches(PART + ',td,th,tr,tbody,thead')); n = n.parentElement) { const w = n.cloneNode(false); w.append(part); part = w; }
+    for (let n = up(r.commonAncestorContainer); n && n !== page_ && (n.matches('ul,ol') || n.matches('figure') && part.querySelector('figcaption') && part.querySelector('img,table') || !n.matches(PART + ',td,th,tr,tbody,thead')); n = n.parentElement) { const w = n.cloneNode(false); w.append(part); part = w; }
     box.append(part);
     box.querySelectorAll('del').forEach(d => d.remove());
     box.querySelectorAll('ins').forEach(i => i.replaceWith(...i.childNodes));
@@ -3047,7 +3336,7 @@ const Papers = (() => {
     e.clipboardData.setData('text/plain', plain);
     if (!cut) return;
     mark(true);
-    if (doc.track) { s.removeAllRanges(); s.addRange(r); cut_(); } else document.execCommand('delete');
+    if (doc.track) { s.removeAllRanges(); s.addRange(r); cut_(); } else exec_('delete');
     touched();
   }
   page_.addEventListener('copy', e => copy_out(e, false));
@@ -3236,8 +3525,8 @@ const Papers = (() => {
     }
     if (!made.length) return true;
     const pick = x => { const q = x.nodeType ? document.createRange() : x; if (x.nodeType) q.selectNodeContents(x); s.removeAllRanges(); s.addRange(q); };
-    document.execCommand('styleWithCSS', false, false);
-    for (const [i, x] of made.entries()) { pick(x); if (document.queryCommandState(cmd) === was) document.execCommand(cmd); made[i] = s.getRangeAt(0).cloneRange(); }
+    exec_('styleWithCSS', false, false);
+    for (const [i, x] of made.entries()) { pick(x); if (document.queryCommandState(cmd) === was) exec_(cmd); made[i] = s.getRangeAt(0).cloneRange(); }
     const q = document.createRange(); q.setStart(made[0].startContainer, made[0].startOffset); q.setEnd(made.at(-1).endContainer, made.at(-1).endOffset); s.removeAllRanges(); s.addRange(q);
     return true;
   }
@@ -3247,8 +3536,8 @@ const Papers = (() => {
     // The numbers of captions keep the weight that the journal gives them.
     if (marked_(cmd)) return touched();
     const bold = cmd === 'bold' ? [...page_.querySelectorAll('.num')].filter(n => n.closest('b,strong')) : [];
-    document.execCommand('styleWithCSS', false, false);
-    document.execCommand(cmd, false, v);
+    exec_('styleWithCSS', false, false);
+    exec_(cmd, false, v);
     for (const n of bold) if (n.isConnected && !n.closest('b,strong')) { const b = document.createElement('b'); n.before(b); b.append(n); }
     touched();
   }
@@ -3623,7 +3912,7 @@ const Papers = (() => {
     $(id).onchange = () => { const v = Math.max(1, Math.min(most, Math.round(+$(id).value) || 1)); $(id).value = v; table_do(k, v); };
     $(id).onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $(id).onchange(); } };
   }
-  $('t-more').onclick = () => { const keep_ = at_; menu($('t-more'), '', [['above', 'Insert a row above'], ['below', 'Insert a row below'], ['left', 'Insert a column to the left'], ['right', 'Insert a column to the right'], null, ['lines-all', 'All borders'], ['lines-three', 'Three lines', 'As journals ask for'], ['lines-none', 'No borders'], null, ['even', 'Columns of equal width'], ['full', 'As wide as the text'], ['fit', 'Fit to the words'], null, ['row-', 'Delete this row'], ['col-', 'Delete this column'], ['all', 'Delete the table']], '', k => { at_ = keep_; table_do(k); }); };
+  $('t-more').onclick = () => { const keep_ = at_; menu($('t-more'), '', [['above', 'Insert a row above'], ['below', 'Insert a row below'], ['left', 'Insert a column to the left'], ['right', 'Insert a column to the right'], null, ['lines-all', 'All borders'], ['lines-three', 'Three lines', 'As journals ask for'], ['lines-none', 'No borders'], null, ['even', 'Columns of equal width'], ['full', 'As wide as the text'], ['fit', 'Fit to the words'], ...(may_move(item_at(at_)) ? [null, ['supp', 'Move to the supplement', 'The text follows with its new number']] : []), null, ['row-', 'Delete this row'], ['col-', 'Delete this column'], ['all', 'Delete the table']], '', k => { at_ = keep_; k === 'supp' ? setTimeout(to_supp, 0, keep_) : table_do(k); }); };
   $('p-scroll').addEventListener('scroll', () => { $('p-go').hidden = true; if (!$('t-bar').hidden) table_bar(); }, { passive: true });
   // ---- Sizes and lines of a table. The widths are parts of the table and stand in <col>, so that every row has the same edges.
   const parts_ = t => {
@@ -4009,14 +4298,15 @@ const Papers = (() => {
     if (!on) adding_ = null;
     box.hidden = !on;
     if (!on) return box.replaceChildren();
-    const done = el('button', 'soft', 'Done');
+    const done = el('button', 'plain', 'Done'), head = el('div', 'into_');
     done.onmousedown = e => e.preventDefault();
     done.onclick = () => { adding_ = null; added_(); };
-    box.replaceChildren(el('b', '', 'Adding to this citation'), el('p', 'small theirs', adding_.dataset.keys.split(' ').map(k => doc.refs[k] ? short_(k) : k).join('; ')), done);
+    head.append(el('b', '', 'Adding to this citation'), done);
+    box.replaceChildren(head, el('p', 'small theirs', adding_.dataset.keys.split(' ').map(k => doc.refs[k] ? short_(k) : k).join('; ')));
   }
   // Works that are chosen stay chosen during the next search, so they can come from several.
   let picks_ = [];
-  const cite_now = l => (final_ ? Promise.reject('Leave the final view to add a citation.') : cite_(l)).then(() => { picks_ = []; found(); }).catch(e => say(String(e), true));
+  const cite_now = l => (final_ ? Promise.reject('Leave the final view to add a citation.') : cite_(l)).then(() => { picks_ = []; const q = $('z-q'); if (q?.value) { q.value = ''; seek(''); } found(); }).catch(e => say(String(e), true));
   function picked_() {
     const box = $('z-picks');
     if (!box) return;
@@ -4026,7 +4316,7 @@ const Papers = (() => {
     go.onmousedown = no.onmousedown = e => e.preventDefault();
     go.onclick = () => cite_now(picks_);
     no.onclick = () => { picks_ = []; found(); };
-    box.replaceChildren(el('p', 'small theirs', picks_.map(x => { const w = (x.data.creators || []).map(c => c.lastName || c.name).filter(Boolean), y = (x.data.date || '').match(/\d{4}/)?.[0]; return `${w.length > 2 ? `${w[0]} et al.` : w.join(' and ') || x.data.title}${y ? `, ${y}` : ''}`; }).join('; ')), go, no);
+    box.replaceChildren(el('p', 'small theirs', picks_.map(x => { const w = (x.data.creators || []).map(c => c.lastName || c.name).filter(Boolean), y = (x.data.date || '').match(/\d{4}/)?.[0]; return `${w.length > 2 ? `${w[0]} et al.` : w.join(' and ') || x.data.title}${y ? `, ${y}` : ''}`; }).join('; ')), no, go);
   }
   function found() {
     const box = $('z-hits');
@@ -4370,7 +4660,7 @@ const Papers = (() => {
     },
     mail: async () => { const data = await word(), g = groups.find(g => g.id === doc.link?.group), name = fileName('docx'), subject = doc.title; if (await leave() === false) return; write({ to: g ? g.members.map(p => p.addr).join(', ') : '', subject, files: [{ name, kind: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data }] }); },
     latex: async () => told_(await latex('export')),
-    print: async () => { await save(); lazy_(false); marks(true); lines_(true); await wait_paint(); await invoke('print'); },
+    print: async () => { await save(); lazy_(false); marks(true); even_(); lines_(true); await wait_paint(); await invoke('print'); },
     group: async () => {
       if (doc.link) return version();
       if (!groups.length) return say('Make a group first, under Network.');
@@ -4882,13 +5172,14 @@ const Papers = (() => {
     if (!i) return;
     e.preventDefault();
     choose_pic(i);
-    const at = { getBoundingClientRect: () => new DOMRect(e.clientX, e.clientY, 1, 1), closest: () => null, focus: () => page_.focus({ preventScroll: true }), dataset: {} };
-    menu(at, '', [['swap', WEB ? 'Replace the picture…' : 'Replace with a file…', 'Number, caption and width stay'], ...(WEB ? [] : [['drawn', 'Replace with your own figure…', 'One from Write & Draw']]), ...(i.dataset.figure && !WEB ? [['draw', 'Edit the drawing']] : []), null, ['copy_', 'Copy'], ['gone', 'Delete']], '', k => setTimeout(() => {
+    const at = pointed_(e);
+    menu(at, '', [['swap', WEB ? 'Replace the picture…' : 'Replace with a file…', 'Number, caption and width stay'], ...(WEB ? [] : [['drawn', 'Replace with your own figure…', 'One from Write & Draw']]), ...(i.dataset.figure && !WEB ? [['draw', 'Edit the drawing']] : []), ...(may_move(item_at(i)) ? [['supp', 'Move to the supplement', 'The text follows with its new number']] : []), null, ['copy_', 'Copy'], ['gone', 'Delete']], '', k => setTimeout(() => {
       if (k === 'swap') return swap_pick(i);
       if (k === 'drawn') return swap_drawn(i, at);
+      if (k === 'supp') return to_supp(i);
       if (k === 'draw') return Figures.open(i.dataset.figure);
       choose_pic(i);
-      document.execCommand(k === 'gone' ? 'delete' : 'copy');
+      exec_(k === 'gone' ? 'delete' : 'copy');
     }));
   });
   $('p-supp').onclick = supp_menu;
@@ -4948,7 +5239,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { refine_again: work_again, wording: { passage: passage_, answer: answer_, paint: progress_ }, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { receive: receive_, found: found_, to_supp, refine_again: work_again, wording: { passage: passage_, answer: answer_, paint: progress_ }, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

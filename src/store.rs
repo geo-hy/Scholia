@@ -58,8 +58,8 @@ pub struct State {
     pub synced: i64,
     /// Which version of the first-lines code made the excerpts.
     pub excerpts: u32,
-    /// Bills were read up to this message.
-    pub bills: u32,
+    /// Bills, receipts and transfers were read up to this message.
+    pub ledger: u32,
 }
 
 /// Reads a file of the app. One that is damaged is set aside, so that nothing is written over it, and the copy from the last start takes its place.
@@ -221,10 +221,10 @@ impl State {
         let all: Vec<&Event> = self.events.iter().filter(ok).collect();
         let today = chrono::DateTime::from_timestamp(now, 0).map(|d| d.with_timezone(&chrono::Local).date_naive()).unwrap_or_default();
         let next: Vec<Event> = crate::bills::expect(&all, today).into_iter().filter(|e| ok(&e)).collect();
-        // A receipt is only a hint for the next payment. It is not an appointment.
+        let twin = |e: &Event| crate::bills::told_twice(e, &all);
         // A meeting of a series that was moved or cancelled does not take place at its old time.
         let gone = |e: &Event| self.events.iter().filter(|x| !x.of.is_empty() && x.of == e.id).map(|x| x.was.clone()).collect::<Vec<_>>();
-        all.into_iter().filter(|e| e.kind != "paid").cloned().map(|mut e| { if !e.rule.is_empty() { e.skip.extend(gone(&e)); } e }).chain(next).collect()
+        all.iter().filter(|e| !twin(e)).map(|e| (*e).clone()).map(|mut e| { if !e.rule.is_empty() { e.skip.extend(gone(&e)); } e }).chain(next).collect()
     }
 
     /// The person's choice for a sender.

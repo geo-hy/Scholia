@@ -26,7 +26,7 @@ All names, messages and data in these pictures are invented.
 
 - Sorts mail by sender and purpose: people, research, sign-in codes, travel, transfers, bills, parcels, security, home
 - Sets newsletters, promotions and other bulk mail aside, with one menu to correct any sender
-- Reads trips, invitations, deadlines and payment dates from your mail into a calendar, with holidays of Canada, the United States and China
+- Reads trips, invitations, deadlines, bills and transfers from your mail into a calendar, with holidays of Canada, the United States and China. It counts what takes place today, and adds up what came in and went out each month
 - Writes, replies and forwards, with drafts kept on your computer. A message can carry a calendar invitation that others accept in their own mail program
 - The number of messages to read in the menu bar (Mac) or near the clock (Windows), and notifications for new mail that is worth reading
 - PDF, PowerPoint, Word, Excel, text and picture files open beside the message, in a pane with a width of your choice

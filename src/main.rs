@@ -493,7 +493,7 @@ fn refresh(h: AppHandle, acct: String) -> Res<Value> {
 #[tauri::command(async)]
 fn payments(h: AppHandle, acct: String) -> Res<Option<Value>> {
     let a = h.state::<App>().account(&acct)?;
-    let (messages, after) = { let s = lock(&a.state); (s.messages.clone(), s.bills) };
+    let (messages, after) = { let s = lock(&a.state); (s.messages.clone(), s.ledger) };
     let newest = messages.iter().map(|m| m.uid).max().unwrap_or(0);
     if newest <= after {
         return Ok(None);
@@ -504,7 +504,7 @@ fn payments(h: AppHandle, acct: String) -> Res<Option<Value>> {
         for e in found {
             core_mail::events::merge(&mut s.events, e);
         }
-        s.bills = newest;
+        s.ledger = newest;
     })?;
     Ok(Some(view(&h)))
 }
