@@ -187,6 +187,22 @@ pub fn invites(p: &mail_parser::MessagePart) -> Vec<Event> {
     p.text().map(|t| in_ics(&t)).unwrap_or_else(|| in_ics(&String::from_utf8_lossy(&p.decoded())))
 }
 
+/// The end of a meeting whose invitation only says how long it is, as in "PT1H30M" or "P2D".
+fn after(start: &str, long: &str) -> Option<String> {
+    static LONG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^\+?P(?:(\d{1,3})W)?(?:(\d{1,3})D)?(?:T(?:(\d{1,4})H)?(?:(\d{1,5})M)?(?:\d+S)?)?$").unwrap());
+    let c = LONG.captures(long.trim())?;
+    let n = |i| c.get(i).and_then(|x| x.as_str().parse::<i64>().ok()).unwrap_or(0);
+    let m = ((n(1) * 7 + n(2)) * 24 + n(3)) * 60 + n(4);
+    if m == 0 {
+        return None;
+    }
+    if start.len() > 10 {
+        let t = chrono::NaiveDateTime::parse_from_str(start, "%Y-%m-%dT%H:%M").ok()?;
+        return Some((t + chrono::Duration::minutes(m)).format("%Y-%m-%dT%H:%M").to_string());
+    }
+    Some((NaiveDate::parse_from_str(start, "%Y-%m-%d").ok()? + chrono::Duration::days((m + 1439) / 1440)).to_string())
+}
+
 /// A calendar invitation (text/calendar).
 fn in_ics(s: &str) -> Vec<Event> {
     let s = s.replace("\r\n", "\n").replace("\n ", "").replace("\n\t", "");
@@ -209,6 +225,7 @@ fn in_ics(s: &str) -> Vec<Event> {
         };
         let (Some((start, tz)), id) = (when("DTSTART"), text("UID")) else { continue };
         let title = text("SUMMARY");
+        let end = when("DTEND").map(|e| e.0).or_else(|| after(&start, &text("DURATION")));
         let zoned = |(at, tz): (String, Option<String>)| format!("{at}|{}", tz.unwrap_or_default());
         let skip: Vec<String> = block.lines().filter_map(|l| l.split_once(':')).filter(|(n, _)| n.split(';').next() == Some("EXDATE")).flat_map(|(n, v)| v.split(',').filter_map(|v| time(n, v)).map(zoned).collect::<Vec<_>>()).collect();
         let id = if id.is_empty() { format!("{title} {start}") } else { id };
@@ -218,7 +235,7 @@ fn in_ics(s: &str) -> Vec<Event> {
             None => (id, String::new(), String::new()),
         };
         let link = ["LOCATION", "X-GOOGLE-CONFERENCE", "X-MICROSOFT-SKYPETEAMSMEETINGURL", "URL", "DESCRIPTION", "X-ALT-DESC"].iter().map(|k| meeting(&text(k))).find(|l| !l.is_empty()).unwrap_or_default();
-        out.push(Event { id, of, was, skip, rule: get("RRULE").map(|(_, v)| v.trim().to_string()).unwrap_or_default(), title, start, end: when("DTEND").map(|e| e.0), place: text("LOCATION"), tz, link, cancelled: cancelled || text("STATUS") == "CANCELLED", ..Default::default() });
+        out.push(Event { id, of, was, skip, rule: get("RRULE").map(|(_, v)| v.trim().to_string()).unwrap_or_default(), title, start, end, place: text("LOCATION"), tz, link, cancelled: cancelled || text("STATUS") == "CANCELLED", ..Default::default() });
     }
     out
 }
@@ -273,6 +290,15 @@ pub fn merge(all: &mut Vec<Event>, new: Event) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_invitation_may_say_how_long() {
+        assert_eq!(after("2027-01-31T23:30", "PT1H30M").as_deref(), Some("2027-02-01T01:00"));
+        assert_eq!(after("2027-01-31", "P2D").as_deref(), Some("2027-02-02"));
+        assert_eq!((after("2027-01-31T09:00", ""), after("2027-01-31T09:00", "-PT15M"), after("2027-01-31T09:00", "PT0S")), (None, None, None));
+        let e = in_ics("BEGIN:VEVENT\nUID:1\nSUMMARY:Talk\nDTSTART;TZID=America/Toronto:20270105T100000\nDURATION:PT45M\nBEGIN:VALARM\nDURATION:PT5M\nEND:VALARM\nEND:VEVENT\n");
+        assert_eq!(e[0].end.as_deref(), Some("2027-01-05T10:45"));
+    }
 
     fn mail(kind: &str, body: &str) -> Vec<Event> {
         // 28 December 2026

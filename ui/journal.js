@@ -183,10 +183,12 @@ const JOURNAL = (() => {
     }
     for (const s of src.out) if (!mine.includes(s) && s.head) { if (!s.key) free.push(s); else if (!(into[s.key] || [s.key]).some(find)) note.out.push(s.name.replace(NUMBER, '').replace(/[:.]$/, '')); }
     const line_ = () => { const e = el_('p'); e.append(el_('br')); return wear(e, o.map?.text); };
-    const extra = new Map(T.map(p => [p, []])), ends = [], tops = [], start_ = [...T].reverse().find(p => FRONT.has(p.key)), i_ = p => T.indexOf(p), M = find('methods'), src_m = src.out.findIndex(s => s.key === 'methods'), next_ = find('results') || find('discussion'), early = M && next_ && i_(M) < i_(next_);
+    const late = [], R_ = find('refs'), before_ = R_ && !T.slice(T.indexOf(R_) + 1).some(p => MAIN.has(p.key)) ? R_ : null, extra = new Map(T.map(p => [p, []])), ends = [], tops = [], start_ = [...T].reverse().find(p => FRONT.has(p.key)), i_ = p => T.indexOf(p), M = find('methods'), src_m = src.out.findIndex(s => s.key === 'methods'), next_ = find('results') || find('discussion'), early = M && next_ && i_(M) < i_(next_);
     const METHOD = /^(\d[\d.]* )?(data|datasets?|materials?|study (area|site|region)s?|sites?|models?|experiments?|statistic|observations?|measurements?|simulations?|set-?up|uncertaint)/i;
     for (const s of src.out.filter(s => free.includes(s))) {
       if (ENDS.has(s.key)) { ends.push(s); note.ends.push(s.name.replace(/[:.]$/, '')); continue; }
+      // Statements that the template does not know, such as funding, stand together at the end and not inside the text.
+      if (s.key && !MAIN.has(s.key) && !FRONT.has(s.key)) { late.push(s); note.left.push(s.name.replace(NUMBER, '')); continue; }
       const n = src.out.indexOf(s);
       let p = null;
       for (let i = n - 1; i >= 0 && !p; i--) { const h = home.get(src.out[i]); if (!h) continue; if (h === M && src.out[i].key === 'methods' && MAIN.has(s.key) && s.key !== 'data' && !METHOD.test(s.name || '')) continue; p = h; }
@@ -203,6 +205,7 @@ const JOURNAL = (() => {
     for (const s of tops) list.push(...whole(s));
     for (const p of T) {
       const l = used.get(p);
+      if (p === before_) for (const s of late) list.push(...whole(s));
       if (l.length) {
         const style = p.style;
         const given = l.flatMap(s => body(s, style || (p.part && /\.lead/.test(p.row[0]) ? o.extra?.lead : undefined)));
@@ -221,6 +224,7 @@ const JOURNAL = (() => {
       else { const r = p.head ? [p.head, ...p.body] : [p.row, ...p.body]; list.push(...r.map(made)); note.fresh.push((p.name || p.part || p.lead).replace(/[:.]$/, '')); }
       for (const s of extra.get(p)) list.push(...whole(s));
     }
+    if (!before_) for (const s of late) list.push(...whole(s));
     for (const s of ends) list.push(...whole(s));
     return { list, note };
   }

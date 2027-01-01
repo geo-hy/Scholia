@@ -3455,16 +3455,18 @@ dependencies = [
 
 [[package]]
 name = "scholia"
-version = "0.28.5"
+version = "0.29.0"
 dependencies = [
  "ammonia",
  "base64 0.22.1",
  "block2",
  "chrono",
+ "flate2",
  "imap",
  "imap-proto",
  "keyring",
  "lettre",
+ "libc",
  "mail-parser",
  "native-tls",
  "objc2",
@@ -3476,12 +3478,15 @@ dependencies = [
  "serde",
  "serde_json",
  "svg2pdf",
+ "tar",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
  "tauri-winrt-notification",
+ "tempfile",
+ "tokio",
  "zip 2.6.1",
 ]
 

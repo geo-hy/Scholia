@@ -363,14 +363,21 @@ const Figures = (() => {
   document.querySelector('main').append(box);
   const q = id => box.querySelector('#fg-' + id), desk = q('desk'), sheet = q('page'), scale = () => zoom * PX;
 
-  function note_() { past.push(JSON.stringify([d.items, d.styles, d.w, d.h, d.page, d.size, d.lw])); if (past.length > 200) past.shift(); ahead = []; }
-  function changed() { dirty = true; d.changed = now(); d.rev = Date.now(); q('saved').textContent = ''; clearTimeout(timer); timer = setTimeout(save, 700); paint(); side(); }
+  // Pictures are large and do not change, so the steps of undo only name them.
+  let pics_ = [];
+  const state_ = () => JSON.stringify([d.items, d.styles, d.w, d.h, d.page, d.size, d.lw], (k, v) => { if (k !== 'src' || typeof v !== 'string' || v.length < 200) return v; let i = pics_.indexOf(v); if (i < 0) i = pics_.push(v) - 1; return '@' + i; });
+  const again_ = s => JSON.parse(s, (k, v) => k === 'src' && typeof v === 'string' && v[0] === '@' ? pics_[+v.slice(1)] : v);
+  function note_() { past.push(state_()); if (past.length > 200) past.shift(); ahead = []; }
+  function changed() { dirty = true; d.changed = now(); d.rev = Date.now(); q('saved').textContent = ''; soon_(); paint(); side(); }
+  // Saves in the next pause, and after five seconds also when there is none.
+  let since_ = 0;
+  function soon_() { since_ ||= Date.now(); clearTimeout(timer); timer = setTimeout(save, Math.max(0, Math.min(700, since_ + 5000 - Date.now()))); }
   const act = f => { note_(); f(); changed(); };
   function step(a, b) {
     if (writing) finish();
     if (!a.length) return;
-    b.push(JSON.stringify([d.items, d.styles, d.w, d.h, d.page, d.size, d.lw]));
-    [d.items, d.styles, d.w, d.h, d.page, d.size, d.lw] = JSON.parse(a.pop());
+    b.push(state_());
+    [d.items, d.styles, d.w, d.h, d.page, d.size, d.lw] = again_(a.pop());
     sel = new Set([...sel].filter(id => d.items.some(o => o.id === id)));
     changed();
   }
@@ -378,8 +385,10 @@ const Figures = (() => {
   function save() {
     clearTimeout(timer);
     if (!d || !dirty) return saving_;
-    dirty = false; stored = true;
+    dirty = false; stored = true; since_ = 0;
     const doc = copy(d);
+    // Words that are still being written are saved as well.
+    if (writing) { const o = doc.items.find(o => o.id === writing.o.id), p = read_words(writing.e); if (o) if (plain(p).trim()) o.p = p; else delete o.p; }
     return saving_ = saving_.then(() => invoke('paper_save', { kind: 'drawings', doc })).then(() => { if (d?.id === doc.id && !dirty) q('saved').textContent = 'Saved'; }, e => { if (d?.id === doc.id) dirty = true; say(`The figure could not be saved: ${e}`, true); });
   }
 
@@ -616,7 +625,7 @@ const Figures = (() => {
     e.innerHTML = as_html(o.p);
     Object.assign(e.style, { left: `${r.x * s}px`, width: `${r.w * s}px`, fontSize: `${size}px`, fontWeight: o.bold ? 'bold' : '', lineHeight: 1.2 * (o.lead || 1), textAlign: o.align || (o.t === 'text' || o.t === 'line' ? 'left' : 'center'), color: look(d, o, 'ink') });
     const place = () => { const h = e.offsetHeight; e.style.top = `${o.t === 'text' || o.t === 'line' || o.va === 'top' ? r.y * s : (r.y + r.h / 2) * s - h / 2}px`; };
-    e.oninput = place;
+    e.oninput = () => { place(); dirty = true; d.changed = now(); d.rev = Date.now(); q('saved').textContent = ''; soon_(); };
     e.onpaste = x => { x.preventDefault(); document.execCommand('insertText', false, x.clipboardData.getData('text/plain')); };
     e.onkeydown = x => { x.stopPropagation();
       if ((x.metaKey || x.ctrlKey) && x.key.toLowerCase() === 'b') { x.preventDefault(); whole_(); document.execCommand('bold'); return; }
@@ -765,7 +774,7 @@ const Figures = (() => {
       else if (!sel.has(id)) sel = mates(new Set([id]));
       const label = t.dataset.label && o.t === 'line' && sel.size === 1;
       const all = e.altKey ? new Set(sel) : carried();
-      const mine = d.items.filter(o => all.has(o.id)), was = mine.map(copy), boxes = mine.filter(o => o.t !== 'line').map(o => bounds(d, o)), X = Math.min(...boxes.map(b => b.x)), Y = Math.min(...boxes.map(b => b.y)), W = Math.max(...boxes.map(b => b.x + b.w)) - X, H = Math.max(...boxes.map(b => b.y + b.h)) - Y, before = JSON.stringify([d.items, d.styles, d.w, d.h, d.page, d.size, d.lw]);
+      const mine = d.items.filter(o => all.has(o.id)), was = mine.map(copy), boxes = mine.filter(o => o.t !== 'line').map(o => bounds(d, o)), X = Math.min(...boxes.map(b => b.x)), Y = Math.min(...boxes.map(b => b.y)), W = Math.max(...boxes.map(b => b.x + b.w)) - X, H = Math.max(...boxes.map(b => b.y + b.h)) - Y, before = state_();
       drag((x, y, e) => {
         if (!moved) { past.push(before); ahead = []; }
         if (label) { o.lx = (was[0].lx || 0) + x - x0; o.ly = (was[0].ly || 0) + y - y0; return; }
@@ -810,7 +819,8 @@ const Figures = (() => {
     for (const o of all) { const u = o.g && units.find(u => u[0].g === o.g); if (u) u.push(o); else units.push([o]); }
     const b = units.map(l => { const u = l, e = l.map(o => bounds(d, o)), x = Math.min(...e.map(o => o.x)), y = Math.min(...e.map(o => o.y)), h = u.length === 1 ? spun(u[0], ...heart(u[0])) : null, w = Math.max(...e.map(o => o.x + o.w)) - x, t = Math.max(...e.map(o => o.y + o.h)) - y; return { u, x, y, w, h: t, cx: h ? h[0] : x + w / 2, cy: h ? h[1] : y + t / 2 }; });
     // One thing alone is set against the page.
-    const X = b.length > 1 ? Math.min(...b.map(b => b.x)) : 0, Y = b.length > 1 ? Math.min(...b.map(b => b.y)) : 0, R = b.length > 1 ? Math.max(...b.map(b => b.x + b.w)) : d.w, D = b.length > 1 ? Math.max(...b.map(b => b.y + b.h)) : d.h, by = (b, x, y) => b.u.forEach(o => { o.x += x; o.y += y; });
+    const X = b.length > 1 ? Math.min(...b.map(b => b.x)) : 0, Y = b.length > 1 ? Math.min(...b.map(b => b.y)) : 0, R = b.length > 1 ? Math.max(...b.map(b => b.x + b.w)) : d.w, D = b.length > 1 ? Math.max(...b.map(b => b.y + b.h)) : d.h, by = (b, x, y) => { for (const o of b.all) shift(o, x, y); };
+    for (const x of b) x.all = [...x.u, ...within_(x.u).filter(o => !sel.has(o.id))];
     act(() => {
       if (k === 'across' || k === 'down') {
         if (b.length < 3) return;
@@ -825,11 +835,8 @@ const Figures = (() => {
   }
   function turn() { act(() => { for (const o of chosen()) if (['can', 'arrow', 'brace'].includes(o.t)) { const cx = o.x + o.w / 2, cy = o.y + o.h / 2; o.dir = o.t === 'can' ? o.dir ? 0 : 1 : ((o.dir || 0) + 1) % 4; [o.w, o.h] = [o.h, o.w]; o.x = cx - o.w / 2; o.y = cy - o.h / 2; } }); }
   // What stands inside a frame goes with it.
-  function carried() {
-    const all = new Set(sel);
-    for (const f of chosen()) if (f.role === 'frame') for (const x of d.items) { const b = bounds(d, x); if (x !== f && b.x >= f.x - .1 && b.y >= f.y - .1 && b.x + b.w <= f.x + f.w + .1 && b.y + b.h <= f.y + f.h + .1) all.add(x.id); }
-    return all;
-  }
+  const within_ = l => d.items.filter(x => { const b = bounds(d, x); return l.some(f => f.role === 'frame' && x !== f && b.x >= f.x - .1 && b.y >= f.y - .1 && b.x + b.w <= f.x + f.w + .1 && b.y + b.h <= f.y + f.h + .1); });
+  const carried = () => new Set([...sel, ...within_(chosen()).map(o => o.id)]);
   // A quarter turn or a flip of everything chosen, around its middle. Words turn with their shape, but are never mirrored.
   function pose(k) {
     const ids = carried(), all = d.items.filter(o => ids.has(o.id)), body = all.filter(o => o.t !== 'line'), e = (body.length ? body : all).map(o => bounds(d, o));
@@ -914,8 +921,12 @@ const Figures = (() => {
       act(() => { d.items.push(o); sel = new Set([o.id]); });
     } catch (e) { say(String(e.message || e), true); }
   }
+  // Keys belong to a menu that is open, and to the file in the pane on the right after a press there.
+  let elsewhere_ = false;
+  document.addEventListener('pointerdown', e => { elsewhere_ = !!e.target.closest?.('#pdf'); }, true);
+  const other_ = e => $('menu').matches(':popover-open') || !$('pdf').hidden && ($('pdf').contains(e.target) || elsewhere_ && !box.contains(e.target));
   function keys(e) {
-    if (!d || box.hidden || writing || document.querySelector('dialog[open]') || e.target.matches?.('input,select,textarea,[contenteditable=true]')) return;
+    if (!d || box.hidden || writing || other_(e) || document.querySelector('dialog[open]') || e.target.matches?.('input,select,textarea,[contenteditable=true]')) return;
     const c = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), stop = f => { e.preventDefault(); e.stopPropagation(); f(); };
     if (c && k === 'z') return stop(() => e.shiftKey ? step(ahead, past) : step(past, ahead));
     if (c && k === 'y') return stop(() => step(ahead, past));
@@ -933,17 +944,17 @@ const Figures = (() => {
     if (k === 'escape') return stop(() => { tool = 'pick'; hover = null; sel.clear(); paint(); side(); });
     if (k === 'enter' && one()) return stop(() => write(one(), true));
     const way = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
-    if (way && sel.size) return stop(() => act(() => { for (const o of chosen()) shift(o, way[0] * (e.shiftKey ? 2 : .5), way[1] * (e.shiftKey ? 2 : .5)); }));
+    if (way && sel.size) return stop(() => act(() => { const all = carried(); for (const o of d.items) if (all.has(o.id)) shift(o, way[0] * (e.shiftKey ? 2 : .5), way[1] * (e.shiftKey ? 2 : .5)); }));
     // Letters go into the shape that is chosen. The box for them opens before the letter arrives.
     if (e.key.length === 1 && k !== ' ' && !e.altKey && one() && !['image', 'line'].includes(one().t)) return write(one(), false);
     const t = { v: 'pick', l: 'elbow', t: 'text' }[k];
     if (t && !e.altKey) stop(() => use(t));
   }
   document.addEventListener('keydown', keys, true);
-  document.addEventListener('beforepaste', e => { if (d && !box.hidden && !writing && !e.target.matches?.('input,textarea,[contenteditable=true]')) e.preventDefault(); });
+  document.addEventListener('beforepaste', e => { if (d && !box.hidden && !writing && !other_(e) && !e.target.matches?.('input,textarea,[contenteditable=true]')) e.preventDefault(); });
   document.addEventListener('paste', e => {
     clearTimeout(late);
-    if (!d || box.hidden || writing || e.target.matches?.('input,textarea,[contenteditable=true]')) return;
+    if (!d || box.hidden || writing || other_(e) || e.target.matches?.('input,textarea,[contenteditable=true]')) return;
     const f = [...e.clipboardData?.files || []].find(f => f.type.startsWith('image/'));
     e.preventDefault(); e.stopPropagation();
     paste_any(f);
@@ -991,6 +1002,7 @@ const Figures = (() => {
         // A figure of a paper is no longer a temporary one. It goes to the folder of the paper.
         const mine = Papers.all().find(p => p.id === (paper || Papers.doc?.id))?.folder;
         if (d.temp) { delete d.temp; if (mine) d.folder = mine; dirty = true; }
+        if (!d.papers?.includes(paper || Papers.doc?.id)) { await belongs(d, paper || Papers.doc?.id); dirty = true; }
         await save();
         if (paper) { await Papers.open_id(paper); if (Papers.doc?.id !== paper) return; }
         const n = await Papers.put_drawn(x);
@@ -1024,7 +1036,7 @@ const Figures = (() => {
     try {
       d = id ? await invoke('paper_load', { kind: 'drawings', id }) : { id: crypto.randomUUID(), kind: 'figure', title: Tongue.now === 'zh' ? '未命名图' : 'New figure', ...(folder ? { folder } : { temp: true }), changed: now(), page: 'agu-2', w: 190, h: 110, size: 8, lw: 1, styles: {}, items: [] };
     } catch { Papers.drop_tab(id); return say('This figure was drawn on another computer, or it was deleted. It stays in the paper as a picture.', true); }
-    sel = new Set(); past = []; ahead = []; tool = 'pick'; dirty = false; stored = !!id; from_paper = !!Papers.doc;
+    sel = new Set(); past = []; ahead = []; pics_ = []; elsewhere_ = false; tool = 'pick'; dirty = false; stored = !!id; from_paper = !!Papers.doc;
     box.hidden = false;
     box.prepend($('p-open-tabs')); Papers.tab_figure(d);
     q('title').value = d.title; q('saved').textContent = '';
@@ -1091,6 +1103,13 @@ const Figures = (() => {
     await load_math();
     let k = w / (S.w / 36000), got = await FROMPPT.read(S, name, k, TOOLS_);
     if (!got.items.length) return null;
+    // A slide with a dark background stays as large as it is, with that color behind it.
+    if (got.back) {
+      const h = n_(S.h / 36000 * k);
+      got.items.forEach(rounded);
+      got.items.unshift({ id: uid(), x: 0, y: 0, w, h, ...(got.back.src ? { t: 'image', role: 'text', src: got.back.src } : { t: 'rect', role: 'data', fill: got.back.fill, line: 'none' }) });
+      return { doc: { id: crypto.randomUUID(), kind: 'figure', title: title || 'Figure from PowerPoint', temp: true, changed: now(), rev: Date.now(), page: 'agu-2', w, h, size: 8, lw: 1, styles: {}, items: got.items }, notes: [...got.notes, 'The background of the slide is the lowest shape. Delete it for a white page, and change the color of white words'] };
+    }
     k = Math.min(1, k * (w - 4) / Math.max(1, extent(got.items).w));
     got = await FROMPPT.read(S, name, k, TOOLS_);
     const e = extent(got.items);
@@ -1130,10 +1149,15 @@ const Figures = (() => {
           for (const i of [...picked].sort((a, b) => a - b)) {
             const g = await make(i);
             if (!g) { notes.push(`Slide ${i + 1}: there is nothing on it that can be drawn here`); continue; }
-            await invoke('paper_save', { kind: 'drawings', doc: g.doc });
+            if (!box.open) return;
             made.push(g.doc); notes.push(...g.notes.map(t => picked.size > 1 ? `Slide ${i + 1}: ${t}` : t));
           }
-        } catch (e) { p.textContent = String(e.message || e); go.disabled = false; return; }
+          // Nothing is kept before all of it is ready, so that Cancel leaves nothing behind.
+          if (!box.open) return;
+          no.disabled = true;
+          for (const g of made) await invoke('paper_save', { kind: 'drawings', doc: g });
+          no.disabled = false;
+        } catch (e) { p.textContent = String(e.message || e); go.disabled = no.disabled = false; return; }
         if (made.length === 1) await open(made[0].id); else draw();
         if (!notes.length) { box.close(); return say(made.length === 1 ? 'Imported from PowerPoint' : `${made.length} figures imported from PowerPoint`); }
         p.textContent = made.length ? 'Imported. Some things look different from the slide:' : 'Nothing was imported.';
@@ -1151,12 +1175,23 @@ const Figures = (() => {
     } catch (e) { p.textContent = /zip|archive|unpack/i.test(String(e)) ? 'This file could not be opened. Save it as .pptx in PowerPoint and try again.' : String(e.message || e); }
   }
   // Figures of a paper that were changed since are drawn again when it is opened.
+  // A figure can stand in several papers, such as a copy for another journal. What was changed for one of them does not change the others unasked.
   async function renew(root) {
+    const paper = Papers.doc?.id, ask_ = [], here = () => Papers.doc?.id === paper;
     for (const id of new Set([...root.querySelectorAll('img[data-figure]')].map(i => i.dataset.figure))) try {
       const x = await invoke('paper_load', { kind: 'drawings', id });
-      if (root.querySelector(`img[data-figure="${CSS.escape(id)}"]`)?.dataset.at !== String(x.rev)) await Papers.put_drawn(await for_paper(x), true);
+      if (!here()) return;
+      const others = (x.papers || []).some(p => p !== paper);
+      await belongs(x, paper);
+      if (root.querySelector(`img[data-figure="${CSS.escape(id)}"]`)?.dataset.at === String(x.rev)) continue;
+      if (others) ask_.push(x); else await Papers.put_drawn(await for_paper(x), true);
     } catch {}
+    if (!ask_.length || !here() || document.querySelector('dialog[open]')) return;
+    const names = ask_.map(x => `“${x.title}”`).join(', '), yes = await ask(ask_.length > 1 ? 'Update the figures in this paper?' : 'Update the figure in this paper?', `${names} also stands in another paper, and was changed since. This paper still shows it as it was.`, 'Update', 'Keep as it is');
+    if (!yes || !here()) return;
+    for (const x of ask_) try { if (yes === 'other') Papers.keep_drawn(x.id, x.rev); else await Papers.put_drawn(await for_paper(x), true); } catch (e) { say(String(e.message || e), true); }
   }
+  async function belongs(x, paper) { if (!paper || x.papers?.includes(paper)) return; x.papers = [...(x.papers || []), paper]; if (x !== d) await invoke('paper_save', { kind: 'drawings', doc: x }); }
   // For a LaTeX project: the figures as PDF.
   async function pdfs(root) {
     const out = {};
@@ -1192,7 +1227,7 @@ const Figures = (() => {
     s.append(h, t); area ? area.before(s) : to.append(s);
     let all = [];
     try { all = await invoke('papers_list', { kind: 'drawings' }); } catch (e) { return say(String(e), true); }
-    // A figure is in a folder of papers, in the temporary area, or in Figures.
+    // A figure is in a project of papers, in the temporary area, or in Figures.
     const known = Papers.folders(), place = x => area && x.temp ? 'temp' : known.includes(x.folder) ? '=' + x.folder : 'keep';
     const move = async (x, at) => {
       if (place(x) === at) return;
@@ -1215,7 +1250,7 @@ const Figures = (() => {
       b.onclick = () => open(x.id);
       c.draggable = true; c.ondragstart = e => { e.dataTransfer.setData('text/scholia-figure', x.id); e.dataTransfer.effectAllowed = 'move'; };
       m.onclick = () => menu(m, '', [['move', 'Move to…'], ['twin', 'Duplicate'], null, ['drop', 'Remove']], '', async k => {
-        if (k === 'move') return setTimeout(() => menu(m, 'Move to', [...known.map(f => ['=' + f, f]), ['keep', 'Figures'], ...(area ? [['temp', Papers.area()]] : []), null, ['new', 'New folder…']], place(x), at => at === 'new' ? Papers.add_folder(f => move(x, '=' + f)) : move(x, at)));
+        if (k === 'move') return setTimeout(() => menu(m, 'Move to', [...known.map(f => ['=' + f, f]), ['keep', 'Figures'], ...(area ? [['temp', Papers.area()]] : []), null, ['new', 'New project…']], place(x), at => at === 'new' ? Papers.add_folder(f => move(x, '=' + f)) : move(x, at)));
         try {
           if (k === 'drop') { await invoke('paper_drop', { kind: 'drawings', id: x.id }); Papers.drop_tab(x.id); }
           else { const f = await invoke('paper_load', { kind: 'drawings', id: x.id }); await invoke('paper_save', { kind: 'drawings', doc: { ...f, id: crypto.randomUUID(), title: `${f.title} copy`, changed: now() } }); }

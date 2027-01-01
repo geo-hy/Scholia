@@ -5,8 +5,16 @@ const Leaf = (() => {
   const TYPES_ = { jpg: 'jpeg', svg: 'svg+xml' };
   const end = n => n.split('.').pop().toLowerCase(), kind = n => n.includes('.') ? KINDS_[end(n)] || '' : '';
   const bytes = d => { const raw = atob(d), b = new Uint8Array(raw.length); for (let i = 0; i < raw.length; i++) b[i] = raw.charCodeAt(i); return b; };
-  // Older Chinese files are often not in UTF-8.
-  const words = d => { const b = bytes(d), u = b[0] === 255 && b[1] === 254 ? 'utf-16le' : b[0] === 254 && b[1] === 255 ? 'utf-16be' : 'utf-8'; try { return new TextDecoder(u, { fatal: true }).decode(b); } catch { return new TextDecoder('gb18030').decode(b); } };
+  // Older files are often not in UTF-8. In Chinese two bytes make a sign, Japanese has its own letters among them, and letters with accents stand alone between plain ones.
+  function older(b) {
+    const as = (n, f) => { try { return new TextDecoder(n, { fatal: !!f }).decode(b); } catch { return ''; } };
+    let runs = 0, alone = 0;
+    for (let i = 0; i < b.length; i++) if (b[i] > 127) { const at = i; while (b[i + 1] > 127) i++; runs++; if (i === at) alone++; }
+    const ja = as('shift_jis', true), high = (ja.match(/[^\x00-\x7f]/g) || []).length, kana = (ja.match(/[\u3041-\u30fe]/g) || []).length;
+    if (kana && kana >= high * .1) return ja;
+    return alone > runs / 2 ? as('windows-1252') : as('gb18030', true) || as('windows-1252');
+  }
+  const words = d => { const b = bytes(d), u = b[0] === 255 && b[1] === 254 ? 'utf-16le' : b[0] === 254 && b[1] === 255 ? 'utf-16be' : 'utf-8'; try { return new TextDecoder(u, { fatal: true }).decode(b); } catch { return older(b); } };
   const MOST = 2000, WIDE = 60;
 
   // The page of Write looks the same here: its rules are taken over from the style sheet.
@@ -69,13 +77,18 @@ const Leaf = (() => {
     if (!wb) throw 'This is not an Excel file.';
     const link = new Map(all(xml('xl/_rels/workbook.xml.rels'), 'Relationship').map(r => [r.getAttribute('Id'), r.getAttribute('Target')])), said = s => all(s, 't').filter(t => t.parentNode.localName !== 'rPh').map(t => t.textContent).join('');
     const shared = all(xml('xl/sharedStrings.xml'), 'si').map(said), css = xml('xl/styles.xml'), forms = new Map(all(css, 'numFmt').map(f => [f.getAttribute('numFmtId'), f.getAttribute('formatCode')]));
-    const looks = [...(all(css, 'cellXfs')[0]?.children || [])].map(x => { const id = +x.getAttribute('numFmtId'), f = (forms.get(String(id)) || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''); return id === 9 || id === 10 || /%/.test(f) ? 'percent' : (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /[ymdhs]/i.test(f) && !/general/i.test(f) ? (id >= 18 && id <= 21) || id >= 45 && id <= 47 || !/[yd]/i.test(f) && f ? 'time' : 'date' : ''; });
+    const looks = [...(all(css, 'cellXfs')[0]?.children || [])].map(x => { const id = +x.getAttribute('numFmtId'), full = (forms.get(String(id)) || { 18: 'h:mm', 19: 'h:mm:ss', 20: 'h:mm', 21: 'h:mm:ss', 45: 'mm:ss', 46: '[h]:mm:ss', 47: 'mm:ss' }[id] || (id >= 14 && id <= 17 ? 'yyyy-mm-dd' : id === 22 ? 'yyyy-mm-dd h:mm' : '')).split(';')[0].replace(/"[^"]*"|\\./g, ''), sum = full.match(/\[(h+|m+|s+)\]/i)?.[1][0].toLowerCase(), f = full.replace(/\[[^\]]*\]/g, '');
+      if (id === 9 || id === 10 || /%/.test(f)) return 'percent';
+      // Hours that go on counting after 24, a time of the day, minutes and seconds, a month, a day.
+      return sum ? 'sum-' + sum : !/[ymdhs]/i.test(f) || /general/i.test(f) ? '' : /[yd]/i.test(f) ? 'date' : /h/i.test(f) ? 'time' : /s/i.test(f) ? 'short' : 'month'; });
     const old = /^(1|true)$/.test(all(wb, 'workbookPr')[0]?.getAttribute('date1904') || '');
     const show = (v, look) => {
       const n = +v;
       if (!Number.isFinite(n)) return v;
       if (look === 'percent') return `${+(n * 100).toFixed(2)}%`;
-      if (look) { const s = new Date(Math.round((n - (old ? 24107 : 25569)) * 86400) * 1000).toISOString(); return look === 'time' ? s.slice(11, 16) : n % 1 ? s.slice(0, 16).replace('T', ' ') : s.slice(0, 10); }
+      const two = v => String(v).padStart(2, '0');
+      if (/^sum|^short/.test(look)) { const all = Math.round(Math.abs(n) * 86400), sign = n < 0 ? '-' : ''; return sign + (look === 'sum-s' ? all : look === 'sum-m' || look === 'short' ? `${two(look === 'short' ? Math.floor(all / 60) % 60 : Math.floor(all / 60))}:${two(all % 60)}` : `${two(Math.floor(all / 3600))}:${two(Math.floor(all / 60) % 60)}`); }
+      if (look) { const at = new Date(Math.round((n - (old ? 24107 : 25569)) * 86400) * 1000); if (!Number.isFinite(at.getTime()) || Math.abs(at.getUTCFullYear()) > 9999) return n; const s = at.toISOString(); return look === 'time' ? s.slice(11, 16) : look === 'month' ? s.slice(0, 7) : n % 1 ? s.slice(0, 16).replace('T', ' ') : s.slice(0, 10); }
       return Number(n.toPrecision(10));
     };
     const out = el('div', 'book_');

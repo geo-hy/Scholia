@@ -182,6 +182,8 @@ const SHARE = (() => {
       if (m.t === 'come') this.on.come?.();
       if (m.t === 'left') this.on.left?.(m.who);
       if (m.t === 'ended') { this.over = true; this.on.ended?.(); }
+      // One piece that is too large must not hold up all the others. In a parcel of several, each goes alone to find it.
+      if (m.t === 'no' && m.why === 'large' && this.sent && this.parcel) { this.sent = null; const first = this.large(); setTimeout(() => this.flush(), 0); if (!first) return; }
       if (m.t === 'no') { if (['key', 'none', 'code', 'most'].includes(m.why)) this.over = true; this.on.no?.(m.why); }
       if (m.t === 'pic') { const w = this.pics.get(m.id); if (w) { if (!m.parts) { this.pics.delete(m.id); return w.no('The picture is not here yet.'); } w.got.push(m.body); if (w.got.length === m.parts) { this.pics.delete(m.id); w.ok((await Promise.all(w.got.map(p => open_(this.keys.aes, p)))).join('')); } } }
       if (m.t === 'kept') this.pics.get(`${m.id}/${m.part}`)?.();
@@ -203,6 +205,14 @@ const SHARE = (() => {
       }
       if (changed.length) this.on.shown?.(new Set(changed.map(c => c[0])));
     }
+    // True when a piece was found that is too large by itself. It is left out until it changes.
+    large() {
+      const p = this.parcel;
+      this.parcel = null;
+      if (p.length > 1) { this.alone_ = p.length; return false; }
+      (this.big ||= new Map()).set(`${p[0].d} ${p[0].b}`, p[0].h);
+      return true;
+    }
     // Sends what is different here, one parcel at a time.
     async flush() {
       if (!this.up || this.sent) return;
@@ -210,7 +220,7 @@ const SHARE = (() => {
       for (const d of this.on.papers()) {
         const here = this.on.mine(d), all = this.truth.doc(d);
         if (!here) continue;
-        for (const [b, x] of here) { const w = all.get(b); if (!w || w.h !== x.h || w.p !== x.p) ops.push({ d, b, h: x.h, p: x.p, r: w?.seq || 0 }); }
+        for (const [b, x] of here) { const w = all.get(b); if (!w || w.h !== x.h || w.p !== x.p) if (!this.big || this.big.get(`${d} ${b}`) !== x.h) ops.push({ d, b, h: x.h, p: x.p, r: w?.seq || 0 }); }
         for (const [b, w] of all) if (w.h !== null && !here.has(b)) ops.push({ d, b, h: null, p: w.p, r: w.seq });
       }
       if (!ops.length) return;
@@ -219,12 +229,16 @@ const SHARE = (() => {
       if (t - (this.typed || 0) > 5000) { this.alone = (this.alone || []).filter(x => t - x < 60000); if (this.alone.length >= 40) { clearTimeout(this.rest); this.rest = setTimeout(() => this.flush(), 60000); return; } this.alone.push(t); }
       // A long paper goes in several parcels.
       let size = 0, n = 0;
-      while (n < ops.length && (n === 0 || size + (ops[n].h || '').length < 300_000)) size += (ops[n++].h || '').length;
+      while (n < ops.length && (n === 0 || !this.alone_ && size + (ops[n].h || '').length < 300_000)) size += (ops[n++].h || '').length;
+      if (this.alone_) this.alone_--;
+      this.parcel = ops.slice(0, n);
       const id = this.sent = hex(rand(8));
       this.f.sent = [...this.f.sent.slice(-49), id];
       this.on.kept?.();
       const body = await lock_(this.keys.aes, { n: id, by: this.on.name?.(), ops: ops.slice(0, n) });
-      if (this.sent === id && !this.say({ t: 'put', body })) this.sent = null;
+      if (this.sent !== id) return;
+      if (body.length > 1_480_000) { this.sent = null; if (this.large()) this.on.no?.('large'); return this.flush(); }
+      if (!this.say({ t: 'put', body })) this.sent = null;
     }
     async pack() {
       this.count = 0;

@@ -62,6 +62,73 @@ pub struct State {
     pub bills: u32,
 }
 
+/// Reads a file of the app. One that is damaged is set aside, so that nothing is written over it, and the copy from the last start takes its place.
+pub fn read<T: serde::de::DeserializeOwned + Default>(path: &Path) -> T {
+    let raw = match std::fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return T::default(),
+        Err(_) => vec![],
+    };
+    if let Ok(v) = serde_json::from_slice(&raw) {
+        return v;
+    }
+    set_aside(path);
+    let good = path.with_extension("good");
+    let Some((raw, v)) = std::fs::read(good).ok().and_then(|b| serde_json::from_slice(&b).ok().map(|v| (b, v))) else { return T::default() };
+    std::fs::write(path, raw).ok();
+    v
+}
+
+/// Gives a damaged file another name.
+pub fn set_aside(path: &Path) {
+    let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    std::fs::rename(path, path.with_extension(format!("damaged-{at}"))).ok();
+}
+
+/// Keeps a copy of a file that can be read, for the case that it is damaged later.
+pub fn secure(path: &Path) {
+    if std::fs::read(path).is_ok_and(|b| serde_json::from_slice::<serde::de::IgnoredAny>(&b).is_ok()) {
+        let (new, good) = (path.with_extension("good-new"), path.with_extension("good"));
+        if std::fs::copy(path, &new).is_ok() {
+            std::fs::rename(new, good).ok();
+        }
+    }
+}
+
+/// What the person made in an account. It stays when the account is removed, and comes back with it.
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Left {
+    /// Events the person wrote, when no other account was there to have them.
+    pub events: Vec<Event>,
+    pub accounts: BTreeMap<String, Own>,
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Own {
+    pub nick: String,
+    pub alias: String,
+    pub signature: String,
+    pub rules: BTreeMap<String, Rule>,
+    pub kinds: BTreeMap<String, Kind>,
+}
+
+impl Left {
+    /// Takes what is the person's own out of an account. The events are for `events`, or for another account.
+    pub fn take(&mut self, s: &State) {
+        self.accounts.insert(s.user.to_lowercase(), Own { nick: s.nick.clone(), alias: s.alias.clone(), signature: s.signature.clone(), rules: s.rules.clone(), kinds: s.kinds.clone() });
+    }
+
+    /// Gives it back to an account that is added.
+    pub fn give(&mut self, s: &mut State) {
+        s.events.append(&mut self.events);
+        if let Some(o) = self.accounts.remove(&s.user.to_lowercase()) {
+            (s.nick, s.alias, s.signature, s.rules, s.kinds) = (o.nick, o.alias, o.signature, o.rules, o.kinds);
+        }
+    }
+}
+
 /// Somebody this account wrote to.
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -104,7 +171,7 @@ pub struct Row<'a> {
 
 impl State {
     pub fn load(path: &Path) -> State {
-        std::fs::read(path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+        read(path)
     }
 
     pub fn save(&self, path: &Path) -> Result<(), String> {
@@ -251,6 +318,36 @@ mod tests {
         let r = s.removed[1].clone();
         s.choose("ann@x.org", r.rule, r.kind, 11);
         assert!(s.removed.len() == 1 && s.kinds["ann@x.org"] == Kind::Travel && s.rules.get("ann@x.org").is_none());
+    }
+
+    #[test]
+    fn a_damaged_file_is_not_lost() {
+        let dir = std::env::temp_dir().join(format!("rm-damaged-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("mail.json");
+        State { user: "me@x.org".into(), nick: "Me".into(), ..Default::default() }.save(&p).unwrap();
+        secure(&p);
+        std::fs::write(&p, b"{\"user\":\"me@x.o").unwrap();
+        secure(&p);
+        assert_eq!(State::load(&p).nick, "Me");
+        assert_eq!(State::load(&p).nick, "Me");
+        assert!(std::fs::read_dir(&dir).unwrap().flatten().any(|f| f.file_name().to_string_lossy().contains("damaged") && std::fs::read(f.path()).unwrap() == b"{\"user\":\"me@x.o"));
+        assert_eq!(State::load(&dir.join("none.json")).user, "");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_removed_account_comes_back_with_what_was_made_in_it() {
+        let mut s = State { user: "Me@x.org".into(), signature: "Me".into(), ..Default::default() };
+        s.rules.insert("a@x.org".into(), Rule::Hide);
+        let mut l = Left { events: vec![Event { title: "Own".into(), ..Default::default() }], ..Default::default() };
+        l.take(&s);
+        let mut other = State { user: "b@x.org".into(), ..Default::default() };
+        l.clone().give(&mut other);
+        assert!(other.rules.is_empty() && other.signature.is_empty() && other.events.len() == 1);
+        let mut again = State { user: "me@x.org".into(), ..Default::default() };
+        l.give(&mut again);
+        assert!(again.rules == s.rules && again.signature == "Me" && again.events.len() == 1 && l.accounts.is_empty() && l.events.is_empty());
     }
 
     #[test]

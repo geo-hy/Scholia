@@ -104,6 +104,8 @@ fn body(s: &Service, items: &[String], effort: &str, plain: u8) -> (String, Valu
 struct Fault {
     status: u16,
     says: String,
+    /// A limit for this moment only, not for the day or the credit.
+    brief: bool,
 }
 
 fn fault(s: &Service, status: u16, v: &Value) -> Fault {
@@ -116,10 +118,12 @@ fn fault(s: &Service, status: u16, v: &Value) -> Fault {
         _ if said.contains("credit balance") => "The credit or the limit of your key is used up for now. Look under Billing at the service, or try again later.".into(),
         403 => format!("{who} does not let this key do that. {said}"),
         404 => format!("The model {} was not found. Choose another one under Settings.", s.model),
-        500.. => format!("{who} is busy. Try again in a moment."),
+        500.. => format!("{who} has too much to do right now, also after several tries. This is at the service, not in Scholia or your key. Try again in a few minutes, or choose another model under Settings."),
         _ => format!("{who} could not do this. {said}"),
     };
-    Fault { status, says: says.trim().into() }
+    let low = said.to_lowercase();
+    let brief = !["billing", "credit", "day", "insufficient", "quota"].iter().any(|w| low.contains(w));
+    Fault { status, says: says.trim().into(), brief }
 }
 
 /// The text of an answer, or why there is none.
@@ -153,7 +157,7 @@ fn read(kind: Kind, v: &Value, many: usize) -> Result<Vec<String>, String> {
 }
 
 async fn call(s: &Service, mut r: reqwest::RequestBuilder) -> Result<Value, Fault> {
-    let none = |says: String| Fault { status: 0, says };
+    let none = |says: String| Fault { status: 0, says, brief: false };
     if !s.key.is_empty() {
         let (name, value) = match s.kind { Kind::Gemini => ("x-goog-api-key", s.key.clone()), Kind::Claude => ("x-api-key", s.key.clone()), _ => ("authorization", format!("Bearer {}", s.key)) };
         let mut k = reqwest::header::HeaderValue::from_str(&value).map_err(|_| none("This is not a key. Copy it again.".into()))?;
@@ -203,18 +207,27 @@ fn sorted(kind: Kind, v: &Value) -> Vec<String> {
     l
 }
 
-pub async fn polish(s: &Service, items: &[String], effort: &str) -> Result<Vec<String>, String> {
+/// How long to wait before a service that is too busy is asked again.
+const WAITS: [u64; 3] = if cfg!(test) { [1, 1, 1] } else { [1500, 4000, 9000] };
+
+/// `again` hears the number of each further try.
+pub async fn polish(s: &Service, items: &[String], effort: &str, again: impl Fn(usize)) -> Result<Vec<String>, String> {
     let web = web()?;
-    for plain in 0..3 {
+    let (mut plain, mut waits) = (0, WAITS.iter().enumerate());
+    loop {
         let (path, v) = body(s, items, effort, plain);
         match call(s, web.post(format!("{}{path}", s.base)).json(&v)).await {
             Ok(v) => return read(s.kind, &v, items.len()),
+            // Too much work at the service, or too many questions in this second. It mostly passes at once.
+            Err(f) if f.status >= 500 || f.status == 408 || f.status == 429 && f.brief => match waits.next() {
+                Some((n, t)) => { again(n + 2); tokio::time::sleep(Duration::from_millis(*t)).await }
+                None => return Err(f.says),
+            },
             // An older or smaller model that does not know a setting is asked without it.
-            Err(f) if plain < 2 && matches!(f.status, 400 | 422) && !f.says.contains("does not accept this key") && !f.says.contains("used up") => {}
+            Err(f) if plain < 2 && matches!(f.status, 400 | 422) && !f.says.contains("does not accept this key") && !f.says.contains("used up") => plain += 1,
             Err(f) => return Err(f.says),
         }
     }
-    unreachable!()
 }
 
 #[cfg(test)]
@@ -255,7 +268,7 @@ mod tests {
             (Kind::Other, json!({ "choices": [{ "finish_reason": "stop", "message": { "content": format!("Here it is:\n```json\n{SAID}\n```") } }] }), "/v/chat/completions ", "authorization: Bearer k-1", "\"reasoning_effort\":\"low\""),
         ] {
             let (base, asked) = stand_in(vec![("200 OK", answer)]);
-            assert_eq!(run(polish(&at(kind, &base), &["Lakes is warm.".into()], "low")).unwrap(), ["Lakes warm."]);
+            assert_eq!(run(polish(&at(kind, &base), &["Lakes is warm.".into()], "low", |_| ())).unwrap(), ["Lakes warm."]);
             let asked = &asked.join().unwrap()[0];
             assert!(asked.starts_with(&format!("POST {path}")) && asked.contains(key) && asked.contains(effort) && asked.contains("Lakes is warm."), "{asked}");
             assert!(!asked.lines().next().unwrap().contains("k-1"));
@@ -266,20 +279,34 @@ mod tests {
     fn asks_again_without_what_a_model_does_not_know() {
         let bad = || ("400 Bad Request", json!({ "error": { "message": "unknown field" } }));
         let (base, asked) = stand_in(vec![bad(), bad(), ("200 OK", json!({ "choices": [{ "finish_reason": "stop", "message": { "content": SAID } }] }))]);
-        assert!(run(polish(&at(Kind::Other, &base), &["a".into()], "low")).is_ok());
+        assert!(run(polish(&at(Kind::Other, &base), &["a".into()], "low", |_| ())).is_ok());
         let asked = asked.join().unwrap();
         assert!(asked[0].contains("reasoning_effort") && !asked[1].contains("reasoning_effort") && asked[1].contains("response_format") && !asked[2].contains("response_format"));
     }
 
     #[test]
+    fn asks_a_busy_service_again() {
+        let busy = || ("503 Service Unavailable", json!({ "error": { "message": "The model is overloaded." } }));
+        let ok = || ("200 OK", json!({ "choices": [{ "finish_reason": "stop", "message": { "content": SAID } }] }));
+        let (base, asked) = stand_in(vec![busy(), busy(), ok()]);
+        assert!(run(polish(&at(Kind::Other, &base), &["a".into()], "low", |_| ())).is_ok());
+        assert!(asked.join().unwrap().iter().all(|a| a.contains("reasoning_effort")));
+        let (base, asked) = stand_in(vec![busy(), busy(), busy(), busy()]);
+        assert!(run(polish(&at(Kind::Gemini, &base), &["a".into()], "low", |_| ())).unwrap_err().contains("not in Scholia"));
+        assert_eq!(asked.join().unwrap().len(), 4);
+        let (base, _h) = stand_in(vec![("429 Too Many Requests", json!({ "error": { "message": "You exceeded your current quota, please check your plan and billing details." } }))]);
+        assert!(run(polish(&at(Kind::Gemini, &base), &["a".into()], "low", |_| ())).unwrap_err().contains("used up"));
+    }
+
+    #[test]
     fn says_what_went_wrong() {
         let (base, h) = stand_in(vec![("400 Bad Request", json!({ "error": { "message": "API key not valid.", "details": [{ "reason": "API_KEY_INVALID" }] } }))]);
-        assert!(run(polish(&at(Kind::Gemini, &base), &["a".into()], "low")).unwrap_err().contains("Gemini does not accept this key"));
+        assert!(run(polish(&at(Kind::Gemini, &base), &["a".into()], "low", |_| ())).unwrap_err().contains("Gemini does not accept this key"));
         h.join().unwrap();
-        let (base, _h) = stand_in(vec![("429 Too Many Requests", json!({}))]);
-        assert!(run(polish(&at(Kind::OpenAi, &base), &["a".into()], "low")).unwrap_err().contains("used up"));
+        let (base, _h) = stand_in(vec![("429 Too Many Requests", json!({ "error": { "message": "insufficient_quota" } }))]);
+        assert!(run(polish(&at(Kind::OpenAi, &base), &["a".into()], "low", |_| ())).unwrap_err().contains("used up"));
         let (base, _h) = stand_in(vec![("400 Bad Request", json!({ "error": { "message": "Your credit balance is too low" } }))]);
-        assert!(run(polish(&at(Kind::Claude, &base), &["a".into()], "low")).unwrap_err().contains("used up"));
+        assert!(run(polish(&at(Kind::Claude, &base), &["a".into()], "low", |_| ())).unwrap_err().contains("used up"));
         assert!(run(models(&at(Kind::Claude, "http://127.0.0.1:1/v"))).unwrap_err().contains("could not be reached"));
         assert!(read(Kind::Claude, &json!({ "stop_reason": "refusal", "content": [] }), 1).unwrap_err().contains("no answer"));
         assert!(read(Kind::OpenAi, &json!({ "status": "incomplete", "incomplete_details": { "reason": "max_output_tokens" }, "output": [] }), 1).unwrap_err().contains("too long"));

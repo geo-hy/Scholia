@@ -79,11 +79,12 @@ pub enum Kind {
 
 const RESEARCH: &[&str] = &[
     "manuscript", "your submission", "your abstract", "your proposal", "invitation to review", "review invitation", "reviewer invitation",
-    "review request", "request to review", "decision on", "major revision", "minor revision", "proofs of your", "审稿", "稿件", "投稿", "返修", "査読", "심사",
+    "review request", "request to review", "decision on", "major revision", "minor revision", "proofs of your", "accepted for publication", "article has been accepted", "paper has been accepted", "your proofs", "proofs are ready", "proof is ready", "page proofs", "article proofs",
+    "review is due", "review due", "your review", "overdue review", "revision is due", "revision due", "co-authorship", "coauthorship", "listed as a co-author", "listed as co-author", "contribution to the manuscript", "verify your contribution", "confirm your contribution", "confirm your co-author", "verify your co-author", "录用", "校样", "审稿", "稿件", "投稿", "返修", "査読", "심사",
 ];
 /// Wording of mass invitations, which often use the same words as real journal mail.
 const SOLICITING: &[&str] = &["call for", "submit your", "special issue", "publish your", "publish with", "征稿"];
-const CODE: &[&str] = &["verification code", "security code", "sign-in code", "login code", "one-time code", "one-time pass", "one-time pin", "one-time link", "passcode", "access code", "confirmation code", "authentication code", "verification pin", "verify your email", "verify your", "confirm your email", "验证码", "校验码", "动态码", "验证您的", "認証コード", "인증번호"];
+const CODE: &[&str] = &["verification code", "security code", "sign-in code", "login code", "one-time code", "one-time pass", "one-time pin", "one-time link", "passcode", "access code", "confirmation code", "authentication code", "verification pin", "verify your email", "verify your device", "verify your identity", "verify your account", "verify your login", "verify your sign", "verify your phone", "verify your new", "confirm your email", "验证码", "校验码", "动态码", "验证您的", "認証コード", "인증번호"];
 /// Said next to a code when the subject does not call it one, as in "Do not share: 1234".
 const SECRET: &[&str] = &["do not share", "don't share", "don’t share", "请勿分享", "请勿泄露", "请勿转发", "切勿分享", "切勿泄露"];
 const SECURITY: &[&str] = &["security alert", "new sign-in", "new sign in", "new login", "sign in alert", "suspicious", "added to your account", "password was", "password has", "password reset", "reset your password", "安全提醒", "安全警报"];
@@ -92,6 +93,10 @@ const TRIP: &[&str] = &["booking confirmation", "reservation confirmed", "reserv
 const RECEIPT: &[&str] = &["receipt", "trip with uber", "order confirm", "your order", "order has been received", "收据", "領収書"];
 const TRANSFER: &[&str] = &["e-transfer", "etransfer", "you've received $", "sent you $", "money transfer", "wire transfer", "转账", "汇款", "到账", "振込", "송금"];
 const PARCEL: &[&str] = &["package", "parcel", "shipment", "has shipped", "out for delivery", "delivered", "delivery update", "tracking number", "快递", "包裹", "配達"];
+/// Other things that are called a package.
+const NOT_PARCEL: &[&str] = &["r package", "python package", "julia package", "matlab package", "latex package", "software package", "data package", "work package", "package for r", "package manager", "compensation package", "benefits package", "delivered a"];
+/// What the systems of journals say about a paper or a review of the person.
+const JOURNAL: &[&str] = &["your article", "your paper", "your manuscript", "has been accepted", "proof", "review", "revision", "manuscript", "submission", "co-author", "contribution", "production"];
 const HOME: &[&str] = &["residents", "elevator", "property management", "garbage chute", "tenant", "landlord", "your lease", "your building", "物业"];
 const POLICY: &[&str] = &["privacy notice", "privacy policy", "privacy statement", "terms of service", "terms of use", "user agreement", "隐私政策", "服务条款"];
 /// Publishers, manuscript systems and research services.
@@ -138,6 +143,15 @@ fn code(m: &Msg, person: bool, known: bool) -> bool {
     has(&s, SECRET) && rest <= 8 || has(&m.excerpt.to_lowercase(), CODE) && !person
 }
 
+/// Mail about the person's own papers and reviews. Publishers send it from addresses that nobody reads, often with a link to unsubscribe.
+fn research(s: &str, domain: &str) -> bool {
+    !has(s, SOLICITING) && (has(s, RESEARCH) || has(domain, SCHOLARLY) && has(s, JOURNAL))
+}
+
+fn parcel(s: &str) -> bool {
+    has(&NOT_PARCEL.iter().fold(format!(" {s}"), |t, w| t.replace(&format!(" {w}"), " ")), PARCEL)
+}
+
 fn security(s: &str) -> bool {
     has(s, SECURITY) || s.contains("new") && has(s, &["sign in", "sign-in", "login"])
 }
@@ -165,7 +179,7 @@ pub fn kind(m: &Msg, known: bool) -> Kind {
         Kind::Codes
     } else if person && (known || m.reply) {
         Kind::People
-    } else if has(&s, RESEARCH) && !has(&s, SOLICITING) {
+    } else if research(&s, domain) {
         Kind::Research
     } else if has(&s, TRANSFER) {
         Kind::Transfers
@@ -177,7 +191,7 @@ pub fn kind(m: &Msg, known: bool) -> Kind {
         Kind::Research
     } else if has(&s, TRIP) || has(&s, TRIP_NOW) {
         Kind::Travel
-    } else if has(&s, PARCEL) {
+    } else if parcel(&s) {
         Kind::Parcels
     } else if has(&s, HOME) || domain.contains("condo") {
         Kind::Home
@@ -208,7 +222,8 @@ pub fn place(m: &Msg, rule: Option<Rule>, known: bool, now: i64) -> Place {
     if code(m, person, known) {
         return if age > DAY { Aside("Old sign-in code") } else { Notice };
     }
-    if person && (known || m.reply) || has(&s, RESEARCH) && !has(&s, SOLICITING) {
+    let domain = m.addr.to_lowercase().split('@').nth(1).unwrap_or("").to_string();
+    if person && (known || m.reply) || research(&s, &domain) {
         return inbox();
     }
     match m.tab.as_deref() {
@@ -229,7 +244,7 @@ pub fn place(m: &Msg, rule: Option<Rule>, known: bool, now: i64) -> Place {
     if m.addr.to_lowercase().starts_with("calendar-notification@") {
         return Aside("Calendar reminder");
     }
-    if has(&s, TRANSFER) || has(&s, PARCEL) && !m.unsubscribe {
+    if has(&s, TRANSFER) || parcel(&s) && !m.unsubscribe {
         return Notice;
     }
     if has(&s, POLICY) {
@@ -371,6 +386,27 @@ mod tests {
         assert_eq!(kind(&m("admin@site.example", "Your sign-in code"), false), Kind::Codes);
         assert_eq!(kind(&m("info@points.example", "Alert: New Points sign in"), false), Kind::Security);
         assert_eq!(kind(&m("notify@payments.example", "Interac e-Transfer: You've received $1500.00"), false), Kind::Transfers);
+    }
+
+    #[test]
+    fn journals_write_from_addresses_nobody_reads() {
+        for x in [
+            m("noreply@journal.example", "Please verify your contribution to a submission"),
+            m("em@editorialmanager.com", "Verify your co-authorship: Lakes under warming"),
+            sub("noreply@wiley.com", "Your article has been accepted"),
+            sub("no-reply@springernature.com", "Proofs for your article are ready"),
+            m("noreply@journal.example", "Reminder: your review is due in 3 days"),
+            m("noreply@proofs.example", "Article proofs available"),
+        ] {
+            assert_eq!((kind(&x, false), go(&x)), (Kind::Research, Notice), "{}", x.subject);
+            assert_eq!(go(&Msg { date: NOW - 5 * DAY, ..x }), Notice);
+        }
+        assert!(matches!(go(&sub("alerts@wiley.com", "New articles in Journal of Lakes")), Aside(_)));
+        assert!(matches!(go(&sub("noreply@mdpi.com", "Call for papers: submit your manuscript")), Aside(_)));
+        assert_eq!(kind(&m("bo@uni.example", "New R package for lake models"), false), Kind::People);
+        assert_eq!(kind(&m("x@parcel.example", "Your package was delivered"), false), Kind::Parcels);
+        assert_eq!(kind(&m("x@parcel.example", "Your package is on its way"), false), Kind::Parcels);
+        assert_eq!(kind(&m("noreply@code.example", "Please verify your email"), false), Kind::Codes);
     }
 
     #[test]

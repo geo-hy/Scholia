@@ -74,12 +74,14 @@ function faces(g) {
 }
 
 // ---- Files: the same file under changing names is one file with versions.
+// After these words a number says which one it is, not which version: Figure 1, Reviewer 2.
+const COUNTED = /(^|[\s_.-])(fig(ure)?s?|tab(le)?s?|reviewers?|referees?|editors?|chapters?|ch|parts?|sections?|sec|supp?|supplement(s|ary)?|si|appendix|appx|annex|data(sets?)?|movies?|videos?|samples?|sites?|lakes?|stations?|plots?|maps?|exp(eriments?)?|cases?|runs?|scenarios?|models?|weeks?|days?|months?|years?|quarters?|lectures?|labs?|lessons?|assignments?|homework|hw|questions?|tasks?|comments?|responses?|attachments?|files?|images?|img|photos?|scans?|screenshots?|slides?|pages?|panels?|schedules?|forms?|invoices?|receipts?|letters?|papers?|articles?|chap|no|number|图|表|附件|附录|审稿人|第)$/;
 function stem(name) {
   const cut = name.lastIndexOf('.'), end = cut > 0 ? name.slice(cut + 1).toLowerCase() : '';
   let s = (cut > 0 ? name.slice(0, cut) : name).toLowerCase(), was;
   do {
     was = s;
-    s = s.replace(/[\s_.-]*\(\d+\)$/, '').replace(/[\s_.-]+(v|ver|version|rev|r)?[\s_.-]?\d{1,2}(\.\d+)?$/, '').replace(/[\s_.-]*(20\d\d[\s_.-]?[01]\d[\s_.-]?[0-3]\d|[0-3]?\d[\s_.-][01]?\d[\s_.-]20\d\d)$/, '')
+    s = s.replace(/[\s_.-]*\(\d+\)$/, '').replace(/[\s_.-]+(v|ver|version|rev|r)?[\s_.-]?\d{1,2}(\.\d+)?$/, (m, v, n, at, all) => !v && COUNTED.test(all.slice(0, at)) ? m : '').replace(/[\s_.-]*(20\d\d[\s_.-]?[01]\d[\s_.-]?[0-3]\d|[0-3]?\d[\s_.-][01]?\d[\s_.-]20\d\d)$/, '')
       .replace(/[\s_.-]+(final|clean|tracked|track|changes|revised|revision|edited|edits|comments?|commented|copy|new|latest|updated?|draft|修改|修订|终稿|最终版|定稿)$/, '').replace(/[_-][a-z]{2,3}$/, '');
   } while (s !== was && s);
   return (s || was) + '.' + (end === 'doc' ? 'docx' : end);

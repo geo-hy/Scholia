@@ -224,7 +224,6 @@ Mailboxes ⇒ 邮箱
 Remove ⇒ 移除
 Remove {} ⇒ 移除 {}
 Remove {} from this app? ⇒ 从本应用中移除 {}？
-Your mail stays in the mailbox. This app forgets the password, your choices for its senders, and the events it found there. ⇒ 邮件仍保留在邮箱里。本应用会忘记它的密码、你为发件人选的分类，以及从中找到的日程。
 Add account ⇒ 添加账号
 Scholia {}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind). ⇒ Scholia {} · © 2026 Yuan He。使用 Claude（Anthropic）开发，由 Antigravity（Google DeepMind）审阅设计。
 Your name on tracked changes ⇒ 修订中显示的名字
@@ -242,8 +241,8 @@ Send new messages from ⇒ 默认发件邮箱
 You can still change it in each message. A reply goes out from the mailbox that got the message, and while you look at one mailbox only, new messages go out from that one. ⇒ 每封邮件里仍可更改。回复会从收到邮件的邮箱发出；只查看某一个邮箱时，新邮件也从那个邮箱发出。
 Change the code ⇒ 更改共享码
 Enter a code ⇒ 输入共享码
-You can share papers and folders on {}. ⇒ 你可以通过 {} 共享文稿和文件夹。
-With a code you can share your own papers and folders. Links from others open without one. ⇒ 有共享码才能共享自己的文稿和文件夹。打开别人的链接不需要共享码。
+You can share papers and projects on {}. ⇒ 你可以通过 {} 共享文稿和项目。
+With a code you can share your own papers and projects. Links from others open without one. ⇒ 有共享码才能共享自己的文稿和项目。打开别人的链接不需要共享码。
 Give someone a code ⇒ 给别人一个共享码
 More for {} ⇒ {} 的更多操作
 Allow again ⇒ 重新允许
@@ -309,7 +308,7 @@ Use an app password if your mail service offers one. It is kept in this computer
 Checking the password ⇒ 正在验证密码
 Scholia connects this computer straight to your mailbox. Nothing there is moved, deleted or marked as read. Mail is sent only when you press Send. ⇒ Scholia 让这台电脑直接连接你的邮箱，不会移动、删除邮件，也不会把邮件标为已读。只有你点“发送”，邮件才会发出。
 Name, only for your list ⇒ 名字，只用于你的列表
-Papers and folders shared at a time ⇒ 可同时共享的文稿和文件夹数
+Papers and projects shared at a time ⇒ 可同时共享的文稿和项目数
 Make the code ⇒ 生成共享码
 ## 日历
 Canada ⇒ 加拿大
@@ -549,20 +548,20 @@ Paper ⇒ 文稿
 New paper ⇒ 新建文稿
 New paper… ⇒ 新建文稿…
 New figure ⇒ 新建图
-New folder ⇒ 新建文件夹
-New folder… ⇒ 新建文件夹…
+New project ⇒ 新建项目
+New project… ⇒ 新建项目…
 Make ⇒ 新建
-Open a shared folder… ⇒ 打开共享文件夹…
-Open a shared folder ⇒ 打开共享文件夹
+Open a shared project… ⇒ 打开共享项目…
+Open a shared project ⇒ 打开共享项目
 With the link you received ⇒ 使用你收到的链接
 Rename ⇒ 重命名
 Rename… ⇒ 重命名…
 Rename {} ⇒ 重命名 {}
 Name in the list and of saved files ⇒ 列表中的名字，也是保存文件的名字
-It leaves the shared folder too, and the others keep the copy they have now. ⇒ 它也会离开共享文件夹，其他人保留现有副本。
+It leaves the shared project too, and the others keep the copy they have now. ⇒ 它也会离开共享项目，其他人保留现有副本。
 Move to ⇒ 移到
 Move to… ⇒ 移到…
-Move to a folder ⇒ 移到文件夹
+Move to a project ⇒ 移到项目
 Earlier versions… ⇒ 历史版本…
 Earlier versions of {} ⇒ {} 的历史版本
 Go back to this ⇒ 恢复到此版本
@@ -579,13 +578,13 @@ Shared ⇒ 已共享
 Shared, offline ⇒ 已共享，当前离线
 Share… ⇒ 共享…
 Write in it together ⇒ 一起编辑
-The folder {} ⇒ 文件夹 {}
+The project {} ⇒ 项目 {}
 Not saved ⇒ 未保存
 Discard the changes to {} ⇒ 放弃对 {} 的更改
 Discard the changes to {}? ⇒ 放弃对 {} 的更改？
 The file in your mail stays as it is. ⇒ 邮件中的原文件不受影响。
-Until you put them in a folder, or in Figures ⇒ 放进文件夹或“图”之前，先存在这里
-More for the folder {} ⇒ 文件夹 {} 的更多操作
+Until you put them in a project, or in Figures ⇒ 放进项目或“图”之前，先存在这里
+More for the project {} ⇒ 项目 {} 的更多操作
 New paper here… ⇒ 在此新建文稿…
 New figure here ⇒ 在此新建图
 Open a Word document here… ⇒ 在此打开 Word 文档…
@@ -593,15 +592,15 @@ Open a Word document… ⇒ 打开 Word 文档…
 Open a Word document ⇒ 打开 Word 文档
 Open from Word ⇒ 从 Word 打开
 Open a Word document in ⇒ 把 Word 文档放到
-Remove the folder ⇒ 移除文件夹
+Remove the project ⇒ 移除项目
 What is in it stays ⇒ 其中的内容会保留
-Rename the folder ⇒ 重命名文件夹
+Rename the project ⇒ 重命名项目
 Rename this area ⇒ 重命名此区域
-Empty. Drag a paper here. ⇒ 空文件夹。把文稿拖到这里。
-Empty. Drag a paper or a figure here. ⇒ 空文件夹。把文稿或图拖到这里。
+Empty. Drag a paper here. ⇒ 空项目。把文稿拖到这里。
+Empty. Drag a paper or a figure here. ⇒ 空项目。把文稿或图拖到这里。
 Empty. Documents you open and save come here first. ⇒ 这里是空的。你打开并保存的文稿会先放在这里。
 No papers yet. Start one from a journal template, or open a Word document. ⇒ 还没有文稿。可以用期刊模板新建，也可以打开 Word 文档。
-Not in a folder ⇒ 未归入文件夹
+Not in a project ⇒ 未归入项目
 Delete for good ⇒ 彻底删除
 Put back {} ⇒ 放回 {}
 Delete {} for good ⇒ 彻底删除 {}
@@ -866,7 +865,6 @@ None of the styles for this journal is installed in Zotero. ⇒ Zotero 中没有
 Leave the final view to add a citation. ⇒ 请先退出定稿视图，再添加引用。
 Nothing found in Zotero. ⇒ Zotero 中没有找到。
 Search Zotero ⇒ 搜索 Zotero
-Put the cursor in the text, then press a work to cite it. Press more to add them to the same citation. ⇒ 把光标放在正文中，再点一条文献即可引用。继续点选，会加入同一处引用。
 Zotero does not have the style “{}”, so “{}” is used. Add it in Zotero: Settings, Cite, Get additional styles. ⇒ Zotero 中没有“{}”样式，已改用“{}”。可以在 Zotero 的“设置 > 引用 > 获取更多样式”中添加。
 Insert the reference list ⇒ 插入参考文献列表
 Add a comment ⇒ 添加批注
@@ -905,9 +903,9 @@ Export to LaTeX… ⇒ 导出 LaTeX…
 Print or save as PDF ⇒ 打印或存为 PDF
 Save this document first. ⇒ 请先保存这篇文稿。
 Make a group first, under Network. ⇒ 请先在“合作圈”中新建群组。
-Copy the link to the folder ⇒ 复制文件夹链接
+Copy the link to the project ⇒ 复制项目链接
 Write together… ⇒ 一起写作…
-Share this paper or a folder ⇒ 共享这篇文稿或文件夹
+Share this paper or a project ⇒ 共享这篇文稿或项目
 Send by email ⇒ 用邮件发送
 New version in {} ⇒ {} 中的新版本
 Put in a group ⇒ 放入群组
@@ -981,47 +979,47 @@ It is not there any more. ⇒ 内容已不存在。
 The link is not right. ⇒ 链接不正确。
 Sharing had a problem: {} ⇒ 共享出现问题：{}
 {} was taken out of {}. Your copy stays here. ⇒ {} 已从 {} 移出，你的副本仍保留在这里。
-The folder ⇒ 文件夹
+The project ⇒ 项目
 Your copy stays ⇒ 你的副本仍保留
 Your copies stay ⇒ 你的副本仍保留
 {} is not shared any more. {} Your copy stays here. ⇒ {} 已不再共享。{}你的副本仍保留在这里。
 ~{} is here ⇒ {} 在线
 Shared by a link ⇒ 通过链接共享
-In the shared folder {} ⇒ 在共享文件夹 {} 中
+In the shared project {} ⇒ 在共享项目 {} 中
 {}. Changes appear for everyone at once. ⇒ {}。更改会立即显示给所有人。
 Not connected. What you write is kept here and sent when the connection is back. ⇒ 未连接。你写的内容会保存在这里，恢复连接后自动同步。
 To share your own papers, use the Scholia app. What others share with you opens here. ⇒ 要共享自己的文稿，请使用 Scholia 应用。别人共享给你的内容可以在这里打开。
 Sharing needs a code ⇒ 共享需要共享码
 Paste the code you were given. Links from others open without one. ⇒ 粘贴你收到的共享码。打开别人的链接不需要共享码。
 That is not a sharing code. It looks like name-of-the-server/letters-and-numbers. ⇒ 这不是共享码。正确格式类似“服务器名/字母和数字”。
-Folders ⇒ 文件夹
+Projects ⇒ 项目
 There is nothing to share yet. ⇒ 还没有可以共享的内容。
-This paper is in the shared folder {}. The link opens the whole folder. ⇒ 这篇文稿在共享文件夹 {} 中，链接会打开整个文件夹。
+This paper is in the shared project {}. The link opens the whole project. ⇒ 这篇文稿在共享项目 {} 中，链接会打开整个项目。
 It is shared already. ⇒ 已经共享。
 Everyone who has the link can read, change and comment on {}, in a browser or in Scholia. {}Nobody gets a message until you send the link yourself. ⇒ 拿到链接的人都可以在浏览器或 Scholia 中阅读、修改和批注{}。{}在你自己发送链接之前，不会有人收到消息。
-all papers in this folder ⇒ 这个文件夹中的所有文稿
-{} is shared on its own. Stop sharing it first, or take it out of this folder. ⇒ {} 已单独共享。请先停止共享，或把它移出这个文件夹。
+all papers in this project ⇒ 这个项目中的所有文稿
+{} is shared on its own. Stop sharing it first, or take it out of this project. ⇒ {} 已单独共享。请先停止共享，或把它移出这个项目。
 The sharing server does not answer now. The link works as soon as the paper shows “Shared”. ⇒ 共享服务器暂时没有响应。文稿显示“已共享”后，链接就可以使用。
 The link to {} is copied. Whoever has it can read and change this paper. ⇒ {} 的链接已复制。拿到链接的人都可以阅读和修改这篇文稿。
 Link to the paper ⇒ 文稿链接
-Link to the folder ⇒ 文件夹链接
+Link to the project ⇒ 项目链接
 Copy this link ⇒ 复制此链接
 Link you received ⇒ 你收到的链接
-This is not a link to a shared folder. ⇒ 这不是共享文件夹的链接。
+This is not a link to a shared project. ⇒ 这不是共享项目的链接。
 You already have {}. ⇒ 你已经有 {}。
-Opening the shared folder. ⇒ 正在打开共享文件夹。
+Opening the shared project. ⇒ 正在打开共享项目。
 Stop sharing {}? ⇒ 停止共享 {}？
 Stop sharing ⇒ 停止共享
 There is no connection to the server now. Try again when it is back. ⇒ 目前连不上服务器，请在恢复连接后重试。
 Leave {}? ⇒ 退出 {}？
 You no longer get the changes of others. What you have now stays here. ⇒ 你将不再收到其他人的更改，现有内容会保留在这里。
 Leave ⇒ 退出
-{} is shared on its own. Stop sharing it before it goes into a shared folder. ⇒ {} 已单独共享。放入共享文件夹前，请先停止共享。
+{} is shared on its own. Stop sharing it before it goes into a shared project. ⇒ {} 已单独共享。放入共享项目前，请先停止共享。
 Take {} out of {}? ⇒ 把 {} 移出 {}？
 It is no longer shared. The others keep the copy they have now. ⇒ 它将不再共享，其他人保留现有副本。
 Take it out ⇒ 移出
 Put {} in {}? ⇒ 把 {} 放入 {}？
-Everyone who has the link to this folder can read and change it. ⇒ 拿到这个文件夹链接的人都可以阅读和修改它。
+Everyone who has the link to this project can read and change it. ⇒ 拿到这个项目链接的人都可以阅读和修改它。
 The picture is not here yet. ⇒ 图片还没有同步过来。
 The picture could not be sent. ⇒ 无法发送图片。
 Not connected. ⇒ 未连接。
@@ -1202,7 +1200,7 @@ New in this version ⇒ 本版本新功能
 Show the whole guide ⇒ 显示完整指南
 Mail worth reading, sorted by kind. The rest waits in Set aside. ⇒ 值得看的邮件按类别排好，其余放在“已收起”。
 Groups for your projects, with their mail and files. Private to you. ⇒ 按项目建群组，汇总成员的邮件和文件，只有你能看到。
-Concept figures, journal templates, Word files, Zotero, suggestions, comments and shared folders. ⇒ 概念图、期刊模板、Word 文件、Zotero、修订、批注和共享文件夹。
+Concept figures, journal templates, Word files, Zotero, suggestions, comments and shared projects. ⇒ 概念图、期刊模板、Word 文件、Zotero、修订、批注和共享项目。
 Flights, bills and invitations are added from your mail. ⇒ 自动加入邮件中的航班、账单和邀请。
 Only the people you add, with suggestions below. ⇒ 只有你添加的人，下方有推荐。
 Words, titles and people in all your mailboxes. ⇒ 搜索所有邮箱中的正文、主题和联系人。
@@ -1216,8 +1214,8 @@ Replace a picture ⇒ 替换图片
 Press the brush beside Undo and then choose other text. Press it twice to use it more than once. ⇒ 点“撤销”旁的格式刷，再选其他文字。双击可以连续使用。
 Choose whole lines ⇒ 整行选择
 Click to the left of a line. Pull down for more lines, or click twice for the paragraph. ⇒ 点击一行的左侧可选中整行。向下拖动可选多行，双击可选整段。
-Figures in folders ⇒ 图也能放进文件夹
-Drag a figure to the folder of its paper, or press Move to in its menu. A folder can also start a new figure. ⇒ 把图拖进论文所在的文件夹，或在菜单中点“移到”。也可以在文件夹中新建图。
+Figures in projects ⇒ 图也能放进项目
+Drag a figure to the project of its paper, or press Move to in its menu. A project can also start a new figure. ⇒ 把图拖进论文所在的项目，或在菜单中点“移到”。也可以在项目中新建图。
 ## 共享：补充
 {} is not shared any more. {} Your copies stay here. ⇒ {} 已不再共享。{}你的副本仍保留在这里。
 manuscripts ⇒ 稿件
@@ -1261,7 +1259,7 @@ Removed {}. Deleted by itself {}. ⇒ {}移除，{}自动删除。
 {} words, {} figure or table, {} reference. ⇒ {} 词，{} 个图表，{} 条参考文献。
 {} words, {} figures and tables, {} reference. ⇒ {} 词，{} 个图表，{} 条参考文献。
 Everyone who has the link can read, change and comment on this paper, in a browser or in Scholia. Other papers stay private. Nobody gets a message until you send the link yourself. ⇒ 拿到链接的人都可以在浏览器或 Scholia 中阅读、修改和批注这篇文稿，其他文稿仍仅自己可见。在你自己发送链接之前，不会有人收到消息。
-Everyone who has the link can read, change and comment on all papers in this folder, in a browser or in Scholia. Nobody gets a message until you send the link yourself. ⇒ 拿到链接的人都可以在浏览器或 Scholia 中阅读、修改和批注这个文件夹中的所有文稿。在你自己发送链接之前，不会有人收到消息。
+Everyone who has the link can read, change and comment on all papers in this project, in a browser or in Scholia. Nobody gets a message until you send the link yourself. ⇒ 拿到链接的人都可以在浏览器或 Scholia 中阅读、修改和批注这个项目中的所有文稿。在你自己发送链接之前，不会有人收到消息。
 The link stops working and the paper is deleted from the server. Everyone keeps the copy they have now. ⇒ 链接会失效，文稿会从服务器删除。每个人都保留现在的副本。
 The link stops working and the papers are deleted from the server. Everyone keeps the copy they have now. ⇒ 链接会失效，这些文稿会从服务器删除。每个人都保留现在的副本。
 {} place has the new color. ⇒ 已有 {} 处改为新颜色。
@@ -1285,7 +1283,7 @@ Right-click a picture in a paper, or choose it and paste. Its number, caption an
 Write is now Write & Draw ⇒ “写作”改名为“写作与绘图”
 Open figures stand in the same row of tabs as papers. Drag the tabs to change their order. ⇒ 打开的图和文稿排在同一行标签页中，拖动标签可以调整顺序。
 Temporary holds figures too ⇒ 临时区也能放图
-New figures wait there, at the foot of the page, until you put them in a paper, in a folder or in Figures. ⇒ 新图会先放在页面底部的临时区，直到你把它放进文稿、文件夹或“图”。
+New figures wait there, at the foot of the page, until you put them in a paper, in a project or in Figures. ⇒ 新图会先放在页面底部的临时区，直到你把它放进文稿、项目或“图”。
 Figures from PowerPoint ⇒ 从 PowerPoint 导入图
 Under Write & Draw, press From PowerPoint beside Figures and choose the slides. Each one becomes a figure that you can change. ⇒ 在“写作与绘图”中，点“图”旁边的“从 PowerPoint 导入”并选择幻灯片。每张都会变成可以修改的图。
 Draw concept figures ⇒ 绘制概念图
@@ -1341,7 +1339,6 @@ The message was sent, but no copy could be put in Sent. ⇒ 邮件已发出，�
 The message was sent, but the app could not save that. ⇒ 邮件已发出，但应用没能记录下来。
 The other address can have letters, numbers, dots and hyphens before the @. ⇒ 其他地址中，@ 前面只能使用字母、数字、句点和连字符。
 The password could not be saved in the keychain: {} ⇒ 无法把密码存入钥匙串：{}
-The saved password for {} could not be read: {}. Remove the account and add it again. ⇒ 无法读取 {} 已保存的密码：{}。请移除账号后重新添加。
 The secure connection failed: {} ⇒ 安全连接失败：{}
 The sending server's port is not a number. ⇒ 发信服务器的端口不是数字。
 The settings could not be saved: {} ⇒ 无法保存设置：{}
@@ -1523,7 +1520,7 @@ Save a copy in Downloads ⇒ 存一份到“下载”
 {} cannot be opened here. The web page opens Word documents (.docx). ⇒ 无法打开 {}。网页版只支持 Word 文档（.docx）。
 Empty. Drag a paper, a figure or a file from your computer here. ⇒ 还没有内容。可以把文稿、图或电脑上的文件拖到这里。
 Keep PDFs and slides with your papers ⇒ 把 PDF 和幻灯片与文稿放在一起
-Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right. ⇒ 在“写作与绘图”中点“打开文件”，或把电脑上的文件拖到文件夹上。点一下文件，就能在右侧阅读。
+Under Write & Draw, press Open from, or drag files from your computer onto a project. Press a file to read it on the right. ⇒ 在“写作与绘图”中点“打开文件”，或把电脑上的文件拖到项目上。点一下文件，就能在右侧阅读。
 Updates inside the app ⇒ 应用内更新
 Keyboard shortcuts ⇒ 键盘快捷键
 Put the format on other text ⇒ 把格式用到其他文字
@@ -1623,14 +1620,14 @@ The answer could not be read. Try again. ⇒ 无法读取结果，请再试一�
 The answer did not fit the text. Try again. ⇒ 结果与原文对不上，请再试一次。
 The service does not accept this key. Copy it again. ⇒ 该服务不接受这个密钥，请重新复制。
 The service does not let this key do that. {} ⇒ 该服务不允许这个密钥这样做。{}
-The service is busy. Try again in a moment. ⇒ 该服务繁忙，请稍后再试。
+
 The service could not do this. {} ⇒ 该服务无法完成。{}
 The service took too long. Select less text, or try again. ⇒ 该服务用时太久。请少选一些文字，或再试一次。
 The service could not be reached. Check your connection. Not every service is open in every country. ⇒ 无法连接 该服务。请检查网络。并非每个服务在所有国家都开放。
 {} does not accept this key. Copy it again. ⇒ {} 不接受这个密钥，请重新复制。
 {} does not let this key do that. {} ⇒ {} 不允许这个密钥这样做。{}
 The model {} was not found. Choose another one under Settings. ⇒ 找不到模型 {}，请在设置中另选一个。
-{} is busy. Try again in a moment. ⇒ {} 繁忙，请稍后再试。
+{} has too much to do right now, also after several tries. This is at the service, not in Scholia or your key. Try again in a few minutes, or choose another model under Settings. ⇒ {} 现在太忙，重试几次后仍没有回应。这是服务那边的问题，与 Scholia 和你的密钥无关。请过几分钟再试，或在“设置”中换一个模型。
 {} could not do this. {} ⇒ {} 无法完成。{}
 {} took too long. Select less text, or try again. ⇒ {} 用时太久。请少选一些文字，或再试一次。
 {} could not be reached. Check your connection. Not every service is open in every country. ⇒ 无法连接 {}。请检查网络。并非每个服务在所有国家都开放。
@@ -1644,4 +1641,86 @@ Improve wording and clarity ⇒ 润色措辞与表达
 AI refine ⇒ AI 润色
 Show AI refine ⇒ 显示 AI 润色
 The footnotes stay with the original text. They are not in the copy. ⇒ 脚注留在原文处，复制的内容里不含脚注。
+The files of the draft could not be saved: {} ⇒ 草稿的附件未能保存：{}
+The saved password for {} could not be read: {}. Remove the account and add it again. Your events, signature and choices for senders stay. ⇒ 无法读取 {} 的已存密码：{}。请移除该账户后重新添加，你的日程、签名和对发件人的设置都会保留。
+Unknown draft. ⇒ 无法识别的草稿。
+Keep as it is ⇒ 保持原样
+Update the figure in this paper? ⇒ 更新这篇文稿里的图？
+Update the figures in this paper? ⇒ 更新这篇文稿里的图？
+{} also stands in another paper, and was changed since. This paper still shows it as it was. ⇒ {} 也用在另一篇文稿里，之后又改过。这篇文稿显示的仍是原来的样子。
+The background of the slide is the lowest shape. Delete it for a white page, and change the color of white words ⇒ 幻灯片的背景是最底层的形状。删除它可得到白底，再把白色文字改成其他颜色
+The picture behind the slide was left out ⇒ 幻灯片的背景图片未导入
+Style changed ⇒ 样式已更改
+Style changed by {} ⇒ {} 更改了样式
+Table added by {} ⇒ {} 添加了表格
+Figure added by {} ⇒ {} 添加了图
+Equation added by {} ⇒ {} 添加了公式
+Page break added by {} ⇒ {} 添加了分页符
+Table added ⇒ 已添加表格
+Figure added ⇒ 已添加图
+Equation added ⇒ 已添加公式
+Page break added ⇒ 已添加分页符
+The style of 1 paragraph was changed in Word. Accept all and Reject all settle it too. ⇒ 有 1 个段落的样式在 Word 中改过。“全部接受”和“全部拒绝”也会一并处理。
+The style of {} paragraphs was changed in Word. Accept all and Reject all settle them too. ⇒ 有 {} 个段落的样式在 Word 中改过。“全部接受”和“全部拒绝”也会一并处理。
+This folder could not be read in every mailbox. ⇒ 有的邮箱未能读取此文件夹。
+This folder could not be read. ⇒ 未能读取此文件夹。
+Your mail stays in the mailbox. This app forgets the password and the events it found there. Your own events, your signature and your choices for senders come back when you add the mailbox again. ⇒ 邮件仍保留在邮箱里。本应用会忘记它的密码和从中找到的日程。再次添加这个邮箱时，你自己的日程、签名和对发件人的设置都会恢复。
+Style changed by {}, {} ⇒ {} 更改了样式，{}
+Table added by {}, {} ⇒ {} 添加了表格，{}
+Figure added by {}, {} ⇒ {} 添加了图，{}
+Equation added by {}, {} ⇒ {} 添加了公式，{}
+Page break added by {}, {} ⇒ {} 添加了分页符，{}
+Title → Heading 1 ⇒ 标题 → 一级标题
+Title → Heading 2 ⇒ 标题 → 二级标题
+Title → Heading 3 ⇒ 标题 → 三级标题
+Title → Text ⇒ 标题 → 正文
+Heading 1 → Title ⇒ 一级标题 → 标题
+Heading 1 → Heading 2 ⇒ 一级标题 → 二级标题
+Heading 1 → Heading 3 ⇒ 一级标题 → 三级标题
+Heading 1 → Text ⇒ 一级标题 → 正文
+Heading 2 → Title ⇒ 二级标题 → 标题
+Heading 2 → Heading 1 ⇒ 二级标题 → 一级标题
+Heading 2 → Heading 3 ⇒ 二级标题 → 三级标题
+Heading 2 → Text ⇒ 二级标题 → 正文
+Heading 3 → Title ⇒ 三级标题 → 标题
+Heading 3 → Heading 1 ⇒ 三级标题 → 一级标题
+Heading 3 → Heading 2 ⇒ 三级标题 → 二级标题
+Heading 3 → Text ⇒ 三级标题 → 正文
+Text → Title ⇒ 正文 → 标题
+Text → Heading 1 ⇒ 正文 → 一级标题
+Text → Heading 2 ⇒ 正文 → 二级标题
+Text → Heading 3 ⇒ 正文 → 三级标题
+{}, as written for “{}” ⇒ {}（按“{}”所写的时间）
+Updating… ⇒ 正在更新…
+Turn into plain text… ⇒ 转为纯文字…
+Get new works, changed references and numbers from Zotero ⇒ 从 Zotero 获取新文献，并更新引用和编号
+Turn all citations and the reference list into plain text ⇒ 把所有引用和参考文献列表转为纯文字
+Turn all citations into plain text? ⇒ 把所有引用转为纯文字？
+They look the same, but Zotero does not update or number them any more. Save a copy first if a journal or a co-author may need them live. Undo brings them back until you close the paper. ⇒ 外观不变，但 Zotero 不再更新它们，也不再重新编号。如果期刊或合作者可能需要可更新的引用，请先存一份副本。关闭文稿之前，可以用“撤销”恢复。
+Turn into text ⇒ 转为文字
+The citations are plain text now. ⇒ 引用已转为纯文字。
+There are no citations here. ⇒ 这里没有引用。
+Leave the final view first. ⇒ 请先退出最终视图。
+The references are as in Zotero now. ⇒ 引用已与 Zotero 同步。
+The references are as in Zotero now. Citations side by side are one: {}. ⇒ 引用已与 Zotero 同步，并合并了 {} 处相邻的引用。
+The list is as in Zotero now. ⇒ 列表已与 Zotero 同步。
+Insert 1 work ⇒ 插入 1 篇
+Insert {} works ⇒ 插入 {} 篇
+Clear ⇒ 清除
+Choose {} ⇒ 选择 {}
+Choose more than one and insert them together ⇒ 可以选多篇，一起插入
+{} is editing your text… ⇒ {} 正在润色文字…
+{} is busy. Asking again, try {} of 4. ⇒ {} 正忙，正在重试（第 {} 次，共 4 次）。
+{} of {} parts done ⇒ 已完成 {} / {} 部分
+{} of {} parts done · Last time: {} s ⇒ 已完成 {} / {} 部分 · 上次用时 {} 秒
+Last time: {} s ⇒ 上次用时 {} 秒
+# s ⇒ # 秒
+Stop ⇒ 停止
+The model ⇒ 模型
+Works cited here ⇒ 此处引用的文献
+Take this work out ⇒ 移除这篇文献
+Add works… ⇒ 添加文献…
+Remove this citation ⇒ 删除此处引用
+Adding to this citation ⇒ 正在添加到这处引用
+This citation has that work already. ⇒ 这处引用已包含该文献。
 `;

@@ -33,8 +33,8 @@ All names, messages and data in these pictures are invented.
 - Contacts that only you add, with suggestions
 - Searches words, titles and people in all mailboxes
 - Refines the text you select with Gemini, Claude, OpenAI or any service that is compatible with OpenAI, with your own key. Its changes are suggestions to accept or reject, and citations and numbers stay as they are.
-- Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, moves a paper to another journal's template, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. A document opened from mail is kept only when you save it. Papers go into folders you name, saved files carry the date, and earlier versions are kept
-- Keeps PDFs, slides and other files in the folder of a paper, chosen or dragged in from the computer, and opens them to read beside the list
+- Writes papers from journal templates (Nature, Science, AGU, EGU) or your own, moves a paper to another journal's template, with Zotero citations, suggestions and comments. Opens and saves Word files, footnotes included, and exports LaTeX. A document opened from mail is kept only when you save it. Papers go into projects you name, saved files carry the date, and earlier versions are kept
+- Keeps PDFs, slides and other files in the project of a paper, chosen or dragged in from the computer, and opens them to read beside the list
 - Draws the concept figures of a paper: shapes, lines that hold on to them, and formulas, in the widths of the journals. A PowerPoint slide can be brought in and changed. Exports PDF, SVG and PNG
 - Works with several mailboxes over IMAP and SMTP, and finds the servers of many universities from the address
 
@@ -42,7 +42,7 @@ Microsoft 365 mailboxes cannot be connected directly. Their mail can be read thr
 
 ## Sharing
 
-A paper or a folder of papers can be shared with a link. Everyone who has the link can read, change and comment, at the same time, in Scholia (Write & Draw, New folder, Open a shared folder) or in a browser without installing anything. It does not matter which mailbox the link was sent to. The content is encrypted on the computers of the people who share; the server cannot read it.
+A paper or a project of papers can be shared with a link. Everyone who has the link can read, change and comment, at the same time, in Scholia (Write & Draw, New project, Open a shared project) or in a browser without installing anything. It does not matter which mailbox the link was sent to. The content is encrypted on the computers of the people who share; the server cannot read it.
 
 **To share your own papers you need a code.** The server that Scholia uses has a limited allowance, so its owner gives a code to each person. Ask for one from whoever gave you Scholia, and paste it under Settings, Sharing. Everything else in the app works without a code, also opening what others share with you.
 

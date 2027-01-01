@@ -9,3 +9,5 @@ pub mod papers;
 pub mod polish;
 pub mod servers;
 pub mod store;
+#[cfg(target_os = "macos")]
+pub mod renew;

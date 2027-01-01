@@ -135,6 +135,7 @@ const DOCX = (() => {
     e.append(s);
   }
   // The equation for Word, with its number.
+  const GLOW = { yellow: '#FFF2A8', green: '#CBEFC4', cyan: '#C5EEF2', magenta: '#F5C9EC', red: '#F6BDB5' };
   function equated(e) {
     const no = e.dataset.no || '';
     if (e.dataset.xml) {
@@ -303,8 +304,8 @@ const DOCX = (() => {
     for (const s of part(near('styles.xml'))?.documentElement.children || []) if (s.localName === 'style') styles.set(val(s, 'styleId'), { name: val(kid(s, 'name')).toLowerCase(), base: val(kid(s, 'basedOn')), out: kid(kid(s, 'pPr'), 'outlineLvl'), num: kid(kid(s, 'pPr'), 'numPr'), type: val(s, 'type') });
     const formats = new Map(), nums = part(near('numbering.xml'))?.documentElement;
     if (nums) {
-      const kinds = new Map([...nums.children].filter(a => a.localName === 'abstractNum').map(a => [val(a, 'abstractNumId'), val(kid(kid(a, 'lvl'), 'numFmt'))]));
-      for (const n of nums.children) if (n.localName === 'num') formats.set(val(n, 'numId'), kinds.get(val(kid(n, 'abstractNumId'))));
+      const kinds = new Map([...nums.children].filter(a => a.localName === 'abstractNum').map(a => [val(a, 'abstractNumId'), [...a.children].filter(l => l.localName === 'lvl').map(l => val(kid(l, 'numFmt')))]));
+      for (const n of nums.children) if (n.localName === 'num') formats.set(val(n, 'numId'), kinds.get(val(kid(n, 'abstractNumId'))) || []);
     }
     const notes = new Map(), talk = threads(part(near('comments.xml')), part(near('commentsExtended.xml')));
     for (const c of part(near('comments.xml'))?.documentElement.children || []) notes.set(val(c, 'id'), { ...talk.get(val(c, 'id')), at: val(c, 'date'), who: val(c, 'author'), text: [...c.children].map(p => { let s = ''; for (const n of p.getElementsByTagName('*')) s += n.localName === 't' ? n.textContent : /^(br|cr)$/.test(n.localName) ? '\n' : n.localName === 'tab' && n.parentNode.localName === 'r' ? ' ' : n.localName === 'noBreakHyphen' ? '-' : ''; return s; }).join('\n') });
@@ -386,7 +387,7 @@ const DOCX = (() => {
         if (rest.length) {
           const s = wrap('span', { rpr: raw(p) }), color = val(kid(p, 'color')), mark = val(kid(p, 'highlight')), shade = val(kid(p, 'shd'), 'fill');
           if (/^[0-9a-f]{6}$/i.test(color)) s.style.color = '#' + color;
-          if (mark && mark !== 'none') s.style.background = { yellow: '#FFF2A8', green: '#CBEFC4', cyan: '#C5EEF2', magenta: '#F5C9EC', red: '#F6BDB5' }[mark] || '#E5E2DC';
+          if (mark && mark !== 'none') s.style.background = GLOW[mark] || '#E5E2DC';
           else if (/^[0-9a-f]{6}$/i.test(shade) && !/^f{6}$/i.test(shade)) s.style.background = '#' + shade;
           if (on(kid(p, 'u'))) s.style.textDecoration = 'underline';
           if (on(kid(p, 'smallCaps'))) s.style.fontVariant = 'small-caps';
@@ -419,10 +420,16 @@ const DOCX = (() => {
           }
           case 'oMath': case 'oMathPara': {
             if (quiet) break;
-            const e = make('span', { xml: raw(c) }, c.localName === 'oMath' ? 'eq' : 'eq wide');
+            // A formula that is highlighted as a whole lies in a highlight, like the words beside it.
+            const marks = c.localName === 'oMath' ? [...c.getElementsByTagName('m:r')].map(r => { const p = kid(r, 'rPr') && [...r.children].find(x => x.tagName === 'w:rPr'), h = val(kid(p, 'highlight')), f = val(kid(p, 'shd'), 'fill'); return h && h !== 'none' ? h : /^[0-9a-f]{6}$/i.test(f) && !/^f{6}$/i.test(f) ? '#' + f : ''; }) : [], lit = marks[0] && marks.every(m => m === marks[0]) ? marks[0] : '';
+            const e = make('span', { xml: lit ? raw(c).replace(/<w:(?:highlight|shd)\b[^>]*\/>/g, '') : raw(c) }, c.localName === 'oMath' ? 'eq' : 'eq wide');
             e.contentEditable = 'false';
             equation(e, c);
-            out.append(e);
+            if (lit) {
+              const g = make('span', { rpr: `<w:rPr>${lit[0] === '#' ? `<w:shd w:val="clear" w:color="auto" w:fill="${lit.slice(1)}"/>` : `<w:highlight w:val="${lit}"/>`}</w:rPr>` }, 'glow_');
+              g.style.backgroundColor = lit[0] === '#' ? lit : GLOW[lit] || '#E5E2DC';
+              g.append(e); out.append(g);
+            } else out.append(e);
             break;
           }
           case 'sdt': inline(kid(c, 'sdtContent') || c, out); break;
@@ -434,7 +441,8 @@ const DOCX = (() => {
       }
     }
     function blocks(node, out) {
-      let list = null, last = '';
+      let list = null;
+      const deep_ = [];
       for (const c of node.children) {
         if (c.localName === 'sdt') { blocks(kid(c, 'sdtContent') || c, out); list = null; continue; }
         if (c.localName === 'tbl') {
@@ -471,8 +479,18 @@ const DOCX = (() => {
         if (!e.childNodes.length) e.append(document.createElement('br'));
         if (listed) {
           const lvl = +val(kid(num, 'ilvl')) || 0;
-          if (lvl) e.style.marginLeft = `${lvl * 24}px`;
-          if (!list || last !== numId) { list = document.createElement(formats.get(numId) === 'bullet' ? 'ul' : 'ol'); out.append(list); last = numId; }
+          // Each level is a list inside the line above it.
+          if (!list) deep_.length = 0;
+          const of = formats.get(numId), tag = (of[lvl] ?? of[0]) === 'bullet' ? 'UL' : 'OL';
+          while (deep_.length && deep_.at(-1).lvl > lvl) deep_.pop();
+          let top = deep_.at(-1);
+          if (top && top.lvl === lvl && (top.num !== numId || top.el.tagName !== tag)) { deep_.pop(); top = null; }
+          if (!top || top.lvl < lvl) {
+            const in_ = deep_.at(-1)?.el.lastElementChild, l = document.createElement(tag);
+            if (!in_ && lvl) e.style.marginLeft = `${lvl * 24}px`;
+            (in_ || out).append(l); deep_.push({ lvl, el: l, num: numId });
+          }
+          list = deep_.at(-1).el;
           list.append(e);
         } else { list = null; out.append(e); }
       }
@@ -541,6 +559,17 @@ const DOCX = (() => {
       const r = relate('image', name), alt = esc(i.alt || `Figure ${n}`);
       return `<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${9000 + n}" name="Picture ${n}" descr="${alt}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${9000 + n}" name="Picture ${n}" descr="${alt}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${r}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`;
     }
+    // A highlight goes into each run of the formula, as Word writes it.
+    function glowing(m, c) {
+      const g = c.closest('.glow_'), put = g && g.dataset.rpr?.match(/<w:(?:highlight|shd)\b[^>]*\/>/)?.[0];
+      if (!put) return m;
+      const late = put.startsWith('<w:shd') ? 'fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath' : 'u|effect|bdr|shd|fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath';
+      return m.replace(/<m:r(\s[^>]*)?>([\s\S]*?)<\/m:r>/g, (all, a = '', x) => {
+        if (/<w:rPr\b[^>]*\/>/.test(x)) x = x.replace(/<w:rPr\b[^>]*\/>/, '<w:rPr></w:rPr>');
+        if (!/<w:rPr\b/.test(x)) x = x.replace(/^(\s*<m:rPr\b[^>]*\/>|\s*<m:rPr\b[\s\S]*?<\/m:rPr>)?/, p => `${p || ''}<w:rPr></w:rPr>`);
+        return `<m:r${a}>${x.replace(/(<w:rPr\b[^>]*>)([\s\S]*?)<\/w:rPr>/, (_, h, y) => { const at = y.search(new RegExp(`<w:(?:${late})\\b`)); return `${h}${at < 0 ? y + put : y.slice(0, at) + put + y.slice(at)}</w:rPr>`; })}</m:r>`;
+      });
+    }
     function inline(node, gone) {
       let out = '';
       for (const c of node.childNodes) {
@@ -553,7 +582,7 @@ const DOCX = (() => {
           out += gone ? text : fld(o.field(c), text, pr);
           continue;
         }
-        if (c.matches('.eq')) { out += equated(c); continue; }
+        if (c.matches('.eq')) { out += glowing(equated(c), c); continue; }
         if (c.tagName === 'IMG') { out += c.dataset.xml || picture(c); continue; }
         if (c.tagName === 'BR') { if (c.nextSibling || (c.previousSibling && node.tagName === 'SPAN')) out += '<w:r><w:br/></w:r>'; continue; }
         if (c.tagName === 'INS' || c.tagName === 'DEL') {
@@ -575,6 +604,12 @@ const DOCX = (() => {
     }
     const style = (...names) => { for (const n of names) if (styles.has(n)) return `<w:pStyle w:val="${styles.get(n)}"/>`; return ''; };
     function ppr(e, made) {
+      if (!e.dataset.was) return ppr_(e, made);
+      // The style that the paragraph had before, as Word keeps it.
+      const w = JSON.parse(e.dataset.was), p = ppr_(e, made).replace(/<w:pPrChange\b[\s\S]*?<\/w:pPrChange>/, '') || '<w:pPr></w:pPr>', n = +w.t[1], was = w.p ? w.p.replace(/^<w:pPr[^>]*?(\/>|>)|<\/w:pPr>$/g, '').replace(/<w:(rPr|sectPr|pPrChange)\b[\s\S]*$/, '') : n ? n === 1 ? style('title', 'heading 1') : style(`heading ${n - 1}`) : '';
+      return p.replace(/<\/w:pPr>$/, `<w:pPrChange w:id="${++id}" w:author="${esc(e.dataset.by || 'Author')}" w:date="${esc(e.dataset.at || '')}"><w:pPr>${was}</w:pPr></w:pPrChange></w:pPr>`);
+    }
+    function ppr_(e, made) {
       let p = e.dataset.ppr;
       if (!p) return made ? `<w:pPr>${made}</w:pPr>` : '';
       // A paragraph that has only an indent or an alignment of its own keeps the style of its sort.
@@ -584,27 +619,45 @@ const DOCX = (() => {
       return p;
     }
     const tally = [0, 0, 0];
+    // What was put in while changes were tracked: the words, the ends of the paragraphs and the rows are marked as new.
+    function born(e, blocks) {
+      const c = e.cloneNode(true), a = e.querySelectorAll('img'), says = () => `w:id="${++id}" w:author="${esc(e.dataset.by || 'Author')}" w:date="${esc(e.dataset.at || new Date().toISOString().slice(0, 19) + 'Z')}"`;
+      c.querySelectorAll('img').forEach((i, n) => { for (const k of ['naturalWidth', 'naturalHeight']) Object.defineProperty(i, k, { value: a[n][k] }); });
+      for (const k of ['new', 'by', 'at']) delete c.dataset[k];
+      const wrap = (...l) => { const i = document.createElement('ins'); i.dataset.by = e.dataset.by || 'Author'; i.dataset.at = e.dataset.at || ''; l[0].before(i); i.append(...l); };
+      const sole = c.matches('p') && c.querySelector('.eq.wide');
+      for (const x of c.matches('figure') ? [...c.children].filter(x => !x.matches('table')).concat(...c.querySelectorAll('td,th')) : [c]) {
+        if (sole) break;
+        if (x.matches('img,.raw')) wrap(x);
+        else for (const p of x.querySelector('p,li') ? x.querySelectorAll('p,li') : [x]) if (p.childNodes.length) wrap(...p.childNodes);
+      }
+      return blocks({ childNodes: [c], children: [c], tagName: 'DIV' })
+        .replace(/<w:p>(<w:pPr>([\s\S]*?)<\/w:pPr>)?/g, (m, has, p = '') => { const i = `<w:ins ${says()}/>`, at = p.search(/<w:(sectPr|pPrChange)\b/); return `<w:p><w:pPr>${/<w:rPr>/.test(p) ? p.replace('<w:rPr>', `<w:rPr>${i}`) : at < 0 ? `${p}<w:rPr>${i}</w:rPr>` : `${p.slice(0, at)}<w:rPr>${i}</w:rPr>${p.slice(at)}`}</w:pPr>`; })
+        .replace(/<w:tr>(<w:trPr>([\s\S]*?)<\/w:trPr>)?/g, (m, has, p = '') => `<w:tr><w:trPr>${p}<w:ins ${says()}/></w:trPr>`)
+        .replace(/<m:oMathPara>[\s\S]*?<\/m:oMathPara>/g, m => sole ? `<w:ins ${says()}>${m}</w:ins>` : m);
+    }
     const block = e => /^(P|DIV|H\d|UL|OL|TABLE|FIGURE|BLOCKQUOTE|SECTION|PRE)$/.test(e.tagName);
-    function blocks(node) {
+    function blocks(node, depth = 0) {
       let out = '', loose = null;
       const flush = () => { if (loose) { const s = inline(loose); const j = /^T[DH]$/.test(node.tagName) && { left: 'left', center: 'center', right: 'right', justify: 'both' }[node.style.textAlign]; if (s) out += `<w:p>${j ? `<w:pPr><w:jc w:val="${j}"/></w:pPr>` : ''}${s}</w:p>`; loose = null; } };
       for (const c of node.childNodes) {
         if (c.nodeType === 3 ? c.data.trim() : c.nodeType === 1 && !block(c)) { (loose ||= document.createElement('p')).append(c.cloneNode(true)); continue; }
         if (c.nodeType !== 1) continue;
         flush();
+        if (c.dataset.new) { out += born(c, blocks); continue; }
         if (c.matches('.refs')) { out += bibliography(c); continue; }
         const h = c.tagName.match(/^H(\d)$/);
         if (h) { if (o.typed && h[1] > 1 && !c.matches('.plain')) { const k = h[1] - 2; tally[k]++; tally.fill(0, k + 1); } out += `<w:p>${ppr(c, h[1] === '1' ? style('title', 'heading 1') : style(`heading ${h[1] - 1}`) + (o.numbered && !o.base && c.matches('.plain') ? '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>' : ''))}${o.typed && h[1] > 1 && !c.matches('.plain') ? `<w:r><w:t xml:space="preserve">${tally.slice(0, h[1] - 1).join('.')} </w:t></w:r>` : ''}${inline(c)}</w:p>`; }
         else if (c.tagName === 'UL' || c.tagName === 'OL') {
           let num = 0;
           for (const li of c.children) {
-            if (li.matches('ul,ol')) { out += blocks({ childNodes: [li] }); continue; }
-            if (!li.dataset.ppr && !num) { num = 9100 + lists.length; lists.push(c.tagName === 'OL'); }
+            if (li.matches('ul,ol')) { out += blocks({ childNodes: [li] }, Math.min(8, depth + 1)); continue; }
+            if (!li.dataset.ppr && !num) { num = 9100 + lists.length; lists.push([c.tagName === 'OL', depth]); }
             const under = [...li.children].filter(x => x.matches('ul,ol'));
             const plain = li.cloneNode(true);
             [...plain.children].filter(x => x.matches('ul,ol')).forEach(x => x.remove());
-            out += `<w:p>${ppr(li, `${style('list paragraph')}<w:numPr><w:ilvl w:val="0"/><w:numId w:val="${num}"/></w:numPr>`)}${inline(plain)}</w:p>`;
-            if (under.length) out += blocks({ childNodes: under });
+            out += `<w:p>${ppr(li, `${style('list paragraph')}<w:numPr><w:ilvl w:val="${depth}"/><w:numId w:val="${num}"/></w:numPr>`)}${inline(plain)}</w:p>`;
+            if (under.length) out += blocks({ childNodes: under }, Math.min(8, depth + 1));
           }
         } else if (c.tagName === 'TABLE') {
           const rows = [...c.rows], cols = Math.max(1, ...rows.map(r => [...r.cells].reduce((n, d) => n + d.colSpan, 0))), w = Math.floor(9000 / cols), own = [...c.querySelectorAll(':scope>colgroup>col')].map(k => parseFloat(k.style.width) || 0), sized = c.dataset.sized || !c.dataset.tpr, all = c.dataset.lines;
@@ -690,9 +743,9 @@ const DOCX = (() => {
     if (lists.length) {
       const n = near('numbering.xml');
       if (!files.has(n)) { files.set(n, pack64(`${HEAD}<w:numbering ${NS}></w:numbering>`)); relate('numbering', 'numbering.xml'); declare('Override', 'PartName', '/' + n, 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml'); }
-      const lvl = (fmt, t, font) => `<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${t}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>${font}</w:lvl>`;
-      const kinds = `<w:abstractNum w:abstractNumId="9001"><w:multiLevelType w:val="singleLevel"/>${lvl('bullet', '•', '')}</w:abstractNum><w:abstractNum w:abstractNumId="9002"><w:multiLevelType w:val="singleLevel"/>${lvl('decimal', '%1.', '')}</w:abstractNum>`;
-      const made = lists.map((o, i) => `<w:num w:numId="${9100 + i}"><w:abstractNumId w:val="${o ? 9002 : 9001}"/>${o ? '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride>' : ''}</w:num>`).join('');
+      const lvl = (i, fmt, t) => `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${fmt}"/><w:lvlText w:val="${t}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 * (i + 1)}" w:hanging="360"/></w:pPr></w:lvl>`, nine = f => [0, 1, 2, 3, 4, 5, 6, 7, 8].map(f).join('');
+      const kinds = `<w:abstractNum w:abstractNumId="9001"><w:multiLevelType w:val="hybridMultilevel"/>${nine(i => lvl(i, 'bullet', '•◦▪'[i % 3]))}</w:abstractNum><w:abstractNum w:abstractNumId="9002"><w:multiLevelType w:val="hybridMultilevel"/>${nine(i => lvl(i, ['decimal', 'lowerLetter', 'lowerRoman'][i % 3], `%${i + 1}.`))}</w:abstractNum>`;
+      const made = lists.map(([o, d], i) => `<w:num w:numId="${9100 + i}"><w:abstractNumId w:val="${o ? 9002 : 9001}"/>${o ? `<w:lvlOverride w:ilvl="${d}"><w:startOverride w:val="1"/></w:lvlOverride>` : ''}</w:num>`).join('');
       let s = text(files.get(n)).replace(/<w:numbering([^>]*)\/>/, '<w:numbering$1></w:numbering>');
       const at = s.search(/<w:num[ >]/);
       s = at < 0 ? s.replace(/<\/w:numbering>/, kinds + '</w:numbering>') : s.slice(0, at) + kinds + s.slice(at);

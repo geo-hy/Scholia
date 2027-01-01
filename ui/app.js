@@ -361,7 +361,11 @@ async function settle(m, yes, quiet) {
 }
 // Asks first, and says how many messages the choice covers.
 // With `other` there is a third button, and pressing it gives 'other'.
+// A dialog can also be closed in other ways, such as Cmd+W. Whoever waits for an answer gets one then too.
+let asking_ = null;
 function ask(title, text, yes, other) {
+  asking_?.(false);
+  $('ask').querySelector('.news_')?.remove();
   $('ask-title').textContent = title;
   $('ask-text').textContent = text;
   $('ask-yes').textContent = yes;
@@ -369,7 +373,9 @@ function ask(title, text, yes, other) {
   $('ask-other').textContent = other || '';
   $('ask').showModal();
   $('ask-no').focus();
-  return new Promise(done => {
+  return new Promise(ok => {
+    const done = asking_ = v => { if (asking_ === done) asking_ = null; ok(v); };
+    $('ask').onclose = () => { if (!$('ask').open) done(false); };
     $('ask-yes').onclick = () => { $('ask').close(); done(true); };
     $('ask-no').onclick = () => { $('ask').close(); done(false); };
     $('ask-other').onclick = () => { $('ask').close(); done('other'); };
@@ -388,6 +394,7 @@ function ask_name(title, text, value, yes) {
     $('one').querySelector('form').onsubmit = e => { e.preventDefault(); const v = $('o-text').value.trim(); if (v) { $('one').close(); done(v); } };
     $('o-no').onclick = () => { $('one').close(); done(''); };
     $('one').oncancel = () => done('');
+    $('one').onclose = () => { if (!$('one').open) done(''); };
   });
 }
 async function move(m, to) {
@@ -479,11 +486,12 @@ async function go(p) {
   if (['sent', 'junk', 'removed'].includes(p)) fetchFolder(p === 'removed' ? 'trash' : p);
 }
 // Mail in the server's own folders, read when the page is opened.
-const folders = {};
+const folders = {}, unread_ = new Set();
 async function fetchFolder(f) {
   const got = await Promise.allSettled(view.accounts.map(a => invoke('folder', { acct: a.user, folder: f }).then(l => l.map(m => ({ ...m, acct: a.user, folder: f })))));
   folders[f] = got.flatMap(g => g.status === 'fulfilled' ? g.value : []).sort((a, b) => b.date - a.date);
   const bad = got.find(g => g.status === 'rejected');
+  bad ? unread_.add(f) : unread_.delete(f);
   if (bad) say(String(bad.reason), true);
   draw();
   if (f === 'sent') ahead_(f, folders[f]);
@@ -565,6 +573,7 @@ function line(m, label, act) {
 }
 function stored(box, f, none) {
   const l = folders[f]?.filter(mine);
+  if (l && unread_.has(f)) { const p = el('p', 'empty', l.length ? 'This folder could not be read in every mailbox. ' : 'This folder could not be read. '), b = el('button', 'plain', 'Try again'); b.onclick = () => { b.disabled = true; fetchFolder(f); }; p.append(b); box.append(p); if (!l.length) return; }
   if (!l || !l.length) box.append(el('p', 'empty', l ? none : 'Reading this folder.'));
   else box.append(...l.map(m => line(m)));
 }
@@ -642,7 +651,7 @@ function accounts(box) {
     t.append(name, state(a));
     x.setAttribute('aria-label', `Remove ${a.user}`);
     x.onclick = async () => {
-      if (!await ask(`Remove ${a.user} from this app?`, 'Your mail stays in the mailbox. This app forgets the password, your choices for its senders, and the events it found there.', 'Remove')) return;
+      if (!await ask(`Remove ${a.user} from this app?`, 'Your mail stays in the mailbox. This app forgets the password and the events it found there. Your own events, your signature and your choices for senders come back when you add the mailbox again.', 'Remove')) return;
       try { view = await invoke('sign_out', { acct: a.user }); } catch (e) { say(String(e), true); view = await invoke('list'); }
       if (only === a.user) only = null;
       for (const f in folders) delete folders[f];
@@ -669,7 +678,7 @@ function newest() {
   box.append(el('h2', '', 'Updates'), card);
   return box;
 }
-// The same pages run in a browser for people who open a shared folder without the app.
+// The same pages run in a browser for people who open a shared project without the app.
 const WEB = !!window.SCHOLIA_WEB;
 let VERSION = '';
 invoke('version').then(v => { VERSION = String(v || ''); $('ver').textContent = VERSION; $('ver').title = `Version ${VERSION}`; }, () => {});
@@ -734,6 +743,7 @@ async function update_(sure) {
     if (!pick) return;
   }
   // What is open is put away as if another page were opened, so nothing that was written is lost.
+  if (note && await keep() === false) return;
   if (Figures.doc) await Figures.shut();
   if (Papers.doc && await Papers.leave() === false) return;
   draw();
@@ -866,7 +876,7 @@ async function desk(m) { try { codes_ = await SHARE.desk(...prefs.share, m); } c
 async function give_code() {
   $('c-name').value = ''; $('c-most').value = '5';
   $('cod').showModal();
-  const yes = await new Promise(done => { $('cod').querySelector('form').onsubmit = e => { e.preventDefault(); $('cod').close(); done(true); }; $('c-no').onclick = () => { $('cod').close(); done(false); }; $('cod').oncancel = () => done(false); });
+  const yes = await new Promise(done => { $('cod').querySelector('form').onsubmit = e => { e.preventDefault(); $('cod').close(); done(true); }; $('c-no').onclick = () => { $('cod').close(); done(false); }; $('cod').oncancel = $('cod').onclose = () => done(false); });
   if (!yes) return;
   const code = SHARE.code(), name = $('c-name').value.trim();
   if (await desk({ do: 'add', name, most: +$('c-most').value, hash: await SHARE.print(code) })) { const p = SHARE.pass(prefs.share[0], code); if (await ask_name(`The code for ${name}`, 'Send it to them yourself. It is shown only this once.', p, 'Copy')) navigator.clipboard.writeText(p).then(() => say('The code is copied.'), () => {}); }
@@ -886,7 +896,7 @@ function sends_from() {
 function sharing() {
   const box = el('div'), c = el('div', 'manner'), b = el('button', 'soft', prefs.share ? 'Change the code' : 'Enter a code');
   b.onclick = () => Papers.server_(true);
-  const say_ = prefs.share ? `You can share papers and folders on ${prefs.share[0].replace(/^https?:\/\//, '')}.` : 'With a code you can share your own papers and folders. Links from others open without one.';
+  const say_ = prefs.share ? `You can share papers and projects on ${prefs.share[0].replace(/^https?:\/\//, '')}.` : 'With a code you can share your own papers and projects. Links from others open without one.';
   const r = el('div', 'links');
   r.append(b);
   c.append(el('p', '', say_));
@@ -994,15 +1004,27 @@ let lands = new Set((localStorage.lands ?? 'CA,US,CN').split(',').filter(Boolean
 const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 // Invitations name a time zone; trips and own events are in local time already.
 // Exchange names time zones in its own way.
-const ZONES = { 'Eastern Standard Time': 'America/Toronto', 'Central Standard Time': 'America/Chicago', 'Mountain Standard Time': 'America/Denver', 'Pacific Standard Time': 'America/Los_Angeles', 'Atlantic Standard Time': 'America/Halifax', 'Newfoundland Standard Time': 'America/St_Johns', 'GMT Standard Time': 'Europe/London', 'W. Europe Standard Time': 'Europe/Berlin', 'Central Europe Standard Time': 'Europe/Budapest', 'Romance Standard Time': 'Europe/Paris', 'Central European Standard Time': 'Europe/Warsaw', 'FLE Standard Time': 'Europe/Helsinki', 'China Standard Time': 'Asia/Shanghai', 'Taipei Standard Time': 'Asia/Taipei', 'Singapore Standard Time': 'Asia/Singapore', 'Tokyo Standard Time': 'Asia/Tokyo', 'Korea Standard Time': 'Asia/Seoul', 'India Standard Time': 'Asia/Kolkata', 'AUS Eastern Standard Time': 'Australia/Sydney', 'New Zealand Standard Time': 'Pacific/Auckland', 'E. South America Standard Time': 'America/Sao_Paulo' };
+const ZONES = { 'Eastern Standard Time': 'America/Toronto', 'Central Standard Time': 'America/Chicago', 'Mountain Standard Time': 'America/Denver', 'Pacific Standard Time': 'America/Los_Angeles', 'Atlantic Standard Time': 'America/Halifax', 'Newfoundland Standard Time': 'America/St_Johns', 'GMT Standard Time': 'Europe/London', 'W. Europe Standard Time': 'Europe/Berlin', 'Central Europe Standard Time': 'Europe/Budapest', 'Romance Standard Time': 'Europe/Paris', 'Central European Standard Time': 'Europe/Warsaw', 'FLE Standard Time': 'Europe/Helsinki', 'China Standard Time': 'Asia/Shanghai', 'Taipei Standard Time': 'Asia/Taipei', 'Singapore Standard Time': 'Asia/Singapore', 'Tokyo Standard Time': 'Asia/Tokyo', 'Korea Standard Time': 'Asia/Seoul', 'India Standard Time': 'Asia/Kolkata', 'AUS Eastern Standard Time': 'Australia/Sydney', 'New Zealand Standard Time': 'Pacific/Auckland', 'E. South America Standard Time': 'America/Sao_Paulo', 'Dateline Standard Time': 'Etc/GMT+12', 'UTC-11': 'Etc/GMT+11', 'Aleutian Standard Time': 'America/Adak', 'Hawaiian Standard Time': 'Pacific/Honolulu', 'Marquesas Standard Time': 'Pacific/Marquesas', 'Alaskan Standard Time': 'America/Anchorage', 'UTC-09': 'Etc/GMT+9', 'Pacific Standard Time (Mexico)': 'America/Tijuana', 'UTC-08': 'Etc/GMT+8', 'US Mountain Standard Time': 'America/Phoenix', 'Mountain Standard Time (Mexico)': 'America/Mazatlan', 'Yukon Standard Time': 'America/Whitehorse', 'Central America Standard Time': 'America/Guatemala', 'Easter Island Standard Time': 'Pacific/Easter', 'Central Standard Time (Mexico)': 'America/Mexico_City', 'Canada Central Standard Time': 'America/Regina', 'SA Pacific Standard Time': 'America/Bogota', 'Eastern Standard Time (Mexico)': 'America/Cancun', 'Haiti Standard Time': 'America/Port-au-Prince', 'Cuba Standard Time': 'America/Havana', 'US Eastern Standard Time': 'America/Indianapolis', 'Turks And Caicos Standard Time': 'America/Grand_Turk', 'Paraguay Standard Time': 'America/Asuncion', 'Venezuela Standard Time': 'America/Caracas', 'Central Brazilian Standard Time': 'America/Cuiaba', 'SA Western Standard Time': 'America/La_Paz', 'Pacific SA Standard Time': 'America/Santiago', 'Tocantins Standard Time': 'America/Araguaina', 'SA Eastern Standard Time': 'America/Cayenne', 'Argentina Standard Time': 'America/Buenos_Aires', 'Greenland Standard Time': 'America/Godthab', 'Montevideo Standard Time': 'America/Montevideo', 'Magallanes Standard Time': 'America/Punta_Arenas', 'Saint Pierre Standard Time': 'America/Miquelon', 'Bahia Standard Time': 'America/Bahia', 'UTC-02': 'Etc/GMT+2', 'Azores Standard Time': 'Atlantic/Azores', 'Cape Verde Standard Time': 'Atlantic/Cape_Verde', 'Greenwich Standard Time': 'Atlantic/Reykjavik', 'Sao Tome Standard Time': 'Africa/Sao_Tome', 'Morocco Standard Time': 'Africa/Casablanca', 'W. Central Africa Standard Time': 'Africa/Lagos', 'Jordan Standard Time': 'Asia/Amman', 'GTB Standard Time': 'Europe/Bucharest', 'Middle East Standard Time': 'Asia/Beirut', 'Egypt Standard Time': 'Africa/Cairo', 'E. Europe Standard Time': 'Europe/Chisinau', 'Syria Standard Time': 'Asia/Damascus', 'West Bank Standard Time': 'Asia/Hebron', 'South Africa Standard Time': 'Africa/Johannesburg', 'Israel Standard Time': 'Asia/Jerusalem', 'Jerusalem Standard Time': 'Asia/Jerusalem', 'South Sudan Standard Time': 'Africa/Juba', 'Kaliningrad Standard Time': 'Europe/Kaliningrad', 'Sudan Standard Time': 'Africa/Khartoum', 'Libya Standard Time': 'Africa/Tripoli', 'Namibia Standard Time': 'Africa/Windhoek', 'Arabic Standard Time': 'Asia/Baghdad', 'Turkey Standard Time': 'Europe/Istanbul', 'Arab Standard Time': 'Asia/Riyadh', 'Belarus Standard Time': 'Europe/Minsk', 'Russian Standard Time': 'Europe/Moscow', 'E. Africa Standard Time': 'Africa/Nairobi', 'Iran Standard Time': 'Asia/Tehran', 'Arabian Standard Time': 'Asia/Dubai', 'Astrakhan Standard Time': 'Europe/Astrakhan', 'Azerbaijan Standard Time': 'Asia/Baku', 'Russia Time Zone 3': 'Europe/Samara', 'Mauritius Standard Time': 'Indian/Mauritius', 'Saratov Standard Time': 'Europe/Saratov', 'Georgian Standard Time': 'Asia/Tbilisi', 'Volgograd Standard Time': 'Europe/Volgograd', 'Caucasus Standard Time': 'Asia/Yerevan', 'Afghanistan Standard Time': 'Asia/Kabul', 'West Asia Standard Time': 'Asia/Tashkent', 'Ekaterinburg Standard Time': 'Asia/Yekaterinburg', 'Pakistan Standard Time': 'Asia/Karachi', 'Qyzylorda Standard Time': 'Asia/Qyzylorda', 'Sri Lanka Standard Time': 'Asia/Colombo', 'Nepal Standard Time': 'Asia/Katmandu', 'Central Asia Standard Time': 'Asia/Bishkek', 'Bangladesh Standard Time': 'Asia/Dhaka', 'Omsk Standard Time': 'Asia/Omsk', 'Myanmar Standard Time': 'Asia/Rangoon', 'SE Asia Standard Time': 'Asia/Bangkok', 'Altai Standard Time': 'Asia/Barnaul', 'W. Mongolia Standard Time': 'Asia/Hovd', 'North Asia Standard Time': 'Asia/Krasnoyarsk', 'N. Central Asia Standard Time': 'Asia/Novosibirsk', 'Tomsk Standard Time': 'Asia/Tomsk', 'North Asia East Standard Time': 'Asia/Irkutsk', 'W. Australia Standard Time': 'Australia/Perth', 'Ulaanbaatar Standard Time': 'Asia/Ulaanbaatar', 'North Korea Standard Time': 'Asia/Pyongyang', 'Aus Central W. Standard Time': 'Australia/Eucla', 'Transbaikal Standard Time': 'Asia/Chita', 'Yakutsk Standard Time': 'Asia/Yakutsk', 'Cen. Australia Standard Time': 'Australia/Adelaide', 'AUS Central Standard Time': 'Australia/Darwin', 'E. Australia Standard Time': 'Australia/Brisbane', 'West Pacific Standard Time': 'Pacific/Port_Moresby', 'Tasmania Standard Time': 'Australia/Hobart', 'Vladivostok Standard Time': 'Asia/Vladivostok', 'Lord Howe Standard Time': 'Australia/Lord_Howe', 'Bougainville Standard Time': 'Pacific/Bougainville', 'Russia Time Zone 10': 'Asia/Srednekolymsk', 'Magadan Standard Time': 'Asia/Magadan', 'Norfolk Standard Time': 'Pacific/Norfolk', 'Sakhalin Standard Time': 'Asia/Sakhalin', 'Central Pacific Standard Time': 'Pacific/Guadalcanal', 'Russia Time Zone 11': 'Asia/Kamchatka', 'UTC+12': 'Etc/GMT-12', 'Fiji Standard Time': 'Pacific/Fiji', 'Chatham Islands Standard Time': 'Pacific/Chatham', 'UTC+13': 'Etc/GMT-13', 'Tonga Standard Time': 'Pacific/Tongatapu', 'Samoa Standard Time': 'Pacific/Apia', 'Line Islands Standard Time': 'Pacific/Kiritimati' };
+// "(UTC-05:00) Eastern Time (US & Canada)", "/some.server/America/Toronto" and names that the calendar does not know: what they stand for, or an offset in minutes, or nothing.
+const PLACES_ = { 'eastern time': 'America/Toronto', 'central time': 'America/Chicago', 'mountain time': 'America/Denver', 'pacific time': 'America/Los_Angeles', 'atlantic time': 'America/Halifax', newfoundland: 'America/St_Johns', arizona: 'America/Phoenix', alaska: 'America/Anchorage', hawaii: 'Pacific/Honolulu', saskatchewan: 'America/Regina', 'indiana (east)': 'America/Indianapolis', dublin: 'Europe/London', london: 'Europe/London', amsterdam: 'Europe/Berlin', berlin: 'Europe/Berlin', brussels: 'Europe/Paris', paris: 'Europe/Paris', belgrade: 'Europe/Budapest', sarajevo: 'Europe/Warsaw', helsinki: 'Europe/Helsinki', athens: 'Europe/Bucharest', jerusalem: 'Asia/Jerusalem', moscow: 'Europe/Moscow', istanbul: 'Europe/Istanbul', beijing: 'Asia/Shanghai', taipei: 'Asia/Taipei', 'kuala lumpur': 'Asia/Singapore', bangkok: 'Asia/Bangkok', osaka: 'Asia/Tokyo', seoul: 'Asia/Seoul', chennai: 'Asia/Kolkata', canberra: 'Australia/Sydney', brisbane: 'Australia/Brisbane', adelaide: 'Australia/Adelaide', perth: 'Australia/Perth', auckland: 'Pacific/Auckland', brasilia: 'America/Sao_Paulo' };
+const zones_ = new Map();
+function zone_(tz) {
+  if (zones_.has(tz)) return zones_.get(tz);
+  const known = z => { try { clock_in(z); return true; } catch { return false; } }, name = tz.trim().replace(/^"|"$/g, ''), low = name.toLowerCase(), part = name.match(/([A-Z][A-Za-z]+\/[A-Za-z_+\-\/0-9]+)$/)?.[1];
+  const by = ZONES[name] || Object.entries(ZONES).find(([k]) => k.toLowerCase() === low || k.toLowerCase().replace('standard', 'daylight') === low)?.[1] || (known(name) ? name : part && known(part) ? part : Object.entries(PLACES_).find(([k]) => low.includes(k))?.[1]), off = name.match(/(?:UTC|GMT)\s*([+\-−])\s*(\d{1,2})(?::?(\d\d))?/i);
+  const z = by || (off ? (off[1] === '+' ? 1 : -1) * (off[2] * 60 + +(off[3] || 0)) : /\b(UTC|GMT)\b/i.test(name) ? 'UTC' : null);
+  zones_.set(tz, z);
+  return z;
+}
 const clocks_ = new Map(), clock_in = tz => clocks_.get(tz) || clocks_.set(tz, new Intl.DateTimeFormat('sv', { timeZone: tz, dateStyle: 'short', timeStyle: 'short' })).get(tz);
 function here(e) {
   const local = s => {
     if (!e.tz || !s || s.length < 16) return s;
     try {
-      const want = Date.parse(s + 'Z'), f = clock_in(ZONES[e.tz] || e.tz);
-      let t = want;
-      for (let i = 0; i < 2; i++) t += want - Date.parse(f.format(t).replace(' ', 'T') + 'Z');
+      const want = Date.parse(s + 'Z'), z = zone_(e.tz), f = typeof z === 'string' && clock_in(z);
+      if (z === null) return s;
+      let t = f ? want : want - z * 6e4;
+      if (f) for (let i = 0; i < 2; i++) t += want - Date.parse(f.format(t).replace(' ', 'T') + 'Z');
       const d = new Date(t);
       return `${iso(d)}T${d.toTimeString().slice(0, 5)}`;
     } catch { return s; }
@@ -1020,9 +1042,10 @@ const smooth = () => matchMedia('(prefers-reduced-motion: reduce)').matches ? 'a
 const WEEKS = 157, BEFORE = 52;
 const firstDay = () => { const n = new Date(); return plus(n, -n.getDay() - BEFORE * 7); };
 // The days an event covers. The last day of a whole-day event is not part of it, as in every calendar file.
+// One with hours that runs over night, such as a flight, stays on the day it begins. A longer one is on each of its days.
 function days(e) {
-  const a = e.start.slice(0, 10), b = (e.end || '').slice(0, 10), out = [a];
-  if (e.start.length < 16 && b > a) for (let d = plus(new Date(a + 'T12:00'), 1); iso(d) < b && out.length < 60; d = plus(d, 1)) out.push(iso(d));
+  const a = e.start.slice(0, 10), b = (e.end || '').slice(0, 10), out = [a], timed = e.start.length >= 16;
+  if (b > a && (!timed || e.end.length >= 16 && Date.parse(e.end) - Date.parse(e.start) >= 864e5)) for (let d = plus(new Date(a + 'T12:00'), 1); (iso(d) < b || timed && iso(d) === b && e.end.slice(11) > '00:00') && out.length < 60; d = plus(d, 1)) out.push(iso(d));
   return out;
 }
 const pay = e => !!e.kind && e.kind !== 'due';
@@ -1044,18 +1067,18 @@ function brief(e) {
   }
   return e.kind === 'bill' || e.kind === 'renews' ? `${e.about ? '≈ ' : ''}${e.title}${e.amount ? ' ' + e.amount : ''}` : label(e);
 }
-function chip(e) {
+function chip(e, d) {
   const k = el('div', 'ev' + (pay(e) ? e.about ? ' about' : ' pay' : e.kind === 'due' ? ' due' : ''));
   k.event = e;
   k.append(el('span', '', brief(e)));
-  if (e.start.length >= 16) k.append(el('time', '', e.start.slice(11)));
+  if (e.start.length >= 16 && (!d || d === e.start.slice(0, 10))) k.append(el('time', '', e.start.slice(11)));
   k.title = label(e);
   return k;
 }
 let every = [];
 const last_day = () => iso(plus(firstDay(), WEEKS * 7 - 1));
 function calendar() {
-  every = REPEAT.all(view.events.filter(mine), last_day()).sort((a, b) => a.start < b.start ? -1 : 1);
+  every = REPEAT.all(view.events.filter(e => mine(e) || !e.uid), last_day()).sort((a, b) => a.start < b.start ? -1 : 1);
   if (!$('c-week').children.length) $('c-week').append(...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => el('div', 'wd', d)));
   const byDay = new Map(), today = iso(new Date()), start = firstDay(), cells = [];
   for (const e of every) for (const d of days(e)) (byDay.get(d) || byDay.set(d, []).get(d)).push(e);
@@ -1065,7 +1088,7 @@ function calendar() {
     const en = LOC() === 'en', one = d.getDate() === 1, num = one && en ? el('span', 'first', d.toLocaleDateString('en', { month: 'short' })) : '';
     top.append(num, el('b', '', one && !en ? `${d.getMonth() + 1}月1日` : d.getDate()));
     if (now) top.append(el('em', '', 'Today'));
-    for (const e of byDay.get(s) || []) things.append(chip(e));
+    for (const e of byDay.get(s) || []) things.append(chip(e, s));
     const names = new Map();
     for (const f of fest) names.set(f.name, names.get(f.name) || f);
     for (const f of names.values()) { const h = el('div', `hol ${f.land} ${f.sort}`, f.name); h.title = f.name; things.append(h); }
@@ -1189,7 +1212,7 @@ async function bubble(at, e) {
   bubble_of = e;
   const long = s => new Date(s.slice(0, 10) + 'T12:00').toLocaleDateString(LOC(), { weekday: Tongue.now === 'zh' ? 'short' : 'long', month: 'long', day: 'numeric', year: 'numeric' }), last = days(e).at(-1);
   fact('When', `${long(e.start)}${last > e.start.slice(0, 10) ? ` to ${long(last)}` : ''}`);
-  if (e.start.length >= 16) fact('Time', hours(e) + (e.tz ? ', your time' : ''));
+  if (e.start.length >= 16) fact('Time', hours(e) + (e.tz ? zone_(e.tz) === null ? `, as written for “${e.tz}”` : ', your time' : ''));
   fact('Repeats', REPEAT.said(e));
   const link = link_of(e);
   fact('Where', where_(e) || (link ? 'Online' : ''));
@@ -1227,7 +1250,7 @@ function invited(raw, m, save) {
   const known = view.events.find(x => x.id === raw.id && x.acct === m.acct) || view.events.find(x => x.title === raw.title && here(x).start === here(raw).start), e = here(raw), link = link_of(e) || link_of(known || {}), at_ = where_(e);
   const k = el('div', 'invited'), t = el('div'), acts = el('div', 'acts'), act = (name, go, cls = 'soft') => { const b = el('button', cls, name); b.type = 'button'; b.onclick = go; acts.append(b); return b; };
   const last = (e.end || '').slice(0, 10), day = e.start.slice(0, 10), off = raw.cancelled || known?.cancelled;
-  t.append(el('span', 'small', off ? 'This meeting was cancelled' : 'Calendar invitation'), el('b', '', e.title || 'Meeting'), el('span', '', `${dayName(day)}, ${hours(e)}${e.tz && e.start.length >= 16 ? ', your time' : ''}`));
+  t.append(el('span', 'small', off ? 'This meeting was cancelled' : 'Calendar invitation'), el('b', '', e.title || 'Meeting'), el('span', '', `${dayName(day)}, ${hours(e)}${e.tz && e.start.length >= 16 ? zone_(e.tz) === null ? `, as written for “${e.tz}”` : ', your time' : ''}`));
   if (e.rule) t.append(el('span', 'small', REPEAT.said(e)));
   if (at_ || link) t.append(el('span', 'small', at_ || 'Online'));
   k.classList.toggle('off', !!off);
@@ -1550,6 +1573,7 @@ function write(d = {}) {
   if (!view.accounts.some(a => a.user === note.acct)) note.acct = usual_();
   note.from ??= account(note.acct).alias || '';
   if (note.from && note.from !== account(note.acct).alias) note.from = '';
+  if (d.id && view.drafts.some(x => x.id === d.id)) fetch_files(note);
   if (!d.id) {
     note.html = `${lines_of('')}${sig_of(note.acct)}${lines_of(note.body.replace(/^\n\n/, ''))}`;
   }
@@ -1575,22 +1599,36 @@ function gather() {
   note.body = words_in($('w-text')).join('\n').replace(/\u00a0/g, ' ').replace(/\s+$/, '');
   return note;
 }
-const blank = d => !d.invite && !(d.to + d.cc + d.bcc + d.subject + d.body.trim().replace(signature(d.acct).trim(), '')).trim();
-// Saves the draft in this app. Attached files are not part of it.
+const blank = d => !d.invite && !d.files?.length && !(d.to + d.cc + d.bcc + d.subject + d.body.trim().replace(signature(d.acct).trim(), '')).trim();
+// The files of a draft are kept beside it. They come back when the draft is opened, and are written only when others were chosen.
+const print_ = l => l.map(f => `${f.name}/${f.data.length}`).join('|');
+function fetch_files(n) {
+  n.coming = invoke('draft_files', { id: n.id, files: null }).then(l => { n.kept = print_(l); n.files = [...l, ...n.files]; }, e => { n.lost = true; say(String(e), true); }).then(() => { n.coming = null; if (note === n && l_(n)) attached(); });
+}
+const l_ = n => n.files.length > 0;
+async function keep_files(n) {
+  await n.coming;
+  const now_ = print_(n.files), was = n.kept || '';
+  if (now_ === was || n.lost && !n.files.length) return;
+  n.kept = now_;
+  try { await invoke('draft_files', { id: n.id, files: n.files }); } catch (e) { n.kept = was; throw e; }
+}
+// Saves the draft in this app. Gives false when that did not work.
 async function keep() {
   clearTimeout(saving);
   if (sending || !note) return;
-  const d = { ...gather(), files: [] };
-  if (blank(d) || (!note.touched && !view.drafts.some(x => x.id === d.id))) return;
+  const n = note, d = { ...gather(), files: [], coming: null };
+  if (blank({ ...d, files: n.files }) && !n.kept || (!n.touched && !view.drafts.some(x => x.id === d.id))) return;
   try {
     view = await invoke('save_draft', { draft: d });
+    await keep_files(n);
     $('n-drafts').textContent = view.drafts.filter(mine).length || '';
-    if (note?.id === d.id) $('w-saved').textContent = note.files.length ? 'Draft saved without its files' : 'Draft saved';
+    if (note?.id === d.id) $('w-saved').textContent = 'Draft saved';
     else draw();
-  } catch (e) { say(String(e), true); }
+  } catch (e) { say(String(e), true); return false; }
 }
 async function discard(d) {
-  if (!blank(d) && !await ask('Delete this draft?', 'It cannot be brought back.', 'Delete')) return;
+  if (!(blank(d) && !view.drafts.some(x => x.id === d.id)) && !await ask('Delete this draft?', 'It cannot be brought back.', 'Delete')) return;
   clearTimeout(saving);
   if (note?.id === d.id) note = null;
   try { view = await invoke('drop_draft', { id: d.id }); } catch (e) { say(String(e), true); }
@@ -1601,7 +1639,7 @@ function attached() {
   note.files.forEach((f, i) => {
     const b = el('button', 'soft file', `${f.name} (${size(f.data.length * .75)})  ×`);
     b.setAttribute('aria-label', `Remove ${f.name}`);
-    b.onclick = () => { note.files.splice(i, 1); attached(); };
+    b.onclick = () => { note.files.splice(i, 1); edited(); };
     $('w-files').append(b);
   });
   $('w-files').querySelector('.meet')?.remove();
@@ -1663,8 +1701,10 @@ async function attach(list) {
       d.files.push({ name: f.name, kind: f.type || 'application/octet-stream', data: url.slice(url.indexOf(',') + 1) });
     } catch (e) { say(String(e), true); }
   }
-  if (note === d) attached();
+  added_(d);
 }
+// The message may have been left while its files were read.
+function added_(d) { if (note === d) edited(); else if (view.drafts.some(x => x.id === d.id)) keep_files(d).catch(e => say(String(e), true)); }
 // ---- The message itself: a few fonts, simple formatting and the signature.
 const MAILFONTS = { Arial: 'Arial, Helvetica, sans-serif', Verdana: 'Verdana, Geneva, sans-serif', Tahoma: 'Tahoma, Geneva, sans-serif', Georgia: 'Georgia, serif' };
 const lines_of = t => t.split('\n').map(l => `<div>${l.replace(/&/g, '&amp;').replace(/</g, '&lt;') || '<br>'}</div>`).join('');
@@ -1828,7 +1868,7 @@ grip('g-day', 'c-side', 'right', 'day', 280, 220, 440);
 const GUIDE = [
   ['inbox', 'Inbox', 'Mail worth reading, sorted by kind. The rest waits in Set aside.'],
   ['groups', 'Network', 'Groups for your projects, with their mail and files. Private to you.'],
-  ['papers', 'Write & Draw', 'Concept figures, journal templates, Word files, Zotero, suggestions, comments and shared folders.'],
+  ['papers', 'Write & Draw', 'Concept figures, journal templates, Word files, Zotero, suggestions, comments and shared projects.'],
   ['calendar', 'Calendar', 'Flights, bills and invitations are added from your mail.'],
   ['contacts', 'Contacts', 'Only the people you add, with suggestions below.'],
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
@@ -1836,7 +1876,7 @@ const GUIDE = [
 const NEWS = { id: '0.28', items: [
   ['papers', 'Refine your text', 'Select text in a paper and press AI refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change in the AI refine box at the bottom right. It needs your own key.'],
   ['papers', 'Keyboard shortcuts', 'Rest the pointer on the small keyboard at the bottom right of a paper to see them all.'],
-  ['folder', 'Keep PDFs and slides with your papers', 'Under Write & Draw, press Open from, or drag files from your computer onto a folder. Press a file to read it on the right.'],
+  ['folder', 'Keep PDFs and slides with your papers', 'Under Write & Draw, press Open from, or drag files from your computer onto a project. Press a file to read it on the right.'],
   ['accounts', 'Updates inside the app', 'When a newer version is out, a small card shows what is new. Press Update there, or later at the bottom left.'],
   ['accounts', 'App in Chinese', 'Choose English or 中文 under Settings, Language. Papers and mail stay in their own language.'],
   ['papers', 'Move sections', 'Drag a section in the Outline to another place of its level. Numbers of sections, figures and tables follow, also where the text names them.'],
@@ -1844,9 +1884,9 @@ const NEWS = { id: '0.28', items: [
   ['papers', 'Replace a picture', 'Right-click a picture in a paper, or choose it and paste. Its number, caption and width stay.'],
   ['papers', 'Copy the format', 'Press the brush beside Undo and then choose other text. Press it twice to use it more than once.'],
   ['papers', 'Choose whole lines', 'Click to the left of a line. Pull down for more lines, or click twice for the paragraph.'],
-  ['folder', 'Figures in folders', 'Drag a figure to the folder of its paper, or press Move to in its menu. A folder can also start a new figure.'],
+  ['folder', 'Figures in projects', 'Drag a figure to the project of its paper, or press Move to in its menu. A project can also start a new figure.'],
   ['papers', 'Write is now Write & Draw', 'Open figures stand in the same row of tabs as papers. Drag the tabs to change their order.'],
-  ['papers', 'Temporary holds figures too', 'New figures wait there, at the foot of the page, until you put them in a paper, in a folder or in Figures.'],
+  ['papers', 'Temporary holds figures too', 'New figures wait there, at the foot of the page, until you put them in a paper, in a project or in Figures.'],
   ['papers', 'Figures from PowerPoint', 'Under Write & Draw, press From PowerPoint beside Figures and choose the slides. Each one becomes a figure that you can change.'],
   ['papers', 'Draw concept figures', 'Press New figure under Write & Draw, or Insert and then Draw a figure. Lines hold on to the shapes, and formulas are written between dollar signs.'],
   ['papers', 'Drawings stay up to date', 'Put in paper gives a figure its number and caption. Double-click it in the paper to change it.'],
@@ -1910,7 +1950,7 @@ $('frw').querySelector('form').onsubmit = async e => {
     const f = await Papers.file_of(id);
     if (d.files.reduce((n, x) => n + x.data.length * .75, f.data.length * .75) > 18e6) { say(`${f.name} was not added: files of more than 18 MB together do not fit in one message.`, true); continue; }
     d.files.push({ name: f.name, kind: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', data: f.data });
-    if (note === d) attached();
+    added_(d);
   } catch (x) { say(String(x), true); }
   $('w-attach').disabled = false;
   $('w-attach').textContent = 'Attach files';
@@ -1941,6 +1981,7 @@ $('write').onsubmit = async e => {
   $('w-send').disabled = $('w-drop').disabled = $('w-back').disabled = true;
   $('w-send').textContent = 'Sending';
   try {
+    await d.coming;
     const got = await invoke('send', { draft: d });
     view = got.view;
     if (note === d) { note = null; open = null; }
@@ -2158,7 +2199,7 @@ $('sign-in').onsubmit = async e => {
     return parent.beside_ready?.();
   }
   // Command W closes the document in front. With nothing to close, the window is put away and the app goes on.
-  listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) return d.close(); if ($('pdf').contains(document.activeElement)) return Viewer.close(); if (Figures.doc) return Papers.close_figure(); if (await Papers.shut()) return; invoke('put_away'); });
+  listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) { if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); return; } if ($('pdf').contains(document.activeElement)) return Viewer.close(); if (Figures.doc) return Papers.close_figure(); if (await Papers.shut()) return; invoke('put_away'); });
   if (!/Mac/.test(navigator.platform)) addEventListener('keydown', async e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'w') { e.preventDefault(); const d = document.querySelector('dialog[open]'); if (d) return d.close(); if (Figures.doc) return Papers.close_figure(); await Papers.shut(); } });
   help('gmail');
   await listen('live', e => { const a = view.accounts.find(a => a.user === e.payload.user); if (a) a.live = e.payload.live; draw(); });
@@ -2246,9 +2287,9 @@ function hello(on = true) {
 let app_ = null;
 const GET = {
   en: { title: 'Get the app', text: v => `Scholia ${v} for Mac and Windows. It has everything on this page, and your mail, journal templates and Zotero.`, mac: ['Mac', 'Apple or Intel chip'], win: ['Windows', '10 or 11'],
-    how: { mac: 'Open the file and drag Scholia to Applications. It is not signed with an Apple certificate yet, so macOS stops it the first time. Open System Settings, Privacy & Security, and press Open Anyway.', win: 'Run the file. If a blue window appears, press More info, then Run anyway.' }, then: 'To open this paper in the app: Write, New folder, Open a shared folder, and paste this link.', copy: 'Copy the link', no: 'Close' },
+    how: { mac: 'Open the file and drag Scholia to Applications. It is not signed with an Apple certificate yet, so macOS stops it the first time. Open System Settings, Privacy & Security, and press Open Anyway.', win: 'Run the file. If a blue window appears, press More info, then Run anyway.' }, then: 'To open this paper in the app: Write, New project, Open a shared project, and paste this link.', copy: 'Copy the link', no: 'Close' },
   zh: { title: '下载应用', text: v => `Scholia ${v}，有 Mac 版和 Windows 版。除了网页上的功能，还有邮件、期刊模板和 Zotero。`, mac: ['Mac', 'Apple 或 Intel 芯片'], win: ['Windows', '10 或 11'],
-    how: { mac: '打开文件，把 Scholia 拖到“应用程序”。它还没有 Apple 签名，第一次打开会被拦下。请到“系统设置”的“隐私与安全性”里点“仍要打开”。', win: '运行文件。如果出现蓝色窗口，点“更多信息”，再点“仍要运行”。' }, then: '在 Scholia 应用中打开这篇文稿：点“写作与绘图”→“新建文件夹”→“打开共享文件夹”，粘贴这个链接。应用是英文界面时，对应 Write & Draw → New folder → Open a shared folder。', copy: '复制链接', no: '关闭' },
+    how: { mac: '打开文件，把 Scholia 拖到“应用程序”。它还没有 Apple 签名，第一次打开会被拦下。请到“系统设置”的“隐私与安全性”里点“仍要打开”。', win: '运行文件。如果出现蓝色窗口，点“更多信息”，再点“仍要运行”。' }, then: '在 Scholia 应用中打开这篇文稿：点“写作与绘图”→“新建项目”→“打开共享项目”，粘贴这个链接。应用是英文界面时，对应 Write & Draw → New project → Open a shared project。', copy: '复制链接', no: '关闭' },
 };
 function get_app() {
   const zh = (localStorage.helloLang || (/^zh/i.test(navigator.language) ? 'zh' : 'en')) === 'zh', w = GET[zh ? 'zh' : 'en'], here = /Win/i.test(navigator.platform) ? 'win' : 'mac', box = $('get-list'), how = $('get-how');

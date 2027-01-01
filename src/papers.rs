@@ -186,6 +186,10 @@ pub fn save(dir: &Path, sort: &str, doc: &Value) -> Res<()> {
     if ["papers", "drawings"].contains(&sort) {
         keep(dir, doc["id"].as_str().unwrap_or(""), false).ok();
     }
+    // A damaged list of contacts or a damaged group is not written over.
+    if ["contacts", "groups"].contains(&sort) && std::fs::read(&file).is_ok_and(|b| serde_json::from_slice::<Value>(&b).is_err()) {
+        crate::store::set_aside(&file);
+    }
     let new = file.with_extension("new");
     let raw = serde_json::to_vec(doc).map_err(|e| e.to_string())?;
     std::fs::write(&new, raw).and_then(|_| std::fs::rename(&new, &file)).map_err(|e| format!("The document could not be saved: {e}"))

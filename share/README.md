@@ -11,7 +11,7 @@ You need Node and an account at Cloudflare; the free plan is enough for a group 
 
 ## Codes for others
 
-The owner sees "Give someone a code" under Settings, Sharing. Each person gets a code of their own, with a limit for how many papers and folders it shares at a time. A code can be stopped, with or without ending what it shares now. The server keeps only a print of each code, so a lost code is replaced by a new one. Co-authors who only open a link need no code.
+The owner sees "Give someone a code" under Settings, Sharing. Each person gets a code of their own, with a limit for how many papers and projects it shares at a time. A code can be stopped, with or without ending what it shares now. The server keeps only a print of each code, so a lost code is replaced by a new one. Co-authors who only open a link need no code.
 
 To try it on your own computer, put `MAKE=some-code` in `.dev.vars` and run `npx wrangler dev`.
 

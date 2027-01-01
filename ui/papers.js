@@ -266,12 +266,12 @@ const Papers = (() => {
     say(p.kind === 'file' && folder && share_of(folder) ? `${named_(p)} is in ${folder}. Only you see it there.` : folder ? `${named_(p)} is in ${folder}.` : `${named_(p)} is in ${area()}.`);
   }
   async function add_folder(then) {
-    const name = await ask_name('New folder', 'Name', '', 'Make');
+    const name = await ask_name('New project', 'Name', '', 'Make');
     if (!name) return;
     if (!folders_().includes(name)) await set_prefs('set_folders', { folders: [...folders_(), name] });
     if (then) then(name);
   }
-  $('p-folder').onclick = () => menu($('p-folder'), '', [['folder', 'New folder…'], ['join', 'Open a shared folder…', 'With the link you received']], '', k => k === 'join' ? join_folder() : add_folder());
+  $('p-folder').onclick = () => menu($('p-folder'), '', [['folder', 'New project…'], ['join', 'Open a shared project…', 'With the link you received']], '', k => k === 'join' ? join_folder() : add_folder());
   async function rename_(p) {
     const name = await ask_name('Rename', 'Name in the list and of saved files', named_(p), 'Rename');
     if (!name || name === named_(p)) return;
@@ -280,7 +280,7 @@ const Papers = (() => {
     draw();
   }
   async function drop_paper(p) {
-    if (!await ask(`Remove ${named_(p)}?`, `${shares.has(p.shared) && !shares.get(p.shared).one ? 'It leaves the shared folder too, and the others keep the copy they have now. ' : ''}It goes to Trash, under Write & Draw, and stays there for a month. You can put it back until then.`, 'Remove')) return;
+    if (!await ask(`Remove ${named_(p)}?`, `${shares.has(p.shared) && !shares.get(p.shared).one ? 'It leaves the shared project too, and the others keep the copy they have now. ' : ''}It goes to Trash, under Write & Draw, and stays there for a month. You can put it back until then.`, 'Remove')) return;
     if (shares.get(p.shared)?.one) { if (await stop_share(shares.get(p.shared)) !== true) return; } else if (p.shared && shares.has(p.shared)) await take_out(p, shares.get(p.shared));
     try { await invoke('paper_drop', { kind: p.kind === 'file' ? 'reads' : 'papers', id: p.id }); } catch (e) { say(String(e), true); }
     await lists();
@@ -288,7 +288,7 @@ const Papers = (() => {
   }
   const DEEDS = {
     name: rename_,
-    folder: (p, from) => setTimeout(() => menu(from, 'Move to', [...folders_().map(f => ['=' + f, f]), ...(p.folder ? [['=', area()]] : []), null, ['new', 'New folder…']], '=' + (p.folder || ''), k => k === 'new' ? add_folder(f => put_in(p, f)) : put_in(p, k.slice(1)))),
+    folder: (p, from) => setTimeout(() => menu(from, 'Move to', [...folders_().map(f => ['=' + f, f]), ...(p.folder ? [['=', area()]] : []), null, ['new', 'New project…']], '=' + (p.folder || ''), k => k === 'new' ? add_folder(f => put_in(p, f)) : put_in(p, k.slice(1)))),
     past: p => versions_(p),
     drop: drop_paper,
   };
@@ -361,7 +361,7 @@ const Papers = (() => {
       x.append(icon('more'));
       x.setAttribute('aria-label', `More for ${named_(p)}`);
       x.setAttribute('aria-haspopup', 'menu');
-      x.onclick = () => menu(x, '', [['read', 'Read'], ['name', 'Rename…'], ['folder', 'Move to a folder'], ['copy', 'Save a copy in Downloads'], null, ['drop', 'Remove']], '', async k => {
+      x.onclick = () => menu(x, '', [['read', 'Read'], ['name', 'Rename…'], ['folder', 'Move to a project'], ['copy', 'Save a copy in Downloads'], null, ['drop', 'Remove']], '', async k => {
         if (k === 'read') return read_(p);
         if (k === 'copy') { try { say(`Saved in Downloads as ${await twin_(p)}.`); } catch (e) { say(String(e), true); } return; }
         DEEDS[k](p, x);
@@ -384,7 +384,7 @@ const Papers = (() => {
       x.append(icon('more'));
       x.setAttribute('aria-label', `More for ${named_(p)}`);
       x.setAttribute('aria-haspopup', 'menu');
-      x.onclick = () => menu(x, '', [['name', 'Rename…'], ['folder', 'Move to a folder'], ['past', 'Earlier versions…'], null, ...(f?.one ? link_menu(f) : [['share', 'Share…', 'Write in it together'], ...(f ? [['stop', f.owner ? 'Stop sharing…' : 'Leave…', `The folder ${f.name}`]] : [])]), null, ['drop', 'Remove']], '', k => k === 'share' ? share_what('p:' + p.id) : LINKS[k] ? LINKS[k](f) : DEEDS[k](p, x));
+      x.onclick = () => menu(x, '', [['name', 'Rename…'], ['folder', 'Move to a project'], ['past', 'Earlier versions…'], null, ...(f?.one ? link_menu(f) : [['share', 'Share…', 'Write in it together'], ...(f ? [['stop', f.owner ? 'Stop sharing…' : 'Leave…', `The project ${f.name}`]] : [])]), null, ['drop', 'Remove']], '', k => k === 'share' ? share_what('p:' + p.id) : LINKS[k] ? LINKS[k](f) : DEEDS[k](p, x));
       item.oncontextmenu = e => { e.preventDefault(); x.click(); place_at($('menu'), new DOMRect(e.clientX, e.clientY, 1, 1)); };
       item.draggable = true;
       item.ondragstart = e => { e.dataTransfer.setData('text/scholia-paper', p.id); e.dataTransfer.effectAllowed = 'move'; };
@@ -404,22 +404,22 @@ const Papers = (() => {
       const s = el('section', real ? 'folder' : 'folder area_'), closed = localStorage[`closed-${name}`] === 'yes';
       {
         const h = el('div', 'folder-head'), t = el('button', 'plain'), x = el('button', 'soft dots');
-        t.append(icon(real ? 'folder' : 'papers'), el('b', real ? 'theirs' : '', real ? name : area()), el('span', 'small', String(papers.length + (real ? 0 : waiting_.length))), ...(real ? [] : [el('span', 'small', 'Until you put them in a folder, or in Figures')]));
+        t.append(icon(real ? 'folder' : 'papers'), el('b', real ? 'theirs' : '', real ? name : area()), el('span', 'small', String(papers.length + (real ? 0 : waiting_.length))), ...(real ? [] : [el('span', 'small', 'Until you put them in a project, or in Figures')]));
         t.setAttribute('aria-expanded', String(!closed));
         t.onclick = () => { localStorage[`closed-${name}`] = closed ? '' : 'yes'; draw(); };
         h.append(t);
         if (real) {
           x.append(icon('more'));
-          x.setAttribute('aria-label', `More for the folder ${name}`);
+          x.setAttribute('aria-label', `More for the project ${name}`);
           const f = share_of(name);
           if (f) t.append(el('span', 'shared_', wires.get(f.id)?.up ? 'Shared' : 'Shared, offline'));
-          x.onclick = () => menu(x, '', [['start', 'New paper here…'], ...(WEB ? [] : [['draw', 'New figure here']]), ['word', 'Open from…', WEB ? 'A Word document' : 'Word, PDF or slides on this computer'], null, ...(f ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the folder', 'What is in it stays']])], '', async k => {
+          x.onclick = () => menu(x, '', [['start', 'New paper here…'], ...(WEB ? [] : [['draw', 'New figure here']]), ['word', 'Open from…', WEB ? 'A Word document' : 'Word, PDF or slides on this computer'], null, ...(f ? link_menu(f) : [['share', 'Share…', 'Write in it together']]), null, ['name', 'Rename…'], ...(f ? [] : [['drop', 'Remove the project', 'What is in it stays']])], '', async k => {
             if (k === 'start') return start_in(name);
             if (k === 'draw') return Figures.open(null, name);
             if (k === 'word') { into_ = name; return choose_word('word'); }
             if (k === 'share') return share_what('f:' + name);
             if (LINKS[k]) return LINKS[k](f);
-            const to = k === 'name' ? await ask_name('Rename the folder', 'Name', name, 'Rename') : '';
+            const to = k === 'name' ? await ask_name('Rename the project', 'Name', name, 'Rename') : '';
             if (k === 'name' && (!to || to === name)) return;
             if (f) { f.name = f.called = to; await invoke('paper_save', { kind: 'shared', doc: { ...f, title: to } }); wires.get(f.id)?.flush(); if (doc?.shared === f.id) doc.folder = to; }
             for (const p of papers) await invoke('paper_set', { id: p.id, key: 'folder', value: to }).catch(e => say(String(e), true));
@@ -458,7 +458,7 @@ const Papers = (() => {
     if (!all_.length && !waiting_.length && !folders_().length) return box.append(el('p', 'empty', 'No papers yet. Start one from a journal template, or open a Word document.'));
     for (const f of folders_()) part(f, all_.filter(p => p.folder === f), true);
     // On the web page an empty area would only stand in the way of what was shared.
-    if (!WEB || waiting_.length || list.some(p => !p.folder)) part('Not in a folder', all_.filter(p => !p.folder), false);
+    if (!WEB || waiting_.length || list.some(p => !p.folder)) part('Not in a project', all_.filter(p => !p.folder), false);
   }
   // Removed papers.
   let gone_ = null;
@@ -500,7 +500,7 @@ const Papers = (() => {
   let into_ = '';
   const shared_folder = f => share_of(f) ? 'Shared' : undefined;
   function where_() {
-    $('t-in').replaceChildren(new Option(area(), ''), ...folders_().map(f => new Option(shared_folder(f) ? `${f} (shared)` : f, '=' + f)), new Option('New folder…', 'new'));
+    $('t-in').replaceChildren(new Option(area(), ''), ...folders_().map(f => new Option(shared_folder(f) ? `${f} (shared)` : f, '=' + f)), new Option('New project…', 'new'));
     $('t-in').value = into_ && folders_().includes(into_) ? '=' + into_ : '';
   }
   $('t-in').onchange = async () => {
@@ -519,7 +519,7 @@ const Papers = (() => {
   // Where should the Word document go? With no folders there is nothing to ask.
   function open_where(from) {
     if (!folders_().length) { into_ = ''; return choose_word('word'); }
-    menu(from, 'Open a file in', [['=', area()], ...folders_().map(f => ['=' + f, f, shared_folder(f)]), null, ['new', 'New folder…']], '', k => k === 'new' ? add_folder(f => { into_ = f; choose_word('word'); }) : (into_ = k.slice(1), choose_word('word')));
+    menu(from, 'Open a file in', [['=', area()], ...folders_().map(f => ['=' + f, f, shared_folder(f)]), null, ['new', 'New project…']], '', k => k === 'new' ? add_folder(f => { into_ = f; choose_word('word'); }) : (into_ = k.slice(1), choose_word('word')));
   }
   function start_in(folder) { into_ = folder; choose_(); }
   // With `pick` the paper on the page moves to another template.
@@ -1200,7 +1200,7 @@ const Papers = (() => {
   const find = p => { let n = page_; for (const i of p[0]) n = n.childNodes[i] || n; return [n, Math.min(p[1], n.nodeType === 3 ? n.length : n.childNodes.length)]; };
   // The template of a paper comes back with undo as well.
   const SET_ = ['template', 'look', 'sheet', 'map', 'base', 'feet', 'kind'];
-  const shot = () => { const s = getSelection(); return { list: pieces() || [whole()], at: s.rangeCount && page_.contains(s.anchorNode) ? path(s.anchorNode, s.anchorOffset) : null, font: doc.look.font, face: !!doc.look.face, set: Object.fromEntries(SET_.map(k => [k, doc[k]])) }; };
+  const shot = () => { const s = getSelection(); if (doc.shared) pieces_here(); const list = pieces(); return { list: list || [whole()], ids: list && doc.shared ? Array.from(page_.children, e => bids.get(e)) : [], at: s.rangeCount && page_.contains(s.anchorNode) ? path(s.anchorNode, s.anchorOffset) : null, font: doc.look.font, face: !!doc.look.face, set: Object.fromEntries(SET_.map(k => [k, doc[k]])) }; };
   // Only the paragraphs that differ are put back.
   function restore(list) {
     const now_ = pieces();
@@ -1213,9 +1213,11 @@ const Papers = (() => {
     old.forEach(e => e.remove());
     page_.insertBefore(t.content, next);
   }
+  // Typing without a pause is a new step every few seconds, so that one undo does not take back a whole page.
+  let typed_since = 0;
   function mark(force) {
-    if (!force && Date.now() - stamp < 900) { stamp = Date.now(); return; }
-    stamp = Date.now();
+    if (!force && Date.now() - stamp < 900 && Date.now() - typed_since < 6000) { stamp = Date.now(); return; }
+    stamp = typed_since = Date.now();
     past.push(shot());
     if (past.length > 200) past.shift();
     ahead = [];
@@ -1708,7 +1710,8 @@ const Papers = (() => {
     $('p-low').setAttribute('aria-label', $('p-low').title = shut ? 'Show the tools' : 'Fold the tools away');
     if (!told) try { (BESIDE ? parent : beside_id && frame_())?.Papers?.low(low_at, shut); } catch {}
   }
-  const low_open = () => { if ((BESIDE || beside_id) && localStorage.lowshut === 'yes') low_(low_at, false); };
+  // What was asked for is seen, also where the panel was folded away.
+  const low_open = () => { const g = $('g-side'); if (!BESIDE && g?.classList.contains('shut')) g.fold(false); if ((BESIDE || beside_id) && localStorage.lowshut === 'yes') low_(low_at, false); };
   // The second paper begins beside the title of the first, so that both rows of tools stand in one line.
   function level_() {
     if (!beside_id) return;
@@ -1766,11 +1769,23 @@ const Papers = (() => {
   const text_at = (e, n, o) => { const r = document.createRange(); r.setStart(e, 0); r.setEnd(n, o); return r.toString().length; };
   function point_at(e, i) { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT); let n, last = null; while ((n = w.nextNode())) { if (i <= n.length) return [n, i]; i -= n.length; last = n; } return last ? [last, last.length] : [e, 0]; }
   // Undo must not take back what others wrote.
-  function past_(was, is, beside_) {
+  // `b` is the name of the paragraph, `x` the paragraph as it stands now. In an older step it can have other words of the person, which stay.
+  function past_(b, was, is, x, moved) {
+    let before = null;
     for (const s of [...past, ...ahead]) {
-      const i = was === null ? -1 : s.list.indexOf(was);
-      if (i >= 0) { is === null ? s.list.splice(i, 1) : s.list[i] = is; continue; }
-      if (was === null && is !== null) { const j = beside_ ? s.list.indexOf(beside_) : -1; s.list.splice(j + 1, 0, is); }
+      const { list, ids } = s;
+      if (ids.length !== list.length) continue;
+      let h = is, i = ids.indexOf(b);
+      if (i < 0 && was !== null) i = list.findIndex((t, n) => t === was && !ids[n]);
+      if (is === null) { if (i >= 0) { list.splice(i, 1); ids.splice(i, 1); } continue; }
+      if (i >= 0) {
+        if (was !== null && list[i] !== was) h = was === is ? list[i] : SHARE.merge(was, list[i], is);
+        if (!moved) { list[i] = h; continue; }
+        list.splice(i, 1); ids.splice(i, 1);
+      } else if (was !== null) continue; // It was written here after this step.
+      if (!before) { before = []; for (let q = x.previousElementSibling; q; q = q.previousElementSibling) before.push(bids.get(q)); }
+      const j = before.map(q => q ? ids.indexOf(q) : -1).find(j => j >= 0) ?? -1;
+      list.splice(j + 1, 0, h); ids.splice(j + 1, 0, b);
     }
   }
   function show_piece(b, is) {
@@ -1779,7 +1794,7 @@ const Papers = (() => {
     if (is.h === null) {
       if (!e) return;
       const s = getSelection(), in_ = e.contains(s.anchorNode), to = e.nextElementSibling || e.previousElementSibling;
-      e.remove(); p.delete(b); past_(was, null);
+      e.remove(); p.delete(b); past_(b, was, null);
       if (in_ && to) s.collapse(...point_at(to, 0));
       return;
     }
@@ -1804,10 +1819,12 @@ const Papers = (() => {
       }
     }
     p.set(b, is.p);
+    let moved = false;
     const key = is.p + ' ' + b, after = [...page_.children].find(o => o !== x && bids.has(o) && p.get(bids.get(o)) + ' ' + bids.get(o) > key) || null;
-    if (!x.isConnected || (x.nextElementSibling !== after)) { const s = getSelection(), in_ = x.contains(s.anchorNode) && [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset]; page_.insertBefore(x, after); if (in_) s.setBaseAndExtent(...in_); }
+    if (!x.isConnected || (x.nextElementSibling !== after)) { moved = true; const s = getSelection(), in_ = x.contains(s.anchorNode) && [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset]; page_.insertBefore(x, after); if (in_) s.setBaseAndExtent(...in_); }
     spot_.set(doc.id, new Map([...page_.children].filter(o => bids.has(o)).map(o => [bids.get(o), p.get(bids.get(o))])));
-    if (x !== e) { if (looking_) near_.observe(x); const q = x.previousElementSibling; pieces(); past_(was, facts(x).html, q && facts(q).html); }
+    if (x !== e && looking_) near_.observe(x);
+    if (x !== e || moved) { pieces(); past_(b, was, facts(x).html, x, moved); }
   }
   // Pictures and Word files that the text needs, and that others have.
   async function need_(id) {
@@ -1939,7 +1956,7 @@ const Papers = (() => {
     const names = [...new Set([...folders_().filter(x => x !== was), n])];
     set_prefs('set_folders', { folders: names }).then(() => { for (const [d, h] of home_) if (h === f.id) stale_.add(d); if (doc?.shared === f.id) doc.folder = n; keep_share(f); });
   }
-  // A paper leaves the shared folder. Everyone keeps a copy of their own.
+  // A paper leaves the shared project. Everyone keeps a copy of their own.
   async function out_(d, f) {
     held.delete(d); home_.delete(d); spot_.delete(d); stale_.delete(d);
     if (doc?.id === d) { delete doc.shared; doc.folder = ''; dirty = true; await save(); shown_state(); who_(); say(`${named_(doc)} was taken out of ${title_of(f)}. Your copy stays here.`); }
@@ -1954,7 +1971,7 @@ const Papers = (() => {
     await invoke('paper_drop', { kind: 'shared', id: f.id }).catch(() => {});
     for (const [k, o] of others_) if (o.f === f.id) others_.delete(k);
     await lists(); shown_state(); who_(); if (!doc) draw();
-    if (why) say(`${title || 'The folder'} is not shared any more. ${why} ${f.one ? 'Your copy stays' : 'Your copies stay'} here.`);
+    if (why) say(`${title || 'The project'} is not shared any more. ${why} ${f.one ? 'Your copy stays' : 'Your copies stay'} here.`);
   }
   async function hold_(p, f) {
     const d = doc?.id === p.id ? (await save(), doc) : await invoke('paper_load', { kind: 'papers', id: p.id });
@@ -2002,7 +2019,7 @@ const Papers = (() => {
   function shown_state() {
     const f = doc?.shared && shares.get(doc.shared), b = $('p-live'), w = f && wires.get(f.id);
     b.hidden = !f;
-    if (f) { b.textContent = w?.up ? 'Shared' : 'Offline'; b.classList.toggle('off', !w?.up); b.title = w?.up ? `${f.one ? 'Shared by a link' : `In the shared folder ${f.name}`}. Changes appear for everyone at once.` : 'Not connected. What you write is kept here and sent when the connection is back.'; }
+    if (f) { b.textContent = w?.up ? 'Shared' : 'Offline'; b.classList.toggle('off', !w?.up); b.title = w?.up ? `${f.one ? 'Shared by a link' : `In the shared project ${f.name}`}. Changes appear for everyone at once.` : 'Not connected. What you write is kept here and sent when the connection is back.'; }
   }
 
   // ---- Sharing a folder, and accepting one
@@ -2023,20 +2040,20 @@ const Papers = (() => {
     if (!at_) return;
     const pick = $('h-what'), group = (name, l) => { if (!l.length) return ''; const g = document.createElement('optgroup'); g.label = name; g.append(...l.map(([v, n]) => new Option(n, v))); return g; };
     const now_ = doc && !loose_ ? list.find(p => p.id === doc.id) || doc : null, papers = [...(now_ ? [now_] : []), ...list.filter(p => p.id !== now_?.id)];
-    pick.replaceChildren(group('Papers', papers.map(p => ['p:' + p.id, named_(p) + apart(p)])), group('Folders', folders_().map(f => { const n = list.filter(p => p.folder === f).length; return ['f:' + f, `${f} (${n} ${n === 1 ? 'paper' : 'papers'})`]; })));
+    pick.replaceChildren(group('Papers', papers.map(p => ['p:' + p.id, named_(p) + apart(p)])), group('Projects', folders_().map(f => { const n = list.filter(p => p.folder === f).length; return ['f:' + f, `${f} (${n} ${n === 1 ? 'paper' : 'papers'})`]; })));
     if (!pick.options.length) return say('There is nothing to share yet.');
     if (first) pick.value = first;
     const of_ = v => v.startsWith('f:') ? share_of(v.slice(2)) : shares.get(papers.find(p => p.id === v.slice(2))?.shared);
-    const told = () => { const v = pick.value, f = of_(v), one = v.startsWith('p:'); $('h-yes').textContent = f ? 'Copy the link' : 'Share'; $('h-text').textContent = f ? (one && !f.one ? `This paper is in the shared folder ${f.name}. The link opens the whole folder.` : 'It is shared already.') : `Everyone who has the link can read, change and comment on ${one ? 'this paper' : 'all papers in this folder'}, in a browser or in Scholia. ${one ? 'Other papers stay private. ' : ''}Nobody gets a message until you send the link yourself.`; };
+    const told = () => { const v = pick.value, f = of_(v), one = v.startsWith('p:'); $('h-yes').textContent = f ? 'Copy the link' : 'Share'; $('h-text').textContent = f ? (one && !f.one ? `This paper is in the shared project ${f.name}. The link opens the whole project.` : 'It is shared already.') : `Everyone who has the link can read, change and comment on ${one ? 'this paper' : 'all papers in this project'}, in a browser or in Scholia. ${one ? 'Other papers stay private. ' : ''}Nobody gets a message until you send the link yourself.`; };
     pick.onchange = told; told();
     $('shr').showModal(); pick.focus();
-    const v = await new Promise(done => { $('shr').querySelector('form').onsubmit = e => { e.preventDefault(); $('shr').close(); done(pick.value); }; $('h-no').onclick = () => { $('shr').close(); done(''); }; $('shr').oncancel = () => done(''); });
+    const v = await new Promise(done => { $('shr').querySelector('form').onsubmit = e => { e.preventDefault(); $('shr').close(); done(pick.value); }; $('h-no').onclick = () => { $('shr').close(); done(''); }; $('shr').oncancel = $('shr').onclose = () => done(''); });
     if (!v) return;
     if (of_(v)) return copy_link(of_(v));
     const one = v.startsWith('p:'), id = v.slice(2), mine_ = one ? papers.filter(p => p.id === id) : list.filter(p => p.folder === id), name = one ? named_(mine_[0]) : id;
-    // A paper that is shared alone cannot be in a shared folder as well.
+    // A paper that is shared alone cannot be in a shared project as well.
     const alone = one ? null : mine_.find(p => shares.get(p.shared)?.one);
-    if (alone) return say(`${named_(alone)} is shared on its own. Stop sharing it first, or take it out of this folder.`, true);
+    if (alone) return say(`${named_(alone)} is shared on its own. Stop sharing it first, or take it out of this project.`, true);
     const f = { ...SHARE.make(...at_), name, called: name, changed: now(), ...(one ? { one: true } : {}) };
     shares.set(f.id, f);
     for (const p of mine_) await hold_(p, f);
@@ -2049,14 +2066,14 @@ const Papers = (() => {
     if (!wires.get(f.id)?.up) return say('The sharing server does not answer now. The link works as soon as the paper shows “Shared”.', true);
     copy_link(f);
   }
-  async function copy_link(f) { try { await navigator.clipboard.writeText(SHARE.link(f)); say(`The link to ${title_of(f)} is copied. Whoever has it can read and change ${f.one ? 'this paper' : 'the papers'}.`); } catch { ask_name(f.one ? 'Link to the paper' : 'Link to the folder', 'Copy this link', SHARE.link(f), 'Done'); } }
+  async function copy_link(f) { try { await navigator.clipboard.writeText(SHARE.link(f)); say(`The link to ${title_of(f)} is copied. Whoever has it can read and change ${f.one ? 'this paper' : 'the papers'}.`); } catch { ask_name(f.one ? 'Link to the paper' : 'Link to the project', 'Copy this link', SHARE.link(f), 'Done'); } }
   // Opens a new message with the link. The person sends it.
-  function invite(f) { const n = title_of(f), it = f.one ? 'paper' : 'folder'; write({ subject: `${n}: shared ${it}`, body: `\n\nI would like to share the ${it} "${n}" with you. You can read, change and comment on ${f.one ? 'it' : 'the papers in it'} at this link, in the browser or in Scholia:\n\n${SHARE.link(f)}\n\nPlease keep the link to yourself: whoever has it can change ${f.one ? 'the paper' : 'the papers'}.` }); }
+  function invite(f) { const n = title_of(f), it = f.one ? 'paper' : 'project'; write({ subject: `${n}: shared ${it}`, body: `\n\nI would like to share the ${it} "${n}" with you. You can read, change and comment on ${f.one ? 'it' : 'the papers in it'} at this link, in the browser or in Scholia:\n\n${SHARE.link(f)}\n\nPlease keep the link to yourself: whoever has it can change ${f.one ? 'the paper' : 'the papers'}.` }); }
   async function join_folder(text) {
-    const link = text || await ask_name('Open a shared folder', 'Link you received', '', 'Open');
+    const link = text || await ask_name('Open a shared project', 'Link you received', '', 'Open');
     if (!link) return;
     const f = SHARE.read(link);
-    if (!f) return say('This is not a link to a shared folder.', true);
+    if (!f) return say('This is not a link to a shared project.', true);
     await waking_;
     if (shares.has(f.id)) {
       // A newer link can have a new address of the server, for people who cannot reach the old one.
@@ -2069,7 +2086,7 @@ const Papers = (() => {
     }
     shares.set(f.id, { ...f, name: '', changed: now() });
     await invoke('paper_save', { kind: 'shared', doc: { ...f, title: '', changed: now() } });
-    say('Opening the shared folder.');
+    say('Opening the shared project.');
     wire(shares.get(f.id));
     for (let i = 0; i < 40 && !list.some(p => p.shared === f.id); i++) await new Promise(r => setTimeout(r, 300));
     const p = shares.get(f.id)?.one && list.find(p => p.shared === f.id);
@@ -2088,12 +2105,12 @@ const Papers = (() => {
   async function moved_share(p, folder) {
     const from = p.shared && shares.get(p.shared), to = share_of(folder);
     if (from === to) return true;
-    if (from?.one) { if (!to) return true; say(`${named_(p)} is shared on its own. Stop sharing it before it goes into a shared folder.`, true); return false; }
+    if (from?.one) { if (!to) return true; say(`${named_(p)} is shared on its own. Stop sharing it before it goes into a shared project.`, true); return false; }
     if (from) {
       if (!await ask(`Take ${named_(p)} out of ${from.name}?`, 'It is no longer shared. The others keep the copy they have now.', 'Take it out')) return false;
       await take_out(p, from);
     }
-    if (to) { if (!await ask(`Put ${named_(p)} in ${to.name}?`, 'Everyone who has the link to this folder can read and change it.', 'Put it in')) return false; await hold_(p, to); }
+    if (to) { if (!await ask(`Put ${named_(p)} in ${to.name}?`, 'Everyone who has the link to this project can read and change it.', 'Put it in')) return false; await hold_(p, to); }
     return true;
   }
   async function take_out(p, f) {
@@ -2417,7 +2434,7 @@ const Papers = (() => {
     if (final_) return;
     if (!chosen_ink()) return say('Select the text first.');
     const r = getSelection().getRangeAt(0).cloneRange(), [a, i, b, j] = [r.startContainer, r.startOffset, r.endContainer, r.endOffset], all = [], made = [], w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n) && !n.parentElement.closest('.raw,.num,.eq,.refs') && (n === b ? j : n.length) > (n === a ? i : 0) && (n.data.trim() || n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,figcaption'))) all.push(n);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n) && !n.parentElement.closest('.raw,.num,.eq.wide,.refs') && (n === b ? j : n.length) > (n === a ? i : 0) && (n.data.trim() || n.parentElement.closest('.eq') || n.parentElement.closest('p,li,td,th,h1,h2,h3,h4,figcaption'))) all.push(n);
     if (!all.length) return;
     // The same color once more takes it away.
     const rgb = x => { const t = el('i'); t.style.color = x; return t.style.color; };
@@ -2425,7 +2442,7 @@ const Papers = (() => {
     mark(true);
     for (let n of all) {
       const to = n === b ? j : n.length, from = n === a ? i : 0;
-      let x = n.parentElement.closest('.cite');
+      let x = n.parentElement.closest('.cite,.eq');
       if (x && made.includes(x)) continue;
       if (!x) { if (to < n.length) n.splitText(to); if (from) n = n.splitText(from); x = n; }
       const lit = lit_by(x), top = lit.at(-1);
@@ -2533,6 +2550,22 @@ const Papers = (() => {
     if (e.inputType === 'historyRedo') { e.preventDefault(); return step(ahead, past); }
     mark(!/^insertText|^insertComp|^deleteContentBackward/.test(e.inputType));
     pic_in = /^delete/.test(e.inputType) && getSelection().rangeCount && !!blockAt()?.querySelector('img');
+    // Enter in a caption goes on below the figure. A figure has one caption.
+    if (e.inputType === 'insertParagraph' && !e.isComposing) {
+      const s = getSelection(), n = s.anchorNode, cap = (n?.nodeType === 3 ? n.parentElement : n)?.closest('figcaption');
+      if (cap && page_.contains(cap)) {
+        e.preventDefault();
+        if (!s.isCollapsed) doc.track ? cut_() : document.execCommand('delete');
+        if (!cap.isConnected) return touched();
+        const r = document.createRange(), p = el('p'), f = cap.closest('figure') || cap, c = getSelection();
+        r.selectNodeContents(cap);
+        if (cap.contains(c.anchorNode) && !no_of(c.anchorNode)) { r.setStart(c.anchorNode, c.anchorOffset); if (r.toString().replace(/\u200b/g, '').trim() && cap.textContent.length > r.toString().length) p.append(r.extractContents()); }
+        if (!p.textContent.replace(/\u200b/g, '').trim() && !p.querySelector('.eq,.cite')) p.innerHTML = '<br>';
+        f.after(p); c.collapse(p, 0);
+        p.scrollIntoView({ block: 'nearest' });
+        return touched();
+      }
+    }
     if (!(doc.track || doc.pen) || e.isComposing || composing) return;
     if (doc.track && /^delete/.test(e.inputType) && !/Composition/.test(e.inputType)) { if (erase(e)) { e.preventDefault(); touched(); } return; }
     // Enter in place of selected text: the text is marked as deleted, then the line is broken.
@@ -2591,6 +2624,7 @@ const Papers = (() => {
     touched();
   }
   // ---- Polishing. The chosen model gets the selected text, and what it changed comes back as suggestions, word by word.
+  // Small pieces are asked for at the same time, so a longer selection takes hardly longer than one paragraph.
   // Citations, equations, numbers of captions and words with raised or lowered letters go along as marks, so they come back as they were.
   const FIXED = '.raw,.cite,.eq,.num,.refs,[contenteditable=false]', PART = 'p,h1,h2,h3,h4,li,ul,ol,table,figcaption,figure';
   // The letters of a paragraph as they are read now, each with its place. Text marked as deleted is left out.
@@ -2599,7 +2633,7 @@ const Papers = (() => {
       for (const c of n.childNodes) {
         if (c.nodeType === 3) for (let i = 0; i < c.length; i++) { const x = c.data[i]; if (x !== '\u200b') out.push({ n: c, i, x: x === '\n' ? ' ' : x, up }); }
         if (c.nodeType !== 1 || c.matches('del') || c.matches(PART)) continue;
-        if (c.matches('br,img') || c.matches(FIXED)) { const t = c.tagName === 'BR' ? 'line break' : c.tagName === 'IMG' ? 'figure' : c.matches('.eq') ? 'equation' : c.textContent.replace(/[\u200b\s]+/g, ' ').trim(); if (t) out.push({ e: c, x: '\ufffc', t }); }
+        if (c.matches('br,img') || c.matches(FIXED)) { const t = c.tagName === 'BR' ? 'line break' : c.tagName === 'IMG' ? 'figure' : c.matches('.eq') ? `equation ${DOCX.texOf(c) || ''}`.trim() : c.textContent.replace(/[\u200b\s]+/g, ' ').trim(); if (t) out.push({ e: c, x: '\ufffc', t }); }
         else lay(c, up || c.matches('sup,sub'));
       }
     };
@@ -2675,6 +2709,39 @@ const Papers = (() => {
     b.querySelector('.w').textContent = on ? 'Refining…' : 'AI refine';
     b.title = on ? 'Press to stop' : 'Improve wording and clarity';
   }
+  // What the box says about the work: from the first moment, while it goes on, and how it ended.
+  let work_ = null, tick_ = 0;
+  const WHO = { gemini: 'Gemini', claude: 'Claude', openai: 'OpenAI' };
+  function work_show(w) {
+    work_ = w;
+    clearInterval(tick_);
+    if (w && !w.end) tick_ = setInterval(work_line, 500);
+    refine_();
+  }
+  function work_line() {
+    const box = $('p-refine-work'), w = work_?.id === doc?.id ? work_ : null;
+    box.hidden = !w;
+    if (!w) return;
+    const gone = ((w.end || Date.now()) - w.since) / 1000, bar = $('p-refine-bar'), fill = bar.firstElementChild;
+    // Parts that are done count. In between, the bar goes on by the time that the last one took, and never says that it is done.
+    const part = w.done / w.of, by_time = w.usual ? Math.min(.94, gone / w.usual) : 0, all = Math.max(part, by_time);
+    bar.hidden = !!w.end;
+    bar.classList.toggle('open', !all);
+    fill.style.width = all ? `${Math.round(all * 100)}%` : '';
+    if (all) bar.setAttribute('aria-valuenow', Math.round(all * 100)); else bar.removeAttribute('aria-valuenow');
+    const put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
+    put('p-refine-says', w.end ? w.says : w.again ? `${w.who} is busy. Asking again, try ${w.again} of 4.` : `${w.who} is editing your text…`);
+    put('p-refine-time', `${Math.round(gone)} s`);
+    put('p-refine-of', w.end ? '' : [w.of > 1 ? `${w.done} of ${w.of} parts done` : '', w.usual ? `Last time: ${Math.round(w.usual)} s` : ''].filter(Boolean).join(' · '));
+    const b = $('p-refine-do');
+    b.hidden = !!w.end && !w.bad;
+    put('p-refine-do', w.end ? 'Try again' : 'Stop');
+    box.classList.toggle('bad', !!w.bad);
+  }
+  $('p-refine-do').onmousedown = e => e.preventDefault();
+  $('p-refine-do').onclick = () => polish_();
+  function work_again(n) { if (!polishing) return frame_()?.Papers?.refine_again?.(n); if (work_ && !work_.end) { work_.again = n; work_line(); } }
+  if (!BESIDE && !window.SCHOLIA_WEB) listen('refine-again', e => { try { work_again(e.payload); } catch { /* nothing is beside */ } });
   async function no_key() {
     if (BESIDE) return say('Connect a model under Settings first.');
     const t = tabs_.find(x => x.id === doc.id) || { id: doc.id }, r = getSelection().rangeCount && page_.contains(getSelection().anchorNode) && getSelection().getRangeAt(0), at = r && [path(r.startContainer, r.startOffset), path(r.endContainer, r.endOffset)], id = doc.id;
@@ -2687,7 +2754,7 @@ const Papers = (() => {
     });
   }
   async function polish_() {
-    if (polishing) { polishing = null; busy_(false); return say('Refining stopped.'); }
+    if (polishing) { polishing = null; busy_(false); work_show(null); return say('Refining stopped.'); }
     if (!doc || final_) return;
     back_();
     const s = getSelection();
@@ -2698,14 +2765,23 @@ const Papers = (() => {
     if (long > 40000) return say('Select less text at a time, up to about ten pages.');
     const job = polishing = { id: doc.id }, sets = [];
     let size = 1e9;
-    for (const p of l) { if (size + p.text.length > 6000) { sets.push([]); size = 0; } sets.at(-1).push(p); size += p.text.length; }
+    for (const p of l) { if (size + p.text.length > 2500) { sets.push([]); size = 0; } sets.at(-1).push(p); size += p.text.length; }
     $('p-say').hidden = true;
     busy_(true);
-    const got = await Promise.allSettled(sets.map(x => invoke('polish_text', { items: x.map(p => p.text) })));
+    const mark_ = `refine ${prefs.helper} ${prefs.helpers[prefs.helper]?.model || ''}`;
+    refine_shut.delete(doc.id);
+    work_show({ id: doc.id, who: WHO[prefs.helper] || 'The model', since: Date.now(), of: sets.length, done: 0, usual: +localStorage[mark_] || 0 });
+    low_open();
+    const got = await Promise.allSettled(sets.map(x => invoke('polish_text', { items: x.map(p => p.text) }).then(a => { if (polishing === job) { work_.done++; work_.again = 0; work_line(); } return a; })));
     if (polishing !== job) return;
     polishing = null;
     busy_(false);
-    const bad = got.find(g => g.status === 'rejected');
+    const bad = got.find(g => g.status === 'rejected'), w = work_;
+    w.end = Date.now();
+    if (!bad) localStorage[mark_] = Math.max(1, (w.end - w.since) / 1000).toFixed(1);
+    // The suggestions speak for themselves. Words are only needed where something was left out or went wrong.
+    const ended = (t, wrong) => { w.says = t; w.bad = wrong; work_show(wrong || !n || left || moved ? w : null); say(t, wrong); };
+    w.says = '';
     if (doc?.id !== job.id || final_) return say('The paper was closed before the answer came. Nothing was changed.');
     let n = 0, left = 0, moved = 0;
     const edits = [];
@@ -2736,8 +2812,8 @@ const Papers = (() => {
       lines_();
     }
     const more = `${left ? ` ${left} ${left === 1 ? 'paragraph was' : 'paragraphs were'} left as ${left === 1 ? 'it was' : 'they were'}, because a number or a citation would have changed.` : ''}${moved ? ` ${moved} ${moved === 1 ? 'paragraph' : 'paragraphs'} changed in the meantime and ${moved === 1 ? 'was' : 'were'} left.` : ''}`;
-    if (bad) return say(`${n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. A part of the text was not refined. ` : ''}${bad.reason}`, true);
-    say(n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. Accept or reject them under AI refine.${more}` : more.trim() || 'No changes suggested for this text.');
+    if (bad) return ended(`${n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. A part of the text was not refined. ` : ''}${bad.reason}`, true);
+    ended(n ? `${n} ${n === 1 ? 'suggestion' : 'suggestions'}. Accept or reject them under AI refine.${more}` : more.trim() || 'No changes suggested for this text.');
   }
   // How many letters lie between the first and the last one that were sent, as the paragraph is now.
   function passage_len(p) { const all = letters_(p.b), is = (c, d) => c.e ? c.e === d.e : c.n === d.n && c.i === d.i, a = all.findIndex(c => is(p.own[0], c)); return all.findLastIndex(c => is(p.own.at(-1), c)) - a + 1; }
@@ -2887,7 +2963,17 @@ const Papers = (() => {
     out.append(...box.childNodes);
     e.preventDefault();
     e.clipboardData.setData('text/html', out.outerHTML);
-    e.clipboardData.setData('text/plain', s.toString().replace(/\u200b/g, ''));
+    // As plain text, a formula is its LaTeX. By itself it would be one letter to a line.
+    let plain = s.toString().replace(/\u200b/g, ''), from_ = 0;
+    for (const q of page_.querySelectorAll('.eq')) {
+      if (!r.intersectsNode(q)) continue;
+      const c = q.cloneNode(true); c.querySelectorAll('annotation,.eq-no').forEach(x => x.remove());
+      const l = [...c.textContent.replace(/[\s\u200b]/g, '')].map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')), m = l.length && new RegExp(`\\n?${l.join('\\s*')}\\n?`, 'u').exec(plain.slice(from_)), tex = m && DOCX.texOf(q);
+      if (!tex) continue;
+      plain = plain.slice(0, from_ + m.index) + tex + plain.slice(from_ + m.index + m[0].length);
+      from_ += m.index + tex.length;
+    }
+    e.clipboardData.setData('text/plain', plain);
     if (!cut) return;
     mark(true);
     if (doc.track) { s.removeAllRanges(); s.addRange(r); cut_(); } else document.execCommand('delete');
@@ -2977,6 +3063,28 @@ const Papers = (() => {
   }
   const blockAt = () => { const n = getSelection().anchorNode || page_.lastChild; let e = n.nodeType === 3 ? n.parentElement : n; if (e === page_) e = page_.children[getSelection().anchorOffset] || page_.lastElementChild; while (e.parentElement && e.parentElement !== page_) e = e.parentElement; return e; };
   let looking = 0;
+  // WebKit does not color chosen formulas, so they looked left out of the selection. This colors them, outside the page itself.
+  let holding_ = 0;
+  function chosen_eq() {
+    holding_ = 0;
+    const box = $('p-held'), s = doc && getSelection();
+    if (!s || !s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode)) { if (box.firstChild) box.replaceChildren(); return; }
+    const o = box.getBoundingClientRect(), g = s.getRangeAt(0), seen = [0, innerHeight], out = [];
+    box.replaceChildren();
+    for (const e of page_.querySelectorAll('.eq')) {
+      if (!g.intersectsNode(e)) continue;
+      const q = in_window((e.matches('.wide') && e.firstElementChild || e).getBoundingClientRect());
+      if (!q.width || q.bottom < seen[0] - 3000 || q.top > seen[1] + 3000) continue;
+      const i = el('i');
+      Object.assign(i.style, { left: `${q.left - o.left}px`, top: `${q.top - o.top}px`, width: `${q.width}px`, height: `${q.height}px` });
+      out.push(i);
+    }
+    box.append(...out);
+  }
+  const hold_soon = () => { if (!holding_) holding_ = requestAnimationFrame(chosen_eq); };
+  document.addEventListener('selectionchange', hold_soon);
+  new ResizeObserver(hold_soon).observe(page_);
+  $('p-scroll').addEventListener('scroll', () => { if ($('p-held').firstChild) hold_soon(); }, { passive: true });
   document.addEventListener('selectionchange', () => { const s = doc && getSelection(); if (!s || !s.rangeCount || !page_.contains(s.anchorNode)) return; caret = s.getRangeAt(0).cloneRange(); if (!looking) looking = requestAnimationFrame(() => { looking = 0; where(); }); });
   function where() {
     table_bar();
@@ -3011,11 +3119,62 @@ const Papers = (() => {
     const r = s.getRangeAt(0).cloneRange();
     if (off_number(r)) { s.removeAllRanges(); s.addRange(r); }
   }));
-  function back_() { page_.focus(); if (caret && page_.contains(caret.startContainer)) { off_number(caret); const s = getSelection(); s.removeAllRanges(); s.addRange(caret); } else getSelection().collapse(page_.lastElementChild, 0); }
+  function back_() { page_.focus({ preventScroll: true }); if (caret && page_.contains(caret.startContainer)) { off_number(caret); const s = getSelection(); s.removeAllRanges(); s.addRange(caret); } else getSelection().collapse(page_.lastElementChild, 0); }
+  // While changes are tracked, other type is a change too: the words as they were are marked as deleted, and stand again in the new type.
+  // Without a selection it begins at the cursor, inside the insertion or the color that is typed in.
+  const TYPE = { bold: 'b', italic: 'i', superscript: 'sup', subscript: 'sub' };
+  function marked_(cmd) {
+    const s = getSelection();
+    if (!TYPE[cmd] || !s.rangeCount || !(doc.track || doc.pen && s.isCollapsed)) return false;
+    if (s.isCollapsed) {
+      const in_ = (s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode).closest(`${TYPE[cmd]}${cmd === 'bold' ? ',strong' : cmd === 'italic' ? ',em' : ''}`);
+      doc.track ? intoOwn() : intoInk(doc.pen);
+      const at = s.anchorNode, over = at.nodeType === 3 ? at.parentElement : at, own = over.closest(doc.track ? held_('ins') : '.rev'), t = document.createTextNode('\u200b');
+      if (in_) {
+        if (!own?.contains(in_)) return false;
+        in_.after(t);
+      } else { const x = el(TYPE[cmd]); x.append(t); s.getRangeAt(0).insertNode(x); }
+      s.collapse(t, 1);
+      return true;
+    }
+    const r = s.getRangeAt(0).cloneRange(), was = document.queryCommandState(cmd), made = [];
+    for (const b of page_.querySelectorAll('p,li,h1,h2,h3,h4,td,figcaption')) {
+      if (!r.intersectsNode(b) || b.closest('.refs') || b.matches('td,figcaption') && b.querySelector('p,li')) continue;
+      const sub = document.createRange(), under = [...b.children].find(x => x.matches('ul,ol')), no = b.querySelector('.num');
+      sub.selectNodeContents(b);
+      if (no) { let x = no; while (x.parentNode !== b) x = x.parentNode; sub.setStartAfter(x.contains(no) && x.textContent === no.textContent ? x : no); }
+      if (under) sub.setEndBefore(under);
+      if (r.compareBoundaryPoints(Range.START_TO_START, sub) > 0) sub.setStart(r.startContainer, r.startOffset);
+      if (r.compareBoundaryPoints(Range.END_TO_END, sub) < 0) sub.setEnd(r.endContainer, r.endOffset);
+      if (sub.collapsed) continue;
+      let c = sub.commonAncestorContainer; if (c.nodeType === 3) c = c.parentNode;
+      if (c.closest(held_('ins'))) { made.push(sub); continue; }
+      if (c.closest('del')) continue;
+      const ins = fresh('ins'), pin = document.createTextNode('\u200b'), end = sub.cloneRange();
+      ins.append(sub.cloneContents());
+      ins.querySelectorAll('del,.remark,.raw:not(.seen),.num').forEach(x => x.remove());
+      ins.querySelectorAll('ins').forEach(x => x.replaceWith(...x.childNodes));
+      if (!ins.textContent.replace(/\u200b/g, '').trim() && !ins.querySelector('.eq')) continue;
+      end.collapse(false); end.insertNode(pin);
+      const cut = document.createRange(); cut.setStart(sub.startContainer, sub.startOffset); cut.setEndBefore(pin);
+      strike_(cut);
+      let top = pin; while (top.parentNode !== c) top = top.parentNode;
+      if (top !== pin) { const tail = document.createRange(); tail.setStartAfter(pin); tail.setEndAfter(top); const rest = tail.extractContents(); top.after(ins); if (rest.textContent) ins.after(rest); } else pin.before(ins);
+      pin.remove();
+      made.push(ins);
+    }
+    if (!made.length) return true;
+    const pick = x => { const q = x.nodeType ? document.createRange() : x; if (x.nodeType) q.selectNodeContents(x); s.removeAllRanges(); s.addRange(q); };
+    document.execCommand('styleWithCSS', false, false);
+    for (const [i, x] of made.entries()) { pick(x); if (document.queryCommandState(cmd) === was) document.execCommand(cmd); made[i] = s.getRangeAt(0).cloneRange(); }
+    const q = document.createRange(); q.setStart(made[0].startContainer, made[0].startOffset); q.setEnd(made.at(-1).endContainer, made.at(-1).endOffset); s.removeAllRanges(); s.addRange(q);
+    return true;
+  }
   function act(cmd, v) {
     if (caret && page_.contains(caret.startContainer)) off_number(caret, true);
     back_(); mark(true);
     // The numbers of captions keep the weight that the journal gives them.
+    if (marked_(cmd)) return touched();
     const bold = cmd === 'bold' ? [...page_.querySelectorAll('.num')].filter(n => n.closest('b,strong')) : [];
     document.execCommand('styleWithCSS', false, false);
     document.execCommand(cmd, false, v);
@@ -3061,14 +3220,63 @@ const Papers = (() => {
   function restyle(tag) {
     back_();
     mark(true);
-    const b = blockAt();
-    if (!b.matches('p,h1,h2,h3,h4')) return say('Lists, tables and figures keep their own style.');
-    const n = document.createElement(tag);
-    n.append(...b.childNodes);
-    if (tag === 'h2' && BACK.test(n.textContent.trim())) n.className = 'plain';
-    b.replaceWith(n);
-    getSelection().collapse(n, n.childNodes.length);
+    const s = getSelection(), r = s.getRangeAt(0), one = r.collapsed, held = [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset], swap = new Map();
+    // A selection that ends before the first letter of a paragraph does not have that paragraph in it.
+    const all = one ? [blockAt()] : [...page_.children].filter(b => { if (!r.intersectsNode(b)) return false; const q = document.createRange(); q.selectNodeContents(b); if (r.compareBoundaryPoints(Range.END_TO_END, q) < 0) q.setEnd(r.endContainer, r.endOffset); return b.contains(r.startContainer) || !b.contains(r.endContainer) || !!q.toString().trim(); }), list = all.filter(b => b.matches('p,h1,h2,h3,h4'));
+    if (!list.length) return say('Lists, tables and figures keep their own style.');
+    let last = null;
+    for (const b of list) {
+      const n = document.createElement(tag);
+      if (b.tagName === n.tagName) { last = b; continue; }
+      n.append(...b.childNodes);
+      if (tag === 'h2' && BACK.test(n.textContent.trim())) n.className = 'plain';
+      // The style of before is kept with the paragraph while changes are tracked.
+      if (b.dataset.was) { const w = JSON.parse(b.dataset.was); if (w.t !== tag) Object.assign(n.dataset, { was: b.dataset.was, by: b.dataset.by, at: b.dataset.at }); else dressed_(n, w); }
+      else if (doc.track && n.textContent.replace(/\u200b/g, '').trim()) { const w = { t: b.tagName.toLowerCase() }; if (b.dataset.ppr) w.p = b.dataset.ppr; if (b.className) w.c = b.className; if (b.getAttribute('style')) w.s = b.getAttribute('style'); Object.assign(n.dataset, { was: JSON.stringify(w), by: me(), at: stamp_() }); }
+      b.replaceWith(n); swap.set(b, n); last = n;
+    }
+    const to = n => swap.get(n) || n;
+    if (one) s.collapse(last, last.childNodes.length); else if (to(held[0]).isConnected && to(held[2]).isConnected) s.setBaseAndExtent(to(held[0]), held[1], to(held[2]), held[3]);
     touched();
+  }
+  const stamp_ = () => new Date().toISOString().slice(0, 19) + 'Z';
+  const dressed_ = (n, w) => { if (w.p) n.dataset.ppr = w.p; else delete n.dataset.ppr; if (w.c) n.className = w.c; else n.removeAttribute('class'); if (w.s) n.setAttribute('style', w.s); else n.removeAttribute('style'); };
+  // Paragraphs whose style was changed, and figures, tables and equations that were put in, while changes were tracked.
+  const formed_ = () => [...page_.querySelectorAll('[data-was],[data-new]')];
+  function form_(e, yes) {
+    if (!e.isConnected) return;
+    if (e.dataset.new) { if (!yes) return e.remove(); delete e.dataset.new; }
+    if (e.dataset.was) {
+      const w = JSON.parse(e.dataset.was);
+      delete e.dataset.was;
+      if (!yes) { const n = document.createElement(w.t); n.append(...e.childNodes); dressed_(n, w); e.replaceWith(n); return; }
+    }
+    delete e.dataset.by; delete e.dataset.at;
+  }
+  // Changes of paragraphs that came with a Word file: how they were before, and ends of paragraphs that were added or deleted.
+  const CHANGE = /<w:(\w+Change)\b[^>]*?(?:\/>|>[\s\S]*?<\/w:\1>)/g, END_ = k => new RegExp(`<w:${k}\\b[^>]*?(?:\\/>|>\\s*<\\/w:${k}>)`, 'g');
+  const filed_ = (c = page_) => [...c.querySelectorAll('[data-ppr],[data-rpr],[data-tpr],[data-cpr]')].filter(e => ['ppr', 'rpr', 'tpr', 'cpr'].some(k => /<w:(\w+Change|ins|del)\b/.test(e.dataset[k] || '')));
+  function file_(c, yes) {
+    for (const e of filed_(c)) {
+      if (!c.contains(e)) continue;
+      const p = e.dataset.ppr || '', row = e.tagName === 'TR' && e.dataset.rpr || '';
+      if (END_(yes ? 'del' : 'ins').test(row)) { e.remove(); continue; }
+      if (END_(yes ? 'del' : 'ins').test(p)) {
+        // The end of this paragraph is gone, so the next one continues it.
+        const next = e.nextElementSibling;
+        if (!e.textContent.trim() && !e.querySelector('img')) { e.remove(); continue; }
+        if (next?.tagName === e.tagName) { e.append(...next.childNodes); next.remove(); }
+      }
+      let old = !yes && p.match(/<w:pPrChange\b[^>]*>\s*(<w:pPr\b[\s\S]*?<\/w:pPr>|<w:pPr\s*\/>)\s*<\/w:pPrChange>/)?.[1];
+      for (const k of ['ppr', 'rpr', 'tpr', 'cpr']) if (e.dataset[k]) e.dataset[k] = e.dataset[k].replace(CHANGE, '').replace(END_('ins'), '').replace(END_('del'), '');
+      if (old) {
+        if (/^<w:pPr\s*\/>$/.test(old)) old = '<w:pPr></w:pPr>';
+        // What the change does not speak of stays: the type of the paragraph mark and the end of a section.
+        e.dataset.ppr = old.replace('</w:pPr>', `${(e.dataset.ppr.match(/<w:rPr\b[\s\S]*?<\/w:rPr>/) || [''])[0]}${(e.dataset.ppr.match(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/) || [''])[0]}</w:pPr>`);
+        const tag = e.matches('p,h1,h2,h3,h4') && doc.map && (['h1', 'h2', 'h3', 'h4'].find(k => doc.map[k] && doc.map[k] === style_of(e)) || 'p');
+        if (tag && tag !== e.tagName.toLowerCase()) { const n = document.createElement(tag); for (const a of e.attributes) n.setAttribute(a.name, a.value); n.append(...e.childNodes); e.replaceWith(n); }
+      }
+    }
   }
 
   // A figure of which the picture was deleted would leave an empty place in the middle of the page, with the cursor in it. It becomes a normal line again.
@@ -3232,6 +3440,7 @@ const Papers = (() => {
     const b = blockAt(), t = document.createElement('template');
     t.innerHTML = html;
     const n = t.content.firstElementChild;
+    if (doc.track && !n.matches('.refs')) Object.assign(n.dataset, { new: '1', by: me(), at: stamp_() });
     b.after(n);
     if (!n.nextElementSibling) n.after(Object.assign(el('p'), { innerHTML: '<br>' }));
     if (!b.textContent.trim() && b.matches('p') && !b.dataset.hint && !b.querySelector('img,.eq')) b.remove();
@@ -3465,9 +3674,10 @@ const Papers = (() => {
     if (wide && $('q-no-of').checked) { s.dataset.no = editing?.dataset.no || (doc.main ? 'S' : ''); if (!s.dataset.no) s.dataset.no = String(known_.filter(x => x.kind === 'eq').length + 1); else if (s.dataset.no === 'S') s.dataset.no = `S${known_.filter(x => x.kind === 'eq').length + 1}`; DOCX.number(s); }
     $('eqn').close();
     mark(true);
-    if (editing) editing.replaceWith(s);
+    if (editing && doc.track && !editing.closest(`${mineTag('ins')},[data-new]`) && !editing.closest('del')) { const d = fresh('del'), i = fresh('ins'); editing.replaceWith(d); d.append(editing); i.append(s); d.after(i); }
+    else if (editing) editing.replaceWith(s);
     else if (wide) { const p = insertBlock('<p></p>'); p.append(s); }
-    else { back_(); place_('\u200b'); getSelection().getRangeAt(0).insertNode(s); s.after('\u200b'); getSelection().collapse(s.nextSibling, 1); }
+    else { back_(); place_('\u200b'); if (doc.track) intoOwn(); getSelection().getRangeAt(0).insertNode(s); s.after('\u200b'); getSelection().collapse(s.nextSibling, 1); }
     touched();
     renumber();
   };
@@ -3485,19 +3695,21 @@ const Papers = (() => {
     }
     throw 'None of the styles for this journal is installed in Zotero.';
   };
-  async function fetchRefs(all) {
+  async function fetchRefs(all, renew) {
+    let fine = true;
     const keys = Object.keys(doc.refs).filter(k => all || !doc.refs[k].cite), d = doc;
     const real = keys.filter(k => /^[A-Z0-9]{8}$/.test(k));
     try {
       for (let i = 0; i < real.length; i += 40) {
         const [style, got] = await mayUse(real.slice(i, i + 40));
         d.style = style;
-        for (const x of got) if (x.citation) d.refs[x.key] = { ...d.refs[x.key], csl: d.refs[x.key].csl || x.csljson?.items?.[0] || x.csljson, cite: x.citation, html: x.bib, bib: x.bibtex?.trim(), uri: d.refs[x.key].uri || `http://zotero.org/users/${x.library?.id || 0}/items/${x.key}` };
+        for (const x of got) if (x.citation) d.refs[x.key] = { ...d.refs[x.key], csl: !renew && d.refs[x.key].csl || x.csljson?.items?.[0] || x.csljson || d.refs[x.key].csl, cite: x.citation, html: x.bib, bib: x.bibtex?.trim(), uri: d.refs[x.key].uri || `http://zotero.org/users/${x.library?.id || 0}/items/${x.key}` };
       }
-    } catch (e) { if (real.length) say(String(e), true); }
+    } catch (e) { fine = false; if (real.length) say(String(e), true); }
     // Works from a co-author's library are written with the app's own simple format.
     for (const k of keys) if (!d.refs[k].cite) d.refs[k] = { ...d.refs[k], cite: plainCite(base(d.refs[k])), html: '', own: true };
     dirty = true;
+    return fine;
   }
   const strip = h => { const d = new DOMParser().parseFromString(h || '', 'text/html'); return d.body; };
   // With hundreds of citations the same few texts come back again and again.
@@ -3532,38 +3744,178 @@ const Papers = (() => {
     for (const r of page_.querySelectorAll('.refs')) if (written.get(r) !== html) { if (r.innerHTML !== html) r.innerHTML = html; written.set(r, html); }
     page_.querySelectorAll('.refs').forEach(r => r.classList.toggle('blank', !html));
   }
-  function field(c) {
-    let j = {};
-    try { j = JSON.parse(c.dataset.json || '{}'); } catch {}
-    const keys = c.dataset.keys.split(' '), old = j.citationItems || [];
-    const same_ = old.length === keys.length && old.every((x, i) => ((x.uris || x.uri || [''])[0].split('/').pop() || '') === keys[i]);
-    const items = same_ ? old : keys.map((k, i) => { const r = doc.refs[k]; return { id: i + 1, uris: [r?.uri].filter(Boolean), itemData: r?.csl || {} }; });
-    return 'ADDIN ZOTERO_ITEM CSL_CITATION ' + JSON.stringify({ citationID: j.citationID || Math.random().toString(36).slice(2, 10), properties: { ...j.properties, formattedCitation: c.textContent, plainCitation: c.textContent, noteIndex: 0 }, citationItems: items, schema: 'https://github.com/citation-style-language/schema/raw/master/csl-citation.json' });
+  const from_word = c => { try { return JSON.parse(c.dataset.json || '{}'); } catch { return {}; } };
+  // The works of a citation as its Word file had them, with pages and words before them, or as new ones.
+  function works_(c) {
+    const keys = c.dataset.keys.split(' '), old = from_word(c).citationItems || [];
+    if (old.length === keys.length && old.every((x, i) => ((x.uris || x.uri || [''])[0].split('/').pop() || '') === keys[i])) return old;
+    return keys.map((k, i) => { const r = doc.refs[k]; return { id: i + 1, uris: [r?.uri].filter(Boolean), itemData: r?.csl || {} }; });
   }
-  async function cite_(x) {
-    const k = x.key;
-    if (!doc.refs[k]) { doc.refs[k] = {}; await fetchRefs(); }
+  function field(c) {
+    const j = from_word(c);
+    return 'ADDIN ZOTERO_ITEM CSL_CITATION ' + JSON.stringify({ citationID: j.citationID || Math.random().toString(36).slice(2, 10), properties: { ...j.properties, formattedCitation: c.textContent, plainCitation: c.textContent, noteIndex: 0 }, citationItems: works_(c), schema: 'https://github.com/citation-style-language/schema/raw/master/csl-citation.json' });
+  }
+  // The citation that stands right before or behind a place, with nothing to read between, also where one of them is inside a change, a color or a highlight.
+  function beside_(n, dir, self) {
+    const sib = dir < 0 ? 'previousSibling' : 'nextSibling', end = dir < 0 ? 'lastChild' : 'firstChild';
+    for (let x = n; ; self = false) {
+      if (!self) {
+        while (!x[sib]) { x = x.parentElement; if (!x || x === page_ || x.matches(PART + ',td,th')) return null; }
+        x = x[sib];
+      }
+      while (x.nodeType === 1 && x[end] && !x.matches(FIXED + ',del,br,img') && !x.matches(PART)) x = x[end];
+      if (x.nodeType === 3 ? x.data.replace(/\u200b/g, '') : x.nodeType === 1 && (x.matches('br,img,.eq,.num') || x.matches(PART))) return null;
+      if (x.nodeType === 1 && x.matches('.cite')) return x;
+      if (x.nodeType === 1 && !x.matches('del') && x.textContent.replace(/\u200b/g, '').trim()) return null;
+    }
+  }
+  function add_works(c, more, first) {
+    const keys = c.dataset.keys.split(' '), fresh_keys = more.map(([k]) => k).filter((k, i, l) => !keys.includes(k) && l.indexOf(k) === i);
+    if (!fresh_keys.length) return;
+    const new_ = k => more.find(([x]) => x === k)[1] || { uris: [doc.refs[k]?.uri].filter(Boolean), itemData: doc.refs[k]?.csl || {} };
+    // Pages and words around a work, set in Word, stay with it.
+    if (c.dataset.json || more.some(([, x]) => x)) {
+      const old = works_(c), all = first ? [...fresh_keys.map(new_), ...old] : [...old, ...fresh_keys.map(new_)];
+      c.dataset.json = JSON.stringify({ ...from_word(c), citationItems: all.map((x, i) => ({ ...x, id: x.id ?? i + 1 })) });
+    }
+    c.dataset.keys = (first ? [...fresh_keys, ...keys] : [...keys, ...fresh_keys]).join(' ');
+  }
+  // In Suggesting a citation is changed as other text is: the old one is struck out and the new one stands behind it.
+  function open_cite(c) {
+    if (!doc.track || c.closest(`${mineTag('ins')},[data-new]`) || c.closest('del')) return c;
+    const n = c.cloneNode(true), d = fresh('del'), i = fresh('ins');
+    c.replaceWith(d); d.append(c); i.append(n); d.after(i);
+    return n;
+  }
+  function drop_work(c, key) {
+    mark(true);
+    const keys = c.dataset.keys.split(' '), left = keys.filter(k => k !== key);
+    if (!key || !left.length) {
+      const i = c.closest('ins');
+      if (doc.track && !c.closest(mineTag('ins'))) { const d = fresh('del'); c.replaceWith(d); d.append(c); }
+      else { c.remove(); if (i && !i.textContent.replace(/\u200b/g, '') && !i.firstElementChild) i.remove(); }
+    } else {
+      c = open_cite(c);
+      if (c.dataset.json) { const l = works_(c); c.dataset.json = JSON.stringify({ ...from_word(c), citationItems: l.filter((x, i) => keys[i] !== key) }); }
+      c.dataset.keys = left.join(' ');
+    }
+    format(); touched(); panel();
+    return c;
+  }
+  const work_title = k => base(doc.refs[k] || {}).title || '';
+  // A press on a citation shows its works. Each can be taken out, and others can be added.
+  let adding_ = null;
+  function cited_menu(c) {
+    menu(c, '', [], null, () => {});
+    const box = $('menu'), keys = c.dataset.keys.split(' ');
+    const rows = keys.map(k => {
+      const r = el('div', 'cited-row'), t = el('span', 'two theirs', doc.refs[k] ? short_(k) : k), b = el('button', '', '×');
+      if (work_title(k)) t.append(el('small', '', work_title(k)));
+      b.type = 'button'; b.title = 'Take this work out'; b.setAttribute('aria-label', 'Take this work out');
+      b.onclick = () => { const n = drop_work(c, k); if (n.isConnected && !n.closest('del')) cited_menu(n); else box.hidePopover(); };
+      r.append(t, b);
+      return r;
+    });
+    const add = el('button', '', 'Add works…'), gone = el('button', '', 'Remove this citation');
+    add.type = gone.type = 'button';
+    add.onclick = () => { box.hidePopover(); adding_ = c; side = 'refs'; low_open(); panel(); $('z-q').focus(); };
+    gone.onclick = () => { box.hidePopover(); drop_work(c); };
+    box.classList.add('bare_');
+    box.replaceChildren(el('p', '', 'Works cited here'), ...rows, el('hr'), add, gone);
+    place_at(box, c);
+    add.focus();
+  }
+  // Citations that touch are one: 43,44 and not 43 44. A suggested one and one that stands become a suggestion of both.
+  function one_cite(c) {
+    for (let x; (x = beside_(c, 1)) && !x.closest('del') && !c.closest('del');) {
+      const ci = c.closest('ins'), xi = x.closest('ins'), into = (to, from, first) => { const l = from.dataset.json ? works_(from) : []; add_works(to, from.dataset.keys.split(' ').map((k, i) => [k, l[i]]), first); };
+      if (ci && xi && ci.dataset.by !== xi.dataset.by) return;
+      if (!ci !== !xi) {
+        const [in_, stands] = ci ? [c, x] : [x, c], d = fresh('del');
+        into(in_, stands, !ci);
+        d.dataset.by = (ci || xi).dataset.by; stands.replaceWith(d); d.append(stands);
+        c = in_;
+        continue;
+      }
+      into(c, x);
+      const up = x.parentElement;
+      x.remove();
+      if (up !== page_ && up.matches('ins,span') && !up.textContent.replace(/\u200b/g, '') && !up.firstElementChild) up.remove();
+    }
+  }
+  const join_cites = () => { let n = page_.querySelectorAll('.cite').length; const was = n; for (const c of page_.querySelectorAll('.cite')) if (c.isConnected) one_cite(c); n = page_.querySelectorAll('.cite').length; return was - n; };
+  async function cite_(list) {
+    const d = doc, keys = list.map(x => x.key);
+    if (keys.some(k => !doc.refs[k])) { for (const k of keys) doc.refs[k] ||= {}; await fetchRefs(); if (doc !== d) return; }
+    if (adding_?.isConnected && page_.contains(adding_) && !adding_.closest('del')) {
+      if (keys.every(k => adding_.dataset.keys.split(' ').includes(k))) return say('This citation has that work already.');
+      mark(true);
+      adding_ = open_cite(adding_);
+      add_works(adding_, keys.map(k => [k]));
+      format(); touched(); added_();
+      return;
+    }
     back_();
     mark(true);
-    const s = getSelection(), r = s.getRangeAt(0), n = r.startContainer;
-    // Right behind another citation it joins that one.
-    let near_ = n.nodeType === 3 ? (n.data.slice(0, r.startOffset).replace(/\u200b/g, '') ? null : n.previousSibling) : n.childNodes[r.startOffset - 1];
-    while (near_?.nodeType === 3 && !near_.data.replace(/\u200b/g, '')) near_ = near_.previousSibling;
-    if (near_?.nodeType === 1 && near_.matches('.cite')) {
-      const keys = near_.dataset.keys.split(' ');
-      if (!keys.includes(k)) near_.dataset.keys = [...keys, k].join(' ');
-      delete near_.dataset.json;
-    } else {
-      const c = el('span', 'cite');
+    let s = getSelection(), r = s.getRangeAt(0);
+    if (!r.collapsed) { s.collapseToEnd(); r = s.getRangeAt(0); }
+    const n = r.startContainer, o = r.startOffset, bare = t => !t.replace(/\u200b/g, '');
+    const before = n.nodeType === 3 ? bare(n.data.slice(0, o)) ? beside_(n, -1) : null : n.childNodes[o - 1] ? beside_(n.childNodes[o - 1], -1, true) : n === page_ || n.matches(PART) ? null : beside_(n, -1);
+    const after = before ? null : n.nodeType === 3 ? bare(n.data.slice(o)) ? beside_(n, 1) : null : n.childNodes[o] ? beside_(n.childNodes[o], 1, true) : n === page_ || n.matches(PART) ? null : beside_(n, 1);
+    // Right beside another citation they join that one.
+    let c = [before, after].find(x => x && !x.closest('del'));
+    if (c) { const first = c === after; if (keys.some(k => !c.dataset.keys.split(' ').includes(k))) { c = open_cite(c); add_works(c, keys.map(k => [k]), first); } }
+    else {
+      c = el('span', 'cite');
       c.contentEditable = 'false';
-      c.dataset.keys = k;
+      c.dataset.keys = keys.join(' ');
       if (doc.track) intoOwn();
       getSelection().getRangeAt(0).insertNode(c);
       if (c.nextSibling?.nodeType !== 3) c.after('\u200b');
       getSelection().collapse(c.nextSibling, c.nextSibling.data.startsWith('\u200b') ? 1 : 0);
     }
+    one_cite(c);
     format();
     touched();
+    const b = $('p-scroll').getBoundingClientRect(), q = in_window(c.getBoundingClientRect());
+    if (q.bottom < b.top || q.top > b.bottom) c.scrollIntoView({ block: 'center' });
+  }
+  // What is in the library now: new works in the list, and the words of the citations and the reference list.
+  let renewing_ = false;
+  async function update_refs() {
+    if (renewing_) return;
+    const d = doc, b = $('z-new');
+    renewing_ = true;
+    b.disabled = true; b.textContent = 'Updating…';
+    try {
+      seek(asked_);
+      const some = page_.querySelector('.cite'), fine = !some || await fetchRefs(true, true);
+      if (doc !== d) return;
+      if (some && !final_) {
+        mark(true);
+        const n = join_cites();
+        format(); touched();
+        if (fine) say(n ? `The references are as in Zotero now. Citations side by side are one: ${n}.` : 'The references are as in Zotero now.');
+      } else if (fine) say('The list is as in Zotero now.');
+    } finally { renewing_ = false; if (doc === d) panel(); }
+  }
+  // As in Word: the citations and the list become words that Zotero does not know any more.
+  async function plain_cites() {
+    if (final_) return say('Leave the final view first.');
+    const d = doc, l = [...page_.querySelectorAll('.cite')];
+    if (!l.length && !page_.querySelector('.refs')) return say('There are no citations here.');
+    if (!await ask('Turn all citations into plain text?', 'They look the same, but Zotero does not update or number them any more. Save a copy first if a journal or a co-author may need them live. Undo brings them back until you close the paper.', 'Turn into text')) return;
+    if (doc !== d) return;
+    mark(true);
+    format();
+    for (const c of page_.querySelectorAll('.cite')) {
+      const inner = [...c.childNodes];
+      if (c.matches('.sup')) { const u = el('sup'); u.append(...inner); c.replaceWith(u); } else c.replaceWith(...inner);
+    }
+    for (const r of page_.querySelectorAll('.refs')) { const ps = [...r.querySelectorAll('p')].map(x => { const p = el('p'); p.append(...x.childNodes); return p; }); if (ps.length) r.replaceWith(...ps); else r.remove(); }
+    page_.normalize();
+    touched(); panel();
+    say('The citations are plain text now.');
   }
   let seek_ = 0;
   function seek(q) {
@@ -3578,6 +3930,33 @@ const Papers = (() => {
       found();
     }, 250);
   }
+  // Which citation the works go to, while one is open for more.
+  function added_() {
+    const box = $('z-to');
+    if (!box) return;
+    const on = adding_?.isConnected && page_.contains(adding_) && !adding_.closest('del');
+    if (!on) adding_ = null;
+    box.hidden = !on;
+    if (!on) return box.replaceChildren();
+    const done = el('button', 'soft', 'Done');
+    done.onmousedown = e => e.preventDefault();
+    done.onclick = () => { adding_ = null; added_(); };
+    box.replaceChildren(el('b', '', 'Adding to this citation'), el('p', 'small theirs', adding_.dataset.keys.split(' ').map(k => doc.refs[k] ? short_(k) : k).join('; ')), done);
+  }
+  // Works that are chosen stay chosen during the next search, so they can come from several.
+  let picks_ = [];
+  const cite_now = l => (final_ ? Promise.reject('Leave the final view to add a citation.') : cite_(l)).then(() => { picks_ = []; found(); }).catch(e => say(String(e), true));
+  function picked_() {
+    const box = $('z-picks');
+    if (!box) return;
+    box.hidden = !picks_.length;
+    if (!picks_.length) return box.replaceChildren();
+    const go = el('button', 'soft', picks_.length === 1 ? 'Insert 1 work' : `Insert ${picks_.length} works`), no = el('button', 'plain', 'Clear');
+    go.onmousedown = no.onmousedown = e => e.preventDefault();
+    go.onclick = () => cite_now(picks_);
+    no.onclick = () => { picks_ = []; found(); };
+    box.replaceChildren(el('p', 'small theirs', picks_.map(x => { const w = (x.data.creators || []).map(c => c.lastName || c.name).filter(Boolean), y = (x.data.date || '').match(/\d{4}/)?.[0]; return `${w.length > 2 ? `${w[0]} et al.` : w.join(' and ') || x.data.title}${y ? `, ${y}` : ''}`; }).join('; ')), go, no);
+  }
   function found() {
     const box = $('z-hits');
     if (!box) return;
@@ -3586,9 +3965,17 @@ const Papers = (() => {
       b.append(el('b', 'theirs', d.title || d.shortTitle || 'Untitled'), el('span', 'small', `${who.length > 2 ? `${who[0]} et al.` : who.join(' and ')}${d.date ? `, ${(d.date.match(/\d{4}/) || [d.date])[0]}` : ''}${d.publicationTitle ? `, ${d.publicationTitle}` : ''}`));
       b.title = [...b.children].map(c => c.textContent).join('\n');
       b.onmousedown = e => e.preventDefault();
-      b.onclick = () => (final_ ? Promise.reject('Leave the final view to add a citation.') : cite_(x)).catch(e => say(String(e), true));
-      return b;
+      b.onclick = () => cite_now([x]);
+      const row = el('div', 'hit-row'), t = el('input');
+      t.type = 'checkbox'; t.checked = picks_.some(p => p.key === x.key);
+      t.setAttribute('aria-label', `Choose ${d.title || d.shortTitle || 'Untitled'}`);
+      t.title = 'Choose more than one and insert them together';
+      t.onmousedown = e => e.preventDefault();
+      t.onchange = () => { picks_ = t.checked ? [...picks_, x] : picks_.filter(p => p.key !== x.key); picked_(); };
+      row.append(t, b);
+      return row;
     }));
+    picked_();
     if (!hits.length && $('z-off').hidden) box.append(el('p', 'small', asked_ ? 'Nothing found in Zotero.' : ''));
   }
 
@@ -3625,7 +4012,7 @@ const Papers = (() => {
   const kind_ = s => JOURNAL.key(s.name), notmain = s => kind_(s) === 'methods' || !ASIDE.has(kind_(s)) || ['abstract', 'points', 'plain', 'keywords'].includes(kind_(s)) || NOTMAIN.test(s.name.replace(/^\s*\d+(\.\d+)*\.?\s+/, ''));
   const NOTMAIN = /^(open research|conflict of interest disclosure|inclusion in global research statement|financial support|figure legends|tables|additional information|extended data|methods references|abstract|summary|key points:?|plain language summary|keywords|methods|materials and methods|references|references and notes|acknowledge?ments|open research section|supplementary materials|.*availability|author contributions?|competing interests|funding)$/i;
   function checks() {
-    const t = template(doc), all = sections(), sum = f => all.filter(f).reduce((n, s) => n + s.words, 0), shown_ = known_.filter(x => x.kind !== 'eq').length || page_.querySelectorAll('figure').length, title = page_.querySelector('h1'), T = title ? text_(title).trim() : '';
+    const t = template(doc), all = sections(), sum = f => all.filter(f).reduce((n, s) => n + s.words, 0), items_ = known_.filter(x => x.kind !== 'eq'), shown_ = items_.length ? items_.filter(x => doc.main || !/^[ES]$/.test(x.series || '')).length : page_.querySelectorAll('figure').length, title = page_.querySelector('h1'), T = title ? text_(title).trim() : '';
     const refs = new Set([...page_.querySelectorAll('.cite')].filter(c => !c.closest('del')).flatMap(c => c.dataset.keys.split(' '))).size, out = [];
     const value = {
       title: u => u === 'words' ? count(T) : T.length, main: () => sum(s => !notmain(s)), all: () => sum(s => kind_(s) !== 'refs'), refs: () => refs, figures: () => shown_,
@@ -3647,7 +4034,7 @@ const Papers = (() => {
     const box = $('p-panel'), typing = document.activeElement?.id === 'z-q';
     document.querySelectorAll('#p-tabs [data-side]').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === side));
     refine_();
-    const n = paired_(own_marks()).length;
+    const n = paired_(own_marks()).length + formed_().length;
     $('p-nchanges').textContent = n + remarks_().filter(c => !c.dataset.parent && c.dataset.done !== '1').length || '';
     if (page_.querySelector('.remark') || asking) tint(); else for (const k of [...(CSS.highlights?.keys() || [])]) if (k !== 'names') CSS.highlights.delete(k);
     named();
@@ -3682,22 +4069,32 @@ const Papers = (() => {
       q.value = asked_;
       q.oninput = () => seek(q.value.trim());
       off.hidden = true;
-      box.append(q, off, el('p', 'small', 'Put the cursor in the text, then press a work to cite it. Press more to add them to the same citation.'), h);
+      const line = el('div', 'z-line'), renew = el('button', 'soft', 'Update'), flat = el('button', 'plain', 'Turn into plain text…'), picks = el('div'), to = el('div');
+      renew.id = 'z-new'; picks.id = 'z-picks'; to.id = 'z-to'; picks.hidden = to.hidden = true;
+      renew.title = 'Get new works, changed references and numbers from Zotero';
+      flat.title = 'Turn all citations and the reference list into plain text';
+      renew.disabled = renewing_;
+      for (const b of [renew, flat]) b.onmousedown = e => e.preventDefault();
+      renew.onclick = update_refs; flat.onclick = plain_cites;
+      line.append(renew, flat);
+      box.append(q, line, off, to, picks, h);
+        added_();
       const want = doc.look.csl[0];
       if (doc.style && doc.style !== want) box.append(el('p', 'small', `Zotero does not have the style “${want}”, so “${doc.style}” is used. Add it in Zotero: Settings, Cite, Get additional styles.`));
       if (!page_.querySelector('.refs')) { const b = el('button', 'soft', 'Insert the reference list'); b.onclick = () => { insertBlock('<div class="refs" contenteditable="false"></div>'); format(); panel(); }; box.append(b); }
       if (!hits.length) seek(asked_); else found();
     }
     if (side === 'changes') {
-      const all = own_marks();
+      const all = own_marks(), formed = formed_(), filed = filed_().length;
       const notes_ = remarks_(), first = [el('h2', '', 'Comments')];
       if (asking) first.push(el('p', 'small of', `“${asking.range.toString().replace(/\u200b/g, '').trim().slice(0, 80)}”`), sheet_(asking.text, 'Comment', v => asking.text = v, put_, () => { asking = null; panel(); }));
       else { const b = el('button', 'soft', 'Add a comment'); b.onmousedown = e => e.preventDefault(); b.onclick = comment; first.push(b); }
       if (!notes_.length && !asking) first.push(el('p', 'small', 'Select words in the page, then press Comment.'));
       box.append(...first, ...notes_.filter(c => !c.dataset.parent || !notes_.some(x => noteId(x) === c.dataset.parent)).sort((a, b) => (a.dataset.done === '1') - (b.dataset.done === '1')).slice(0, 200).flatMap(c => [c, ...notes_.filter(x => x.dataset.parent === noteId(c))]).map(said_));
-      if (all.length) box.append(el('h2', '', 'Changes'));
-      if (all.length) { const r = el('div', 'acts'); for (const [t, yes] of [['Accept all', true], ['Reject all', false]]) { const b = el('button', 'soft', t); b.onclick = () => { mark(true); [...page_.querySelectorAll('ins:not([data-ai]),del:not([data-ai])')].forEach(e => settle_(e, yes)); touched(); panel(); }; r.append(b); } box.append(r); }
-      box.append(...paired_(all).slice(0, 200).map(l => card_(l, true)));
+      if (all.length || formed.length || filed) box.append(el('h2', '', 'Changes'));
+      if (filed) box.append(el('p', 'small', filed === 1 ? 'The style of 1 paragraph was changed in Word. Accept all and Reject all settle it too.' : `The style of ${filed} paragraphs was changed in Word. Accept all and Reject all settle them too.`));
+      if (all.length || formed.length || filed) { const r = el('div', 'acts'); for (const [t, yes] of [['Accept all', true], ['Reject all', false]]) { const b = el('button', 'soft', t); b.onclick = () => { mark(true); [...page_.querySelectorAll('ins:not([data-ai]),del:not([data-ai])')].forEach(e => settle_(e, yes)); formed_().forEach(e => form_(e, yes)); file_(page_, yes); touched(); renumber(); panel(); }; r.append(b); } box.append(r); }
+      box.append(...formed.slice(0, 200).map(form_card_), ...paired_(all).slice(0, 200).map(l => card_(l, true)));
       if (refine_shut.has(doc.id) && page_.querySelector('[data-ai]')) { const b = el('button', 'soft', 'Show AI refine'); b.onclick = refine_show; box.append(el('h2', '', 'AI refine'), b); }
     }
   }
@@ -3712,6 +4109,17 @@ const Papers = (() => {
     k.append(...go, a);
     return k;
   }
+  const STYLED = { h1: 'Title', h2: 'Heading 1', h3: 'Heading 2', h4: 'Heading 3', p: 'Text' };
+  function form_card_(e) {
+    const k = el('div', 'change ins'), eq = e.querySelector('.eq'), what = e.dataset.new ? `${e.querySelector('table') ? 'Table' : e.matches('figure') ? 'Figure' : eq ? 'Equation' : 'Page break'} added` : 'Style changed', go = el('button', 'quote new', (e.dataset.new ? e.querySelector('figcaption')?.textContent || eq?.dataset.tex || what : e.textContent).replace(/\u200b/g, '').trim().slice(0, 90) || what), a = el('div', 'links');
+    k.dataset.hue = hue(e.dataset.by || '');
+    k.append(el('span', 'small author', `${what} by ${e.dataset.by || 'someone'}${e.dataset.at ? `, ${when(Date.parse(e.dataset.at) / 1000)}` : ''}`));
+    if (e.dataset.was) k.append(el('span', 'small', `${STYLED[JSON.parse(e.dataset.was).t]} → ${STYLED[e.tagName.toLowerCase()]}`));
+    go.onclick = () => { e.scrollIntoView({ behavior: smooth(), block: 'center' }); e.classList.add('flash'); setTimeout(() => { e.classList.remove('flash'); if (!e.className) e.removeAttribute('class'); }, 1200); };
+    for (const [t, yes] of [['Accept', true], ['Reject', false]]) { const b = el('button', yes ? 'plain' : 'plain away', t); b.onclick = () => { mark(true); form_(e, yes); touched(); renumber(); panel(); }; a.append(b); }
+    k.append(go, a);
+    return k;
+  }
   const own_marks = () => [...page_.querySelectorAll('ins:not([data-ai]),del:not([data-ai])')].filter(e => !e.parentElement.closest('ins,del'));
   // ---- The suggestions of the model have a box of their own at the foot of the right side, apart from comments and the changes of people.
   // Closing it leaves them in the text. Refine without a selection, or Review, shows it again.
@@ -3719,13 +4127,16 @@ const Papers = (() => {
   const refine_marks = () => [...page_.querySelectorAll('ins[data-ai],del[data-ai]')].filter(e => !e.parentElement.closest('[data-ai]'));
   function refine_() {
     const box = $('p-refine'), list = $('p-refine-list'), all = refine_shut.has(doc.id) ? [] : paired_(refine_marks()), was = list.scrollTop;
-    box.hidden = !all.length;
+    const busy = work_?.id === doc.id && !refine_shut.has(doc.id);
+    box.hidden = !all.length && !busy;
+    box.querySelector('.acts').hidden = !all.length;
+    work_line();
     $('p-refine-n').textContent = all.length || '';
     list.replaceChildren(...all.slice(0, 200).map(l => card_(l)));
     list.scrollTop = was;
   }
   function refine_show() { refine_shut.delete(doc.id); low_open(); panel(); }
-  $('p-refine-x').onclick = () => { refine_shut.add(doc.id); panel(); };
+  $('p-refine-x').onclick = () => { if (work_?.end) work_ = null; refine_shut.add(doc.id); panel(); };
   for (const [id, yes] of [['p-refine-all', true], ['p-refine-none', false]]) $(id).onclick = () => { mark(true); refine_marks().forEach(e => settle_(e, yes)); touched(); panel(); };
   // The name stays below the list, however long that is.
   function named() {
@@ -3771,9 +4182,26 @@ const Papers = (() => {
     return c;
   }
   // For LaTeX, parts that begin in the line get a heading.
+  const read_no = cap => (cap.querySelector('.num')?.textContent || cap.textContent).match(/^\D*?(S?\d+)/)?.[1];
   function headed_() {
     const c = page_.cloneNode(true), pics_ = page_.querySelectorAll('img');
     c.querySelectorAll('img').forEach((i, n) => { for (const k of ['naturalWidth', 'naturalHeight']) Object.defineProperty(i, k, { value: pics_[n][k] }); });
+    c.querySelectorAll('del').forEach(e => e.remove());
+    // Names of figures, tables and equations become references, where the number in the text is the number in the caption.
+    const marks_ = new Map();
+    for (const x of NUMBERS.items(c, () => ({}))) {
+      const home = x.kind === 'eq' ? x.el : x.el.closest('figure'), no = x.kind === 'eq' ? `${x.series}${x.n}` : home && read_no(x.el);
+      if (!home || !x.n || !no) continue;
+      const k = `${x.kind}|${x.series || ''}|${x.n}`, label = `${x.kind}:${(x.series || '').replace(/[^A-Za-z]/g, '')}${x.n}`;
+      if (marks_.has(k)) continue;
+      marks_.set(k, [label, no]); home.dataset.label = label;
+    }
+    for (const r of NUMBERS.names(c, () => ({})).reverse()) {
+      const m = marks_.get(`${r.kind}|${r.series || ''}|${r.n}`), t = m && NUMBERS.read(r.el), s = m && t.text[r.from - 1] === 'S' ? 1 : 0;
+      if (!m || t.text.slice(r.from - s, r.to) !== m[1]) continue;
+      const q = NUMBERS.range(t, r.from - s, r.to), x = el('span'); x.dataset.ref = m[0];
+      x.append(q.extractContents()); q.insertNode(x);
+    }
     for (const e of c.querySelectorAll('.authors,.affil')) {
       const b = e.firstElementChild;
       if (e.dataset.lead && e.textContent.trim() === e.dataset.lead) { e.remove(); continue; }
@@ -3794,15 +4222,8 @@ const Papers = (() => {
     c.querySelectorAll('img').forEach((i, n) => { for (const k of ['naturalWidth', 'naturalHeight']) Object.defineProperty(i, k, { value: pics_[n][k] }); });
     c.querySelectorAll('del,.remark,.raw[data-xml*="commentRange"]').forEach(e => e.remove());
     c.querySelectorAll('ins').forEach(e => e.replaceWith(...e.childNodes));
-    for (const e of [...c.querySelectorAll('[data-ppr],[data-rpr],[data-tpr],[data-cpr]')]) {
-      if (/<w:del\b/.test(e.dataset.ppr || '')) {
-        // The end of this paragraph was deleted, so the next one continues it.
-        const next = e.nextElementSibling;
-        if (!e.textContent.trim() && !e.querySelector('img')) { e.remove(); continue; }
-        if (next?.tagName === e.tagName) { e.append(...next.childNodes); next.remove(); }
-      }
-      for (const k of ['ppr', 'rpr', 'tpr', 'cpr']) if (e.dataset[k]) e.dataset[k] = e.dataset[k].replace(/<w:(\w+Change)\b[^>]*?(?:\/>|>[\s\S]*?<\/w:\1>)/g, '').replace(/<w:(ins|del)\b[^>]*?(?:\/>|>\s*<\/w:\1>)/g, '');
-    }
+    for (const e of c.querySelectorAll('[data-was],[data-new]')) for (const k of ['was', 'new', 'by', 'at']) delete e.dataset[k];
+    file_(c, true);
     return c;
   }
   async function latex(how = 'export') {
@@ -3881,7 +4302,7 @@ const Papers = (() => {
       menu($('p-share'), 'Put it in', groups.map(g => [g.id, g.title]), '', id => { doc.link = { group: id, file: stem(fileName('docx')) }; dirty = true; version(); });
     },
   };
-  $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', shares.get(doc.shared).one ? 'Copy the link' : 'Copy the link to the folder', shares.get(doc.shared).one ? '' : shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), ['stop', shares.get(doc.shared).owner ? 'Stop sharing…' : 'Leave…', shares.get(doc.shared).one ? '' : `The folder ${shares.get(doc.shared).name}`], null] : [['together', 'Write together…', 'Share this paper or a folder'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group']])], '', k => DO[k]().catch(e => say(String(e), true)));
+  $('p-share').onclick = () => menu($('p-share'), '', [...(BESIDE ? [] : shares.has(doc.shared) ? [['link', shares.get(doc.shared).one ? 'Copy the link' : 'Copy the link to the project', shares.get(doc.shared).one ? '' : shares.get(doc.shared).name], ...(WEB ? [] : [['invite', 'Invite by email…', 'You send the message yourself']]), ['stop', shares.get(doc.shared).owner ? 'Stop sharing…' : 'Leave…', shares.get(doc.shared).one ? '' : `The project ${shares.get(doc.shared).name}`], null] : [['together', 'Write together…', 'Share this paper or a project'], null]), ...(WEB ? [] : [['mail', 'Send by email'], ['group', doc.link ? `New version in ${groups.find(g => g.id === doc.link.group)?.title || 'the group'}` : 'Put in a group']])], '', k => DO[k]().catch(e => say(String(e), true)));
   $('p-save').onclick = store_;
   $('p-mode').onclick = () => { const now_ = mode(), n = page_.querySelectorAll('ins,del').length; menu($('p-mode'), '', [...MODES.map(m => m[0] === 'track' ? [m[0], m[1], `Your changes are marked as ${me()}`] : m), ...(/^(edit|rev)$/.test(now_) ? [null, ['see', doc.see ? 'Hide tracked changes' : 'Show tracked changes', doc.see ? '' : n ? `${n} in this paper, not shown now` : 'None in this paper']] : [])], now_, k => { if (k !== 'see') return mode(k); doc.see = !doc.see; dirty = true; mode(); lines_(); save(); }); };
   // ---- Find and replace. The words are found as they are read: text marked as deleted is left out, and a match may run over bold or colored parts.
@@ -4306,12 +4727,18 @@ const Papers = (() => {
       spot_drawn = null;
       all = [insertBlock(`<figure><img alt="">${caption('figure', 'Describe the figure.')}</figure>`).querySelector('img')];
     } else if (!quiet) mark(true);
-    for (const i of all) { i.src = src; i.alt = x.title; i.dataset.figure = x.id; i.dataset.at = x.at; i.style.width = wide; delete i.dataset.xml; }
+    for (const i of all) { i.src = src; i.alt = x.title; i.dataset.figure = x.id; i.dataset.at = x.at; delete i.dataset.xml;
+      // A width that was chosen in the paper stays.
+      const own = old.length && i.style.width && i.style.width !== (i.dataset.wide || wide);
+      if (!own) i.style.width = wide;
+      i.dataset.wide = wide; }
     await Promise.all(all.map(i => i.decode?.().catch(() => {})));
     touched();
     await save();
     return old.length;
   }
+  // The person wants to keep the picture as it is. They are not asked again for this change.
+  function keep_drawn(id, at) { for (const i of page_.querySelectorAll(`img[data-figure="${CSS.escape(id)}"]`)) i.dataset.at = at; touched(); }
   const drawn_in = id => page_.querySelector(`img[data-figure="${CSS.escape(id)}"]`)?.dataset.at;
   page_.addEventListener('dblclick', e => { const i = e.target.closest('img[data-figure]'); if (i && !WEB) { e.preventDefault(); Figures.open(i.dataset.figure); } });
   const figure_ = s => { series_ = s; place = 'figure'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
@@ -4373,7 +4800,7 @@ const Papers = (() => {
   $('p-undo').onclick = () => step(past, ahead);
   $('p-redo').onclick = () => step(ahead, past);
   document.querySelectorAll('#p-tabs [data-side]').forEach(b => b.onclick = () => { side = b.dataset.side; low_open(); panel(); });
-  page_.onclick = e => { const q = e.target.closest('.eq'), no = e.target.closest('.num'); if (q) equation(q); else if (no && !final_) series_menu(no, no.dataset.kind === 'table' ? 'tab' : 'fig', no, s => change_series(no, s)); else lead(e); const a = e.target.closest('a[href]'); if (a && (e.metaKey || e.ctrlKey)) invoke('open_link', { url: a.href }); if (a) e.preventDefault(); };
+  page_.onclick = e => { const q = e.target.closest('.eq'), no = e.target.closest('.num'), ci = e.target.closest('.cite'); if (ci && !final_ && !ci.closest('del') && ci.dataset.keys && getSelection().isCollapsed) cited_menu(ci); else if (q) { if (!final_ && !q.closest('del')) equation(q); } else if (no && !final_) series_menu(no, no.dataset.kind === 'table' ? 'tab' : 'fig', no, s => change_series(no, s)); else lead(e); const a = e.target.closest('a[href]'); if (a && (e.metaKey || e.ctrlKey)) invoke('open_link', { url: a.href }); if (a) e.preventDefault(); };
   addEventListener('blur', () => save());
   if (BESIDE) document.documentElement.classList.add('beside');
   $('p-low').append(icon('tuck'));
@@ -4415,7 +4842,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { refine_again: work_again, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

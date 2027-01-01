@@ -1,7 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod alerts;
 mod clip;
-use core_mail::{compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, polish, servers, store::{Server, State}};
+use core_mail::{compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, polish, servers, store::{self, Left, Server, State}};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -88,9 +88,12 @@ fn old_password(user: &str) -> Option<String> {
 
 fn take_over(dir: &std::path::Path) {
     let Some(old) = dir.parent().map(|p| p.join("local.research-mail")) else { return };
-    if !dir.join("mail.json").exists() && old.join("mail.json").exists() {
+    // Only on the very first start. Later a missing file means that the person removed the account.
+    let first = !["taken-over", "settings.json", "mail.json"].iter().any(|f| dir.join(f).exists());
+    if first && old.join("mail.json").exists() {
         std::fs::copy(old.join("mail.json"), dir.join("mail.json")).ok();
     }
+    std::fs::write(dir.join("taken-over"), b"").ok();
 }
 
 fn password(user: &str) -> Res<String> {
@@ -98,7 +101,7 @@ fn password(user: &str) -> Res<String> {
         Err(keyring::Error::NoEntry) => old_password(user).ok_or(keyring::Error::NoEntry),
         x => x,
     }
-    .map_err(|e| format!("The saved password for {user} could not be read: {e}. Remove the account and add it again."))
+    .map_err(|e| format!("The saved password for {user} could not be read: {e}. Remove the account and add it again. Your events, signature and choices for senders stay."))
 }
 
 impl App {
@@ -370,10 +373,14 @@ fn sign_in(h: AppHandle, user: String, password: String, server: Server) -> Res<
     if app.attempt.load(Ordering::SeqCst) != attempt {
         return Err("Cancelled.".into());
     }
-    let state = State { user: user.clone(), server, ..Default::default() };
+    let mut state = State { user: user.clone(), server, ..Default::default() };
+    let left_file = app.dir.join("left.json");
+    let mut left: Left = store::read(&left_file);
+    left.give(&mut state);
     key(&user)?.set_password(&password).map_err(|e| format!("The password could not be saved in the keychain: {e}"))?;
     let file = (1..).map(|n| app.dir.join(if n == 1 { "mail.json".into() } else { format!("mail-{n}.json") })).find(|f| !f.exists()).ok_or("No free file name.")?;
     state.save(&file)?;
+    put(&left_file, &serde_json::to_vec(&left).unwrap_or_default());
     let a = Account::new(file, state);
     *lock(&a.link) = Some(s);
     *lock(&a.secret) = Some(password);
@@ -392,9 +399,14 @@ fn sign_out(h: AppHandle, acct: String) -> Res<Value> {
     // Events the person wrote are not part of a mailbox.
     let own: Vec<Event> = lock(&a.state).events.iter().filter(|e| e.uid == 0).cloned().collect();
     let next = lock(&app.accounts).first().cloned();
-    if let Some(next) = next {
-        next.change(|s| s.events.extend(own))?;
+    let left_file = app.dir.join("left.json");
+    let mut left: Left = store::read(&left_file);
+    left.take(&lock(&a.state));
+    match next {
+        Some(next) => next.change(|s| s.events.extend(own))?,
+        None => left.events.extend(own),
     }
+    put(&left_file, &serde_json::to_vec(&left).map_err(|e| e.to_string())?);
     *lock(&a.link) = None;
     *lock(&a.quick) = None;
     *lock(&a.heavy) = None;
@@ -402,6 +414,7 @@ fn sign_out(h: AppHandle, acct: String) -> Res<Value> {
         std::fs::remove_dir_all(d).ok();
     }
     std::fs::remove_file(&a.file).ok();
+    std::fs::remove_file(a.file.with_extension("good")).ok();
     match key(&acct)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(view(&h)),
         Err(e) => Err(format!("The account was removed, but its password is still in the keychain: {e}")),
@@ -786,7 +799,7 @@ static SETTINGS: Mutex<()> = Mutex::new(());
 
 impl Settings {
     fn load(h: &AppHandle) -> Settings {
-        std::fs::read(h.state::<App>().dir.join("settings.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).map(Settings::brought).unwrap_or_default()
+        store::read::<Settings>(&h.state::<App>().dir.join("settings.json")).brought()
     }
     fn brought(mut self) -> Settings {
         if std::mem::take(&mut self.ai) {
@@ -925,7 +938,7 @@ async fn ai_models(h: AppHandle, name: String) -> Res<Vec<String>> {
 async fn polish_text(h: AppHandle, items: Vec<String>) -> Res<Vec<String>> {
     let set = Settings::load(&h);
     let s = set.service(set.helper())?;
-    polish::polish(&s, &items, set.effort()).await
+    polish::polish(&s, &items, set.effort(), |n| { h.emit("refine-again", n).ok(); }).await
 }
 
 /// Switches the icon in the menu bar and the notices on or off.
@@ -1194,9 +1207,39 @@ fn save_draft(h: AppHandle, draft: Draft) -> Res<Value> {
     Ok(view(&h))
 }
 
+/// Where the files of a draft are. They are kept apart, because the list of drafts goes to the window often.
+fn draft_file(app: &App, id: &str) -> Res<PathBuf> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("Unknown draft.".into());
+    }
+    Ok(app.dir.join("draft-files").join(format!("{id}.json")))
+}
+
+#[tauri::command(async)]
+fn draft_files(h: AppHandle, id: String, files: Option<Vec<compose::Part>>) -> Res<Vec<compose::Part>> {
+    let file = draft_file(&h.state::<App>(), &id)?;
+    let Some(files) = files else { return Ok(store::read(&file)) };
+    if files.is_empty() {
+        std::fs::remove_file(&file).ok();
+        return Ok(files);
+    }
+    let fail = |e: std::io::Error| format!("The files of the draft could not be saved: {e}");
+    std::fs::create_dir_all(file.with_file_name("")).map_err(fail)?;
+    let new = file.with_extension("new");
+    std::fs::write(&new, serde_json::to_vec(&files).map_err(|e| e.to_string())?).and_then(|_| std::fs::rename(&new, &file)).map_err(fail)?;
+    Ok(vec![])
+}
+
+fn forget_files(app: &App, id: &str) {
+    if let Ok(f) = draft_file(app, id) {
+        std::fs::remove_file(f).ok();
+    }
+}
+
 #[tauri::command(async)]
 fn drop_draft(h: AppHandle, id: String) -> Res<Value> {
     let app = h.state::<App>();
+    forget_files(&app, &id);
     lock(&app.drafts).retain(|d| d.id != id);
     app.save_drafts()?;
     Ok(view(&h))
@@ -1237,6 +1280,7 @@ fn send(h: AppHandle, draft: Draft) -> Res<Value> {
             s.events.push(Event { id: i.id, title: message::tidy(&i.title), place: message::tidy(&i.place), start: i.start.clone(), end: (i.end > i.start).then_some(i.end), ..Default::default() })
         }).ok();
     }
+    forget_files(&app, &draft.id);
     lock(&app.drafts).retain(|d| d.id != draft.id);
     if kept.and(app.save_drafts()).is_err() {
         note = Some("The message was sent, but the app could not save that.");
@@ -1357,6 +1401,11 @@ async fn update(h: AppHandle) -> Res<()> {
             eprintln!("downloading the new version: {e}");
             "The new version could not be downloaded. Nothing was changed. Try again later.".to_string()
         })?;
+    // On a Mac the folder of the app stays and only its contents change. The Dock knows an app by its folder.
+    #[cfg(target_os = "macos")]
+    if core_mail::renew::bundle().is_some_and(|app| core_mail::renew::contents(&app, &file, &u.version).map_err(|e| eprintln!("changing the contents: {e}")).is_ok()) {
+        h.restart();
+    }
     // On Windows the installer ends the app itself and opens it again.
     u.install(file).map_err(|e| {
         eprintln!("installing the new version: {e}");
@@ -1403,7 +1452,16 @@ fn main() {
             let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)?.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "json") && p.file_stem().is_some_and(|n| n.to_string_lossy().starts_with("mail"))).collect();
             files.sort_by_key(|f| (f.as_os_str().len(), f.clone()));
             let accounts: Vec<_> = files.into_iter().map(|f| (State::load(&f), f)).filter(|(s, _)| !s.user.is_empty()).map(|(s, f)| Account::new(f, s)).collect();
-            let drafts = std::fs::read(dir.join("drafts.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+            let drafts: Vec<Draft> = store::read(&dir.join("drafts.json"));
+            for f in accounts.iter().map(|a: &Arc<Account>| a.file.clone()).chain(["drafts.json", "settings.json", "left.json"].map(|f| dir.join(f))) {
+                store::secure(&f);
+            }
+            // Files of drafts that are gone.
+            for f in std::fs::read_dir(dir.join("draft-files")).into_iter().flatten().flatten().map(|f| f.path()) {
+                if !drafts.iter().any(|d| f.file_stem().is_some_and(|s| s == d.id.as_str())) {
+                    std::fs::remove_file(f).ok();
+                }
+            }
             a.manage(App { dir, accounts: Mutex::new(accounts.clone()), drafts: Mutex::new(drafts), attempt: AtomicU64::new(0), tray: AtomicBool::new(true), notify: AtomicBool::new(true), heads: Mutex::new(None), told: Mutex::new(vec![]), pressed: Mutex::new(None) });
             let set = Settings::load(a.handle());
             alerts::ZH.store(set.zh, Ordering::SeqCst);
@@ -1432,7 +1490,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, draft_files, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]

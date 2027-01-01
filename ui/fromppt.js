@@ -280,24 +280,26 @@ const FROMPPT = (() => {
       return { c, w: Math.max(.5, Math.round(w / 12700 * k * 4) / 4), dash: !['solid', null].includes(val(kid(ln, 'prstDash'))), ln };
     };
 
-    async function walk(tree, f, sx, sy, g) {
+    async function walk(tree, f, sx, sy, g, mx = false, my = false) {
       for (let x of tree.children) {
-        if (x.localName === 'AlternateContent') { const c = kid(x, 'Choice') || kid(x, 'Fallback'); if (c) await walk(c, f, sx, sy, g); continue; }
+        if (x.localName === 'AlternateContent') { const c = kid(x, 'Choice') || kid(x, 'Fallback'); if (c) await walk(c, f, sx, sy, g, mx, my); continue; }
         const nv = x.children[0], c = kid(nv, 'cNvPr');
         if (/^(1|true)$/.test(val(c, 'hidden') || '')) continue;
         if (x.localName === 'grpSp') {
           const t = kid(x, 'grpSpPr', 'xfrm'), [o, e, co, ce] = ['off', 'ext', 'chOff', 'chExt'].map(n => kid(t, n));
           const ax = o && num(ce, 'cx') ? num(e, 'cx') / num(ce, 'cx') : 1, ay = o && num(ce, 'cy') ? num(e, 'cy') / num(ce, 'cy') : 1;
           if (num(t, 'rot')) note('A turned group stands upright here');
-          await walk(x, o ? (X, Y) => f(num(o, 'x') + (X - num(co, 'x')) * ax, num(o, 'y') + (Y - num(co, 'y')) * ay) : f, sx * ax, sy * ay, g || uid());
+          // In a flipped group everything stands on the other side, and is flipped itself.
+          const on = k => /^(1|true)$/.test(val(t, k) || ''), gx = on('flipH'), gy = on('flipV'), side = (v, a, b, flip) => flip ? 2 * num(o, a) + num(e, b) - v : v;
+          await walk(x, o ? (X, Y) => f(side(num(o, 'x') + (X - num(co, 'x')) * ax, 'x', 'cx', gx), side(num(o, 'y') + (Y - num(co, 'y')) * ay, 'y', 'cy', gy)) : f, sx * ax, sy * ay, g || uid(), mx !== gx, my !== gy);
           continue;
         }
         if (x.localName === 'graphicFrame') { const u = val(kid(x, 'graphic', 'graphicData'), 'uri') || ''; note(/table/.test(u) ? 'A table was left out' : /chart/.test(u) ? 'A chart was left out' : /diagram/.test(u) ? 'A SmartArt was left out. Convert it to shapes in PowerPoint first' : 'An object was left out'); continue; }
         if (!['sp', 'cxnSp', 'pic'].includes(x.localName)) continue;
         const up = behind(x), pr = kid(x, 'spPr'), t = [pr, ...up.map(u => kid(u, 'spPr'))].map(p => kid(p, 'xfrm')).find(Boolean);
         if (!t) continue;
-        const off = kid(t, 'off'), ext = kid(t, 'ext'), [w0, h0] = [num(ext, 'cx'), num(ext, 'cy')], rot = ((num(t, 'rot') / 60000) % 360 + 360) % 360, q = Math.round(rot / 90) % 4, flat = q % 2 === 1;
-        const mid = f(num(off, 'x') + w0 / 2, num(off, 'y') + h0 / 2).map(v => v * K), W = (flat ? h0 : w0) * sx * K, H = (flat ? w0 : h0) * sy * K, fh = /^(1|true)$/.test(val(t, 'flipH') || ''), fv = /^(1|true)$/.test(val(t, 'flipV') || '');
+        const off = kid(t, 'off'), ext = kid(t, 'ext'), [w0, h0] = [num(ext, 'cx'), num(ext, 'cy')], rot = ((num(t, 'rot') / 60000 * (mx !== my ? -1 : 1)) % 360 + 360) % 360, q = Math.round(rot / 90) % 4, flat = q % 2 === 1;
+        const mid = f(num(off, 'x') + w0 / 2, num(off, 'y') + h0 / 2).map(v => v * K), W = (flat ? h0 : w0) * sx * K, H = (flat ? w0 : h0) * sy * K, fh = /^(1|true)$/.test(val(t, 'flipH') || '') !== mx, fv = /^(1|true)$/.test(val(t, 'flipV') || '') !== my;
         const skew = Math.min(Math.abs(rot - q * 90), 360 - Math.abs(rot - q * 90)) > .5, box = { x: mid[0] - W / 2, y: mid[1] - H / 2, w: W, h: H }, prst = val(kid(pr, 'prstGeom'), 'prst'), id = uid(), sid = val(c, 'id'), lean = ((rot - q * 90) % 360 + 360) % 360;
         if (x.localName === 'cxnSp' || prst === 'line' || /Connector\d/.test(prst || '')) {
           const [w, h] = flat ? [H, W] : [W, H], r = rot * Math.PI / 180, turn = (u, v) => { u *= fh ? -1 : 1; v *= fv ? -1 : 1; return [u * Math.cos(r) - v * Math.sin(r), u * Math.sin(r) + v * Math.cos(r)]; };
@@ -423,7 +425,18 @@ const FROMPPT = (() => {
     for (const o of items) delete o.least;
     if (less) note('Words are smaller than on the slide, so that they fit their shape', less);
     for (const g of new Set(items.map(o => o.g).filter(Boolean))) if (items.filter(o => o.g === g).length < 2) items.forEach(o => { if (o.g === g) delete o.g; });
-    return { items, notes: [...notes].map(([t, n]) => n > 1 ? `${t} (${n} times)` : t) };
+    // What lies behind the whole slide. White words need it, and a light color can go.
+    const light = h => { const [r, g, b] = rgb(h); return .299 * r + .587 * g + .114 * b; }, [bg, at] = [[root, name], [L, layout], [M, master]].map(([r, n]) => [kid(r, 'cSld', 'bg'), n]).find(x => x[0]) || [];
+    let back = null;
+    if (bg) {
+      const pr = kid(bg, 'bgPr'), blip = kid(pr, 'blipFill'), c = blip ? null : pr ? paint(pr, T) : color(kid(bg, 'bgRef'), T);
+      if (c && c !== 'none' && light(c) < .55) back = { fill: c };
+      else if (blip) {
+        const white = items.some(o => o.p && (o.t === 'text' || o.fill === 'none') && light(/^#/.test(o.ink || '') ? o.ink : F.roles[o.role][1].ink) > .7), r = P.rels(at).get(relId(kid(blip, 'blip'))), src = white && r && !r.out && P.all.get(r.to), pic = src && await F.picture(src, r.to, kid(blip, 'srcRect'), { x: 0, y: 0, w: S.w * K, h: S.h * K }, 0, false, false);
+        if (pic) back = { src: pic }; else note('The picture behind the slide was left out');
+      }
+    }
+    return { items, back, notes: [...notes].map(([t, n]) => n > 1 ? `${t} (${n} times)` : t) };
   }
   const bentOf = o => o.kind === 'elbow';
   const title = (S, n) => { const t = kids(kid(S.P.read(n), 'cSld', 'spTree'), 'sp').find(s => /title/i.test(val(kid(s, 'nvSpPr', 'nvPr', 'ph'), 'type') || '')); return t ? [...t.getElementsByTagName('*')].filter(e => e.localName === 't').map(e => e.textContent).join(' ').trim().slice(0, 100) : ''; };

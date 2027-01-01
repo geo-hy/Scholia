@@ -41,7 +41,9 @@ const LATEX = (() => {
         else if (c.matches('.brk')) out += c.matches('.empty') ? '\n\\newpage\\mbox{}\\newpage\n' : '\n\\newpage\n';
         else if (c.matches('.raw')) out += /(?:foot|end)noteReference/.test(c.dataset.xml) ? `\\footnote{${esc(c.title)}}` : '';
         else if (c.matches('.cite')) { const k = c.dataset.keys.split(' '); k.forEach(x => used.add(x)); out = out.replace(/\s+$/, kind === 'agu' || o.look.cite === 'author' ? ' ' : ''); out += kind === 'agu' ? `\\cite{${k.map(x => keyOf[x] || x)}}` : `\\citep{${k.map(x => keyOf[x] || x)}}`; }
-        else if (c.matches('.eq')) out += c.matches('.wide') ? (c.dataset.no ? `\n\\begin{equation}\n${math(c)}\n\\end{equation}\n` : `\n\\[\n${math(c)}\n\\]\n`) : `$${math(c)}$`;
+        else if (c.matches('.eq')) out += c.matches('.wide') ? (c.dataset.no ? `\n\\begin{equation}${c.dataset.label ? `\\label{${c.dataset.label}}` : ''}\n${math(c)}\n\\end{equation}\n` : `\n\\[\n${math(c)}\n\\]\n`) : `$${math(c)}$`;
+        else if (c.dataset.ref) out += `\\ref{${c.dataset.ref}}`;
+        else if (c.matches('ul,ol')) out += `\n${block(c)}\n`;
         else if (c.tagName === 'IMG') out += image(c);
         else if (c.tagName === 'BR') out += c.nextSibling ? '\\\\\n' : '';
         else {
@@ -61,7 +63,7 @@ const LATEX = (() => {
       files.push({ name, data: m[2] });
       return `\\includegraphics[width=\\linewidth]{${name}}`;
     }
-    const table = t => { const rows = [...t.rows], n = Math.max(1, ...rows.map(r => r.cells.length)); const own = [...t.querySelectorAll(':scope>colgroup>col')].map(c => parseFloat(c.style.width) || 0), wide = (parseFloat(t.style.width) || 100) / 100, sort = t.dataset.sized && own.length === n && own.every(Boolean) ? own.map(x => `p{${(x / 100 * wide * .92).toFixed(3)}\\linewidth}`) : Array(n).fill('l'), all = t.dataset.lines === 'all'; if (all) return `\\begin{tabular}{|${sort.join('|')}|}\n\\hline\n${rows.map(r => [...r.cells].map(d => inline(d).trim()).join(' & ') + ' \\\\\n\\hline').join('\n')}\n\\end{tabular}`; return `\\begin{tabular}{${sort.join('')}}\n\\hline\n${rows.map((r, i) => [...r.cells].map(d => inline(d).trim()).join(' & ') + ' \\\\' + (i ? '' : '\n\\hline')).join('\n')}\n\\hline\n\\end{tabular}`; };
+    const table = t => { const rows = [...t.rows], n = Math.max(1, ...rows.map(r => [...r.cells].reduce((s, d) => s + d.colSpan, 0))), line = (r, all) => { let i = 0; return [...r.cells].map(d => { const s = inline(d).trim(), k = d.colSpan, first = !i; i += k; return k > 1 ? `\\multicolumn{${k}}{${all ? `${first ? '|' : ''}l|` : 'l'}}{${s}}` : s; }).join(' & ') + ' \\\\'; }; const own = [...t.querySelectorAll(':scope>colgroup>col')].map(c => parseFloat(c.style.width) || 0), wide = (parseFloat(t.style.width) || 100) / 100, sort = t.dataset.sized && own.length === n && own.every(Boolean) ? own.map(x => `p{${(x / 100 * wide * .92).toFixed(3)}\\linewidth}`) : Array(n).fill('l'), all = t.dataset.lines === 'all'; if (all) return `\\begin{tabular}{|${sort.join('|')}|}\n\\hline\n${rows.map(r => line(r, true) + '\n\\hline').join('\n')}\n\\end{tabular}`; return `\\begin{tabular}{${sort.join('')}}\n\\hline\n${rows.map((r, i) => line(r) + (i ? '' : '\n\\hline')).join('\n')}\n\\hline\n\\end{tabular}`; };
     function block(e) {
       if (e.matches('.refs')) return '';
       const s = () => inline(e).trim();
@@ -69,7 +71,7 @@ const LATEX = (() => {
       if (e.matches('ul,ol')) { const n = e.tagName === 'UL' ? 'itemize' : 'enumerate'; return `\\begin{${n}}\n${[...e.children].map(l => `\\item ${inline(l).trim()}`).join('\n')}\n\\end{${n}}`; }
       if (e.tagName === 'TABLE') return `\\begin{table}\n\\centering\n${table(e)}\n\\end{table}`;
       if (e.tagName === 'FIGURE') {
-        const t = e.querySelector('table'), i = e.querySelector('img'), cap = e.querySelector('figcaption'); let c = cap ? `\\caption{${inline(cap).trim()}}` : '';
+        const t = e.querySelector('table'), i = e.querySelector('img'), cap = e.querySelector('figcaption'); let c = cap ? `\\caption{${inline(cap).trim()}}${e.dataset.label ? `\\label{${e.dataset.label}}` : ''}` : '';
         // A figure of another series has its own name and number, and does not count among the others.
         const no = cap?.querySelector('.num[data-series]'), say = no?.dataset.series && no.textContent.match(/^(.*?)\s*(S?\d+)\D*$/), as = t ? 'table' : 'figure';
         if (say) c = `\\renewcommand{\\${as}name}{${esc(say[1])}}\\renewcommand{\\the${as}}{${say[2]}}\n${c}\n\\addtocounter{${as}}{-1}`;

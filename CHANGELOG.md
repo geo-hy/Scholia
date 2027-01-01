@@ -2,6 +2,46 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.29.0: several works in one citation, projects, and a thorough round of fixes
+
+New
+
+- Zotero: tick several works, also from different searches, and insert them as one citation. Works that stand side by side become one citation, as in 43,44.
+- Press a citation to see its works, take one out or add others.
+- AI refine shows its box at once, also where the panel was folded away, with a progress bar, the time, Stop, and Try again if something went wrong.
+- Zotero: Update brings in new works and changed references. Turn into plain text makes all citations and the reference list plain words, as in Word.
+- Folders in Write & Draw are called projects now.
+- A selection and a highlight also color the equations in the text, and the highlight goes into the Word file. Copied into plain text, an equation is its LaTeX.
+- AI refine asks a busy service again, up to three times, sees what the equations say, and works on the parts of a longer selection at the same time.
+
+Fixed in Write
+
+- Citing a work after a search no longer jumps to the top of the paper.
+- Undo takes back what you typed in small steps, and only your own changes in a shared paper.
+- In Suggesting, bold, italics, paragraph styles, new tables, figures and equations, and changed equations are suggestions that can be accepted or rejected. Word files show them as tracked changes, and style changes made in Word are settled too.
+- Lists inside lists stay so in Word and LaTeX files. LaTeX gets labels, references and merged cells.
+- Enter in a caption starts a paragraph below the figure.
+- The statements of a journal stand before the references, and the checks count figures and tables rightly.
+- A very large picture or paragraph no longer stops a shared paper. You are told which part was not shared.
+
+Fixed in Draw, slides and files
+
+- Words in a shape are saved while you type them. Undo brings back pictures too. Dragging and aligning shapes in a frame is exact.
+- PowerPoint: flipped groups and the background of a slide come in rightly, and Cancel leaves nothing behind.
+- A figure that is used in two papers is renewed in the other one only after a question.
+- Text files in other encodings, and dates and times in sheets, are shown rightly.
+
+Fixed in mail and calendar
+
+- Drafts keep their attachments. A draft that could not be saved is not closed.
+- Meetings from Outlook show the right time zone, and events over several days stand on each day.
+- Journal news no longer stands under Research or as a code. A folder that could not be read says so and can be tried again.
+- Removing a mailbox keeps your own events, your signature and your choices for senders for when you add it again. A damaged data file is set aside and not lost.
+
+On the Mac
+
+- From this version on, an update keeps the icon in the Dock. Installing this version still replaces it once.
+
 ## 2026-12-31, version 0.28.5: cut and paste keep citations and equations, and five fixes that protect your text
 
 - Write: a piece of a paper that you cut or copy and paste keeps its citations, equations, figures, tables, lists, bold and italics, also in another paper. Text from other programs still takes the look of your template.
