@@ -599,6 +599,14 @@ function mail_row(m) {
   return row || { ...m, folder: sent ? 'sent' : 'inbox', name: sent ? `You to ${m.with.map(a => nameOf(a)).slice(0, 3).join(', ')}` : m.name, addr: sent ? m.acct : m.addr, unread: false };
 }
 const whose = x => x.by ? nameOf(x.by) : 'you';
+// The state of a document, and under it in small letters when it was last saved. The time goes on by itself.
+function saved_(box, state, at) {
+  if (at !== undefined) box.dataset.at = at || '';
+  if (box.dataset.state !== state) { box.dataset.state = state; box.replaceChildren(el('span', '', state), el('time')); delete box.dataset.said; }
+  const t = +box.dataset.at, d = Date.now() / 1000 - t, said = !t ? '' : d < 5 ? 'Just now' : d < 60 ? `${Math.floor(d / 5) * 5} s ago` : since(t);
+  if (box.dataset.said !== said) { box.dataset.said = said; box.lastChild.textContent = said; }
+}
+setInterval(() => { for (const b of document.querySelectorAll('.saved_[data-state]')) if (b.offsetParent) saved_(b, b.dataset.state); }, 1000);
 const since = s => { const d = Date.now() / 1000 - s; return d < 3600 ? `${Math.max(1, Math.round(d / 60))} min ago` : d < 86400 ? `${Math.round(d / 3600)} h ago` : when(s); };
 function shelf(g, f) {
   const top = f.list[0], fresh = g.id && top.at > (g.seen[f.key] || g.made), item = el('div', 'shelf'), row = el('div', 'file-row'), t = el('div'), id = 'file' + f.key, acts = el('span', 'acts_');

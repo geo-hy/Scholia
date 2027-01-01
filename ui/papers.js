@@ -801,7 +801,7 @@ const Papers = (() => {
     asides_.clear();
     caret = null; changedNow = false; dirty = false;
     tab_(d, loose);
-    $('p-saved').textContent = loose ? 'Not saved' : '';
+    saved_($('p-saved'), loose ? 'Not saved' : 'Saved', loose ? 0 : d.changed);
     lazy_(false);
     dress();
     tidy();
@@ -1049,7 +1049,7 @@ const Papers = (() => {
         t.setAttribute('role', 'textbox');
         t.setAttribute('aria-label', `Note ${n}`);
         let first = true;
-        t.oninput = () => { if (first) mark(true); first = false; const w = t.textContent.replace(/\s+/g, ' ').trim(); c.title = c.dataset.text = w; dirty = changedNow = true; $('p-saved').textContent = ''; save_soon(); };
+        t.oninput = () => { if (first) mark(true); first = false; const w = t.textContent.replace(/\s+/g, ' ').trim(); c.title = c.dataset.text = w; dirty = changedNow = true; saved_($('p-saved'), loose_ ? 'Not saved' : 'Saving…'); save_soon(); };
         t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); t.blur(); } };
       } else if (!final_) t.title = 'Choose Editing at the top to change a note.';
       c.onclick = () => { p.scrollIntoView({ behavior: smooth(), block: 'center' }); flash_(p); };
@@ -1247,7 +1247,7 @@ const Papers = (() => {
     dirty = changedNow = true;
     if (!composing) bare_();
     refind_();
-    $('p-saved').textContent = loose_ ? 'Not saved' : '';
+    saved_($('p-saved'), loose_ ? 'Not saved' : 'Saving…');
     tidy();
     if (doc.shared) { const w = wires.get(doc.shared); if (w) w.typed = Date.now(); clearTimeout(sending_); sending_ = setTimeout(() => wires.get(doc?.shared)?.flush(), 250); }
     save_soon();
@@ -2147,8 +2147,8 @@ const Papers = (() => {
     d.changed = now();
     dirty = false;
     // Only a safety copy, in case the app closes. It is not in the list of papers.
-    if (loose_) { $('p-saved').textContent = 'Not saved'; if (changedNow) try { await invoke('paper_save', { kind: 'unsaved', doc: d }); } catch (e) { dirty = true; say(String(e), true); } return; }
-    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d && !dirty) $('p-saved').textContent = 'Saved'; const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder, main: d.main, shared: d.shared }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) { nav(); strip_tabs(); } } catch (e) { dirty = true; say(String(e), true); }
+    if (loose_) { saved_($('p-saved'), 'Not saved', 0); if (changedNow) try { await invoke('paper_save', { kind: 'unsaved', doc: d }); } catch (e) { dirty = true; say(String(e), true); } return; }
+    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d) saved_($('p-saved'), dirty ? 'Saving…' : 'Saved', now()); const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder, main: d.main, shared: d.shared }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) { nav(); strip_tabs(); } } catch (e) { dirty = true; if (doc === d) saved_($('p-saved'), 'Not saved'); say(String(e), true); }
   }
   // ---- Several documents can be open. Only the one in front is on the page; the others wait as tabs and come back at the same place, with their history.
   let tabs_ = (() => { try { return JSON.parse(localStorage.tabs || '[]'); } catch { return []; } })();

@@ -357,7 +357,7 @@ const Figures = (() => {
   ];
   const box = document.createElement('section');
   box.id = 'fig'; box.hidden = true;
-  box.innerHTML = `<header><button type="button" class="back" id="fg-back">Back</button><input id="fg-title" aria-label="Name of the figure" maxlength="120" autocomplete="off" spellcheck="false"><span class="grow"></span><span id="fg-saved" class="small" role="status"></span><button type="button" class="soft drop" id="fg-export" aria-haspopup="menu">Export</button><button type="button" class="go" id="fg-put">Put in paper</button></header>
+  box.innerHTML = `<header><button type="button" class="back" id="fg-back">Back</button><input id="fg-title" aria-label="Name of the figure" maxlength="120" autocomplete="off" spellcheck="false"><span class="grow"></span><span id="fg-saved" class="small saved_" role="status"></span><button type="button" class="soft drop" id="fg-export" aria-haspopup="menu">Export</button><button type="button" class="go" id="fg-put">Put in paper</button></header>
 <div id="fg-bar" role="toolbar" aria-label="Drawing tools"><button type="button" id="fg-undo" title="Undo" aria-label="Undo">↶</button><button type="button" id="fg-redo" title="Redo" aria-label="Redo">↷</button><i></i>${TOOLS.map(t => t ? `<button type="button" data-tool="${t[0]}" title="${t[1]}" aria-label="${t[1]}">${t[2]}</button>` : '<i></i>').join('')}<i></i><button type="button" class="drop" id="fg-align" aria-haspopup="menu">Align</button><button type="button" class="drop" id="fg-same" aria-haspopup="menu" title="Give the others the size of the one you chose first">Same size</button><button type="button" class="drop" id="fg-pose" aria-haspopup="menu" title="Rotate or flip what you chose">Rotate</button><button type="button" id="fg-group">Group</button><button type="button" class="drop" id="fg-order" aria-haspopup="menu">Arrange</button></div>
 <div id="fg-body"><div id="fg-desk" tabindex="0" aria-label="Drawing"><div id="fg-page"></div></div><aside id="fg-side" aria-label="Look of the figure"></aside></div><footer><span id="fg-hint" class="small"></span><span class="grow"></span><button type="button" id="fg-less" aria-label="Smaller">−</button><button type="button" id="fg-zoom" title="Show in print size"></button><button type="button" id="fg-more" aria-label="Larger">+</button><button type="button" id="fg-fit">Fit</button></footer><input type="file" id="fg-pick" accept="image/*" hidden>`;
   document.querySelector('main').append(box);
@@ -368,7 +368,7 @@ const Figures = (() => {
   const state_ = () => JSON.stringify([d.items, d.styles, d.w, d.h, d.page, d.size, d.lw], (k, v) => { if (k !== 'src' || typeof v !== 'string' || v.length < 200) return v; let i = pics_.indexOf(v); if (i < 0) i = pics_.push(v) - 1; return '@' + i; });
   const again_ = s => JSON.parse(s, (k, v) => k === 'src' && typeof v === 'string' && v[0] === '@' ? pics_[+v.slice(1)] : v);
   function note_() { past.push(state_()); if (past.length > 200) past.shift(); ahead = []; }
-  function changed() { dirty = true; d.changed = now(); d.rev = Date.now(); q('saved').textContent = ''; soon_(); paint(); side(); }
+  function changed() { dirty = true; d.changed = now(); d.rev = Date.now(); saved_(q('saved'), 'Saving…'); soon_(); paint(); side(); }
   // Saves in the next pause, and after five seconds also when there is none.
   let since_ = 0;
   function soon_() { since_ ||= Date.now(); clearTimeout(timer); timer = setTimeout(save, Math.max(0, Math.min(700, since_ + 5000 - Date.now()))); }
@@ -389,7 +389,7 @@ const Figures = (() => {
     const doc = copy(d);
     // Words that are still being written are saved as well.
     if (writing) { const o = doc.items.find(o => o.id === writing.o.id), p = read_words(writing.e); if (o) if (plain(p).trim()) o.p = p; else delete o.p; }
-    return saving_ = saving_.then(() => invoke('paper_save', { kind: 'drawings', doc })).then(() => { if (d?.id === doc.id && !dirty) q('saved').textContent = 'Saved'; }, e => { if (d?.id === doc.id) dirty = true; say(`The figure could not be saved: ${e}`, true); });
+    return saving_ = saving_.then(() => invoke('paper_save', { kind: 'drawings', doc })).then(() => { if (d?.id === doc.id) saved_(q('saved'), dirty ? 'Saving…' : 'Saved', now()); }, e => { if (d?.id === doc.id) { dirty = true; saved_(q('saved'), 'Not saved'); } say(`The figure could not be saved: ${e}`, true); });
   }
 
   let asked = 0;
@@ -625,7 +625,7 @@ const Figures = (() => {
     e.innerHTML = as_html(o.p);
     Object.assign(e.style, { left: `${r.x * s}px`, width: `${r.w * s}px`, fontSize: `${size}px`, fontWeight: o.bold ? 'bold' : '', lineHeight: 1.2 * (o.lead || 1), textAlign: o.align || (o.t === 'text' || o.t === 'line' ? 'left' : 'center'), color: look(d, o, 'ink') });
     const place = () => { const h = e.offsetHeight; e.style.top = `${o.t === 'text' || o.t === 'line' || o.va === 'top' ? r.y * s : (r.y + r.h / 2) * s - h / 2}px`; };
-    e.oninput = () => { place(); dirty = true; d.changed = now(); d.rev = Date.now(); q('saved').textContent = ''; soon_(); };
+    e.oninput = () => { place(); dirty = true; d.changed = now(); d.rev = Date.now(); saved_(q('saved'), 'Saving…'); soon_(); };
     e.onpaste = x => { x.preventDefault(); document.execCommand('insertText', false, x.clipboardData.getData('text/plain')); };
     e.onkeydown = x => { x.stopPropagation();
       if ((x.metaKey || x.ctrlKey) && x.key.toLowerCase() === 'b') { x.preventDefault(); whole_(); document.execCommand('bold'); return; }
@@ -1039,7 +1039,7 @@ const Figures = (() => {
     sel = new Set(); past = []; ahead = []; pics_ = []; elsewhere_ = false; tool = 'pick'; dirty = false; stored = !!id; from_paper = !!Papers.doc;
     box.hidden = false;
     box.prepend($('p-open-tabs')); Papers.tab_figure(d);
-    q('title').value = d.title; q('saved').textContent = '';
+    q('title').value = d.title; saved_(q('saved'), d.changed ? 'Saved' : '', d.changed);
     q('back').textContent = from_paper ? 'Paper' : 'Write & Draw';
     sheet.replaceChildren();
     zoom_fit(); render(); side(); desk.focus();

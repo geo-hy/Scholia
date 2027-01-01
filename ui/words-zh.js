@@ -389,6 +389,9 @@ Every {} months ⇒ 每 {} 个月
 Cancelled ⇒ 已取消
 cancelled ⇒ 已取消
 until {} ⇒ 直到 {}
+#{} s ago ⇒ {} 秒前
+Just now ⇒ 刚刚
+Saving… ⇒ 正在保存…
 ## 通讯录、合作圈与搜索
 Search by name or address ⇒ 按名字或邮箱搜索
 Search contacts ⇒ 搜索通讯录
