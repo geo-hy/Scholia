@@ -2948,11 +2948,31 @@ const Papers = (() => {
     const top = up ? Math.max(c.top, c.bottom - 40) : c.top, low = up ? c.bottom : Math.min(c.bottom, c.top + 40), edge = Math.min(28, v.height / 6);
     if (top < v.top + edge) box.scrollTop -= Math.ceil(v.top + edge - top); else if (low > v.bottom - edge) box.scrollTop += Math.ceil(low - v.bottom + edge);
   }
+  // Whether anything that can be seen, or the end of a paragraph, lies between two places in the text.
+  function passed_(n, o, m, q) {
+    const block = x => (x.nodeType === 3 ? x.parentElement : x).closest(PART + ',td,th');
+    if (block(n) !== block(m)) return true;
+    const r = document.createRange();
+    r.setStart(n, o); r.collapse(true);
+    if (r.comparePoint(m, q) < 0) r.setStart(m, q); else r.setEnd(m, q);
+    if (r.collapsed) return false;
+    const seen = x => x.nodeType === 3 ? false : x.matches('br,img') || x.matches(FIXED) && x.getBoundingClientRect().width > 0;
+    const w = document.createTreeWalker(r.commonAncestorContainer, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, x => x.nodeType === 1 && (!r.intersectsNode(x) || x.matches(FIXED) && !seen(x)) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT);
+    for (let x = w.currentNode; x; x = w.nextNode()) {
+      if (x.nodeType === 3) { if (r.intersectsNode(x) && x.data.slice(x === r.startContainer ? r.startOffset : 0, x === r.endContainer ? r.endOffset : x.length).replace(/\u200b/g, '')) return true; }
+      else if (x !== r.commonAncestorContainer && seen(x)) { const a = document.createRange(); a.selectNode(x); if (r.compareBoundaryPoints(Range.START_TO_START, a) <= 0 && r.compareBoundaryPoints(Range.END_TO_END, a) >= 0) return true; }
+    }
+    return false;
+  }
   page_.addEventListener('keydown', e => {
     const way = { ArrowUp: ['backward', 'line'], ArrowDown: ['forward', 'line'], ArrowLeft: ['left', 'character'], ArrowRight: ['right', 'character'] }[e.key], s = getSelection();
     if (!way || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.metaKey || e.ctrlKey || e.altKey || !page_.isContentEditable || !s.rangeCount || !page_.contains(s.focusNode)) return;
     e.preventDefault();
-    s.modify(e.shiftKey ? 'extend' : 'move', ...way);
+    const go = () => s.modify(e.shiftKey ? 'extend' : 'move', ...way), closes = !e.shiftKey && !s.isCollapsed;
+    let n = s.focusNode, o = s.focusOffset;
+    go();
+    // Beside equations and citations stand marks without width. A press that only passes such marks goes on to the next place that can be seen.
+    if (way[1] === 'character' && !closes) for (let i = 0; i < 40 && !passed_(n, o, s.focusNode, s.focusOffset); i++) { const was = [s.focusNode, s.focusOffset]; if (was[0] === n && was[1] === o && i) break; n = was[0]; o = was[1]; go(); if (s.focusNode === n && s.focusOffset === o) break; }
     const up = e.key === 'ArrowUp' || e.key === 'ArrowLeft';
     follow_(up);
     // A part that was not drawn yet has its lines only now.
@@ -4080,9 +4100,11 @@ const Papers = (() => {
     const written = new Set(all.filter(s => s.words).map(kind_));
     return { out, words: sum(s => kind_(s) !== 'refs'), refs, shown_, empty: [...page_.querySelectorAll('.blank[data-hint]')].filter(e => !((e.dataset.lead || e.dataset.part) && written.has(JOURNAL.key(e.dataset.lead || e.dataset.part)))).map(e => { let h = e; while (h && !/^H\d$/.test(h.tagName)) h = h.previousElementSibling || (h.parentElement === page_ ? null : h.parentElement); if (e.dataset.lead) return e.dataset.lead.replace(/[:.]$/, ''); if (e.dataset.part) return e.dataset.part; return e.tagName === 'H1' ? 'Title' : e.matches('.authors') ? 'Authors' : e.matches('.affil') ? 'Affiliations' : text_(h || e).trim(); }), t };
   }
+  // What the right side shows now. The same list drawn anew stays where it was scrolled to.
+  let paneled_ = '';
   function panel() {
     if (!doc) return;
-    const box = $('p-panel'), typing = document.activeElement?.id === 'z-q';
+    const box = $('p-panel'), is = `${doc.id} ${side}`, top = paneled_ === is ? box.scrollTop : 0, typing = document.activeElement?.id === 'z-q';
     document.querySelectorAll('#p-tabs [data-side]').forEach(b => b.setAttribute('aria-pressed', b.dataset.side === side));
     refine_();
     const n = paired_(own_marks()).length + formed_().length;
@@ -4091,6 +4113,7 @@ const Papers = (() => {
     named();
     if (typing && side === 'refs') return;
     box.replaceChildren();
+    paneled_ = is;
     if (side === 'checks') {
       const c = checks();
       for (const [name, v, max, unit] of c.out) {
@@ -4148,6 +4171,7 @@ const Papers = (() => {
       box.append(...formed.slice(0, 200).map(form_card_), ...paired_(all).slice(0, 200).map(l => card_(l, true)));
       if (refine_shut.has(doc.id) && page_.querySelector('[data-ai]')) { const b = el('button', 'soft', 'Show AI refine'); b.onclick = refine_show; box.append(el('h2', '', 'AI refine'), b); }
     }
+    box.scrollTop = top;
   }
   // The words of a change, without new words that the model suggests inside it.
   const worded_ = x => { if (!x.dataset.ai && x.querySelector('ins[data-ai]')) { x = x.cloneNode(true); x.querySelectorAll('ins[data-ai]').forEach(i => i.remove()); } return x.textContent.replace(/\u200b/g, '').trim(); };
