@@ -2,6 +2,11 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.31.3: one icon in the Dock after an update
+
+- On a Mac an update no longer puts a second Scholia into the Dock. The new version opened while the old one was still running, and two running copies get two icons. Now the old one ends first.
+- From the next version on, changes that concern only the Mac are offered only there.
+
 ## 2027-01-01, version 0.31.2: messages open at once in 163 mailboxes too
 
 - 163.com closes a connection after about a minute of silence. The connections for opening messages and for refreshing are now kept in use as well, so that opening a message does not wait for a new sign-in.

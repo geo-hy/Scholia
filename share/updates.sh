@@ -1,8 +1,9 @@
 #!/bin/sh
-# updates.sh <version>: tells the apps that people have about a version. Run it when GitHub has made the installers.
+# updates.sh <version> [mac]: tells the apps that people have about a version. Run it when GitHub has made the installers.
+# With "mac" only the Macs are told, for a version that changes nothing on Windows.
 # Each file is signed on this computer with a key that is not in the repository. The app takes nothing without that signature.
 set -e
-V=$1 R=https://github.com/geo-hy/Scholia/releases/download/v$1 KEY=${SCHOLIA_KEY:-$HOME/.scholia-release/update.key}
+ONLY=$2 V=$1 R=https://github.com/geo-hy/Scholia/releases/download/v$1 KEY=${SCHOLIA_KEY:-$HOME/.scholia-release/update.key}
 cd "$(dirname "$0")/.."
 D=$(mktemp -d); trap 'rm -rf "$D"' EXIT
 for f in mac.app.tar.gz windows-setup.exe; do
@@ -19,8 +20,13 @@ mac = {"signature": sig("mac.app.tar.gz"), "url": f"{g('R')}/Scholia-{g('V')}-ma
 win = {"signature": sig("windows-setup.exe"), "url": f"{g('R')}/Scholia-{g('V')}-windows-setup.exe"}
 print(json.dumps({"version": g("V"), "notes": g("WHAT"), "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "platforms": {"darwin-aarch64": mac, "darwin-x86_64": mac, "windows-x86_64": win}}, indent=1))
 PY
-# The list is the only file of the branch "updates".
-B=$(git hash-object -w "$D/latest.json"); T=$(printf '100644 blob %s\tlatest.json\n' "$B" | git mktree)
+# The branch "updates" holds a list for each system. Versions before 0.31.3 read latest.json, on both systems.
+B=$(git hash-object -w "$D/latest.json") ALL=$B WIN=$B
+if [ "$ONLY" = mac ]; then
+  git fetch -q origin updates
+  ALL=$(git rev-parse FETCH_HEAD:latest.json) WIN=$(git rev-parse FETCH_HEAD:latest-windows.json)
+fi
+T=$(printf '100644 blob %s\tlatest-darwin.json\n100644 blob %s\tlatest-windows.json\n100644 blob %s\tlatest.json\n' "$B" "$WIN" "$ALL" | git mktree)
 C=$(git -c user.name="Yuan He" -c user.email="67816939+geo-hy@users.noreply.github.com" commit-tree "$T" -m "Version $V")
 git push -qf origin "$C:refs/heads/updates"
-echo "updates: $V"
+echo "updates: $V${ONLY:+ ($ONLY only)}"

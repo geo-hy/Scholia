@@ -3508,7 +3508,7 @@ dependencies = [
 
 [[package]]
 name = "scholia"
-version = "0.31.2"
+version = "0.31.3"
 dependencies = [
  "ammonia",
  "base64 0.22.1",

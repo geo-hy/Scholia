@@ -1538,15 +1538,34 @@ async fn update(h: AppHandle) -> Res<()> {
         })?;
     // On a Mac the folder of the app stays and only its contents change. The Dock knows an app by its folder.
     #[cfg(target_os = "macos")]
-    if core_mail::renew::bundle().is_some_and(|app| core_mail::renew::contents(&app, &file, &u.version).map_err(|e| eprintln!("changing the contents: {e}")).is_ok()) {
+    {
+        use core_mail::renew;
+        let app = renew::bundle();
+        let exe = std::env::current_exe().and_then(|p| p.canonicalize());
+        let done = app.as_ref().is_some_and(|app| renew::contents(app, &file, &u.version).map_err(|e| eprintln!("changing the contents: {e}")).is_ok());
+        if !done {
+            u.install(file).map_err(|e| {
+                eprintln!("installing the new version: {e}");
+                "The new version could not be installed. Nothing was changed.".to_string()
+            })?;
+        }
+        if let (Some(app), Ok(exe)) = (app, exe) {
+            if renew::reopen(&app, &exe).is_ok() {
+                h.exit(0);
+                return Ok(());
+            }
+        }
         h.restart();
     }
     // On Windows the installer ends the app itself and opens it again.
-    u.install(file).map_err(|e| {
-        eprintln!("installing the new version: {e}");
-        "The new version could not be installed. Nothing was changed.".to_string()
-    })?;
-    h.restart();
+    #[cfg(not(target_os = "macos"))]
+    {
+        u.install(file).map_err(|e| {
+            eprintln!("installing the new version: {e}");
+            "The new version could not be installed. Nothing was changed.".to_string()
+        })?;
+        h.restart();
+    }
 }
 
 /// Puts the window away without ending the app.
@@ -1575,6 +1594,12 @@ fn menus(h: &AppHandle) -> tauri::Result<()> {
 }
 
 fn main() {
+    #[cfg(all(target_os = "macos", not(debug_assertions)))]
+    if let (Some(app), Ok(exe), Some(home)) = (core_mail::renew::bundle(), std::env::current_exe().and_then(|p| p.canonicalize()), std::env::var_os("HOME")) {
+        if app.starts_with("/Applications") && core_mail::renew::again(&PathBuf::from(home).join("Library/Application Support/io.github.geo-hy.scholia"), &app, &exe) {
+            return;
+        }
+    }
     let b = tauri::Builder::default();
     // The app may still run near the clock. Starting it again then only shows its window.
     #[cfg(windows)]
@@ -1584,6 +1609,8 @@ fn main() {
             let dir = a.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             take_over(&dir);
+            #[cfg(target_os = "macos")]
+            std::fs::write(dir.join("reopened"), b"").ok();
             let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)?.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "json") && p.file_stem().is_some_and(|n| n.to_string_lossy().starts_with("mail"))).collect();
             files.sort_by_key(|f| (f.as_os_str().len(), f.clone()));
             let accounts: Vec<_> = files.into_iter().map(|f| (State::load(&f), f)).filter(|(s, _)| !s.user.is_empty()).map(|(s, f)| Account::new(f, s)).collect();
