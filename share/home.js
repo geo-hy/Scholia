@@ -39,9 +39,9 @@ addEventListener('DOMContentLoaded', async () => {
     for (const [n, en, t] of texts) n.data = zh ? en.replace(t, () => ZH[t]) : en;
     $('tongue').textContent = zh ? 'English' : '中文';
     $('tongue').lang = zh ? 'en' : 'zh-CN';
-    if (ver) $('v').textContent = zh ? `版本 ${ver}` : `Version ${ver}`;
+    if (ver) $('v').textContent = `${zh ? '版本' : 'Version'} ${ver}${day ? (zh ? '，' : ', ') + new Date(`${day}T12:00`).toLocaleDateString(zh ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }) : ''}`;
   };
-  let ver = '';
+  let ver = '', day = '';
   $('tongue').onclick = () => { zh = !zh; localStorage.helloLang = zh ? 'zh' : 'en'; show(); };
   // The button at the top gives the file for this computer. On a phone it leads to both.
   const os = /iPhone|iPad|Android/i.test(navigator.userAgent) || navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform) ? '' : /Win/i.test(navigator.platform) ? 'win' : /Mac/.test(navigator.platform) ? 'mac' : '', get = document.querySelector('[data-get]');
@@ -49,7 +49,7 @@ addEventListener('DOMContentLoaded', async () => {
   show();
   const got = await fetch('app/version.json').then(r => r.ok ? r.json() : null).catch(() => null);
   if (!got) return;
-  ver = got.version;
+  [ver, day] = [got.version, got.day];
   show();
   for (const a of document.querySelectorAll('.sys .go')) a.download = `Scholia-${ver}${a.href.endsWith('.dmg') ? '.dmg' : '-setup.exe'}`;
   // The way to open it the first time stands beside the button there, so the page goes to it as well.

@@ -11,7 +11,13 @@ rm -rf site/pdf site/slides
 # And the letters of formulas in drawn figures, as figures are drawn in the app.
 rm -rf site/math
 # The app to download, if deploy.sh found it.
-if [ -f .app/version.json ]; then mkdir site/app; cp .app/* site/app/; fi
+if [ -f .app/version.json ]; then
+  mkdir site/app; cp .app/* site/app/
+  # The day of that version comes from the change log, so the page is right after every release without further work.
+  V=$(sed -n 's/.*"version":"\([0-9.]*\)".*/\1/p' .app/version.json)
+  DAY=$(sed -n "s/^## \([0-9-]*\), version $V:.*/\1/p" ../CHANGELOG.md | head -1)
+  echo "{\"version\":\"$V\",\"day\":\"$DAY\"}" > site/app/version.json
+fi
 cp web.js site/web.js
 sed -i.old -e 's|<script src="words-zh.js">|<script src="web.js"></script><script src="words-zh.js">|' -e 's|<head><meta charset="utf-8">|<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="logo.svg"><meta name="robots" content="noindex">|' site/index.html
 rm site/index.html.old
