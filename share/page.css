@@ -1,0 +1,41 @@
+/* The web page under a finger: larger buttons, the edges of the screen, and the keyboard. Widths are those of the window, not of a device. */
+@media (pointer:coarse){
+  body.web_{height:100dvh;height:var(--seen,100dvh);overflow:hidden;overscroll-behavior:none;box-sizing:border-box;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+  .keys_ body.web_{padding-bottom:0}
+  .web_ :is(.go,.soft){min-height:44px}
+  .web_ :is(.back,.plain){min-height:44px}
+  .web_ #p-bar button{height:44px;min-width:40px}
+  .web_ #p-bar{overscroll-behavior-x:contain;touch-action:pan-x}
+  .web_ #menu button{height:auto;min-height:44px}
+  .web_ #menu{max-width:calc(100vw - 16px)}
+  .web_ #p-tabs button,.web_ nav button[data-go],.web_ #p-recent button{min-height:44px}
+  .web_ :is(input:not([type=checkbox],[type=radio]),select,textarea){min-height:44px;font-size:16px}
+  .web_ :is(#rows,#p-scroll,#p-panel,.hello-body,#t-list){overscroll-behavior:contain}
+}
+/* Else the label takes the whole line and pushes Cancel out of the window. */
+.web_ .tpl-head label{width:auto}
+/* Without a mouse nothing can wait for one to come near. */
+@media (hover:none){.web_ .item .tools :is(.soft,.pickone,.flag),.web_ .gone_,.web_ .grip button{opacity:1!important}}
+@media (max-width:760px){
+  /* On its own line the choice of a project is never cut off, and names of journals have room. */
+  .web_ #tpl{width:94vw;max-height:calc(var(--seen,100dvh) - 24px)}
+  .web_ #tpl>.tpl-head{flex-wrap:wrap;gap:8px 12px;padding:16px 16px 10px}
+  .web_ .tpl-head h1{flex:1}
+  .web_ .tpl-head label{order:3;flex:1 0 100%;margin:0}
+  .web_ .tpl-head select{flex:1;width:auto;min-width:0}
+  .web_ #t-list{padding:0 16px 20px}
+  .web_ .tgroup{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .web_ .tcard{overflow-wrap:anywhere}
+}
+#to-home{width:400px;max-width:92vw;box-sizing:border-box}#to-home ol{margin:0 0 16px;padding-left:20px;line-height:1.6}#to-home li{margin:4px 0}#to-home p{margin:8px 0 16px}#to-home .plain{display:block;margin:-10px 0 10px}
+/* On a narrow page the outline, the checks and the comments lie over the text, and come and go with a button. */
+#p-aside{display:none}
+@media (max-width:760px){
+  .web_ #p-aside{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:8px;background:none;color:var(--accent)}
+  .web_ #p-aside[aria-expanded=true]{background:var(--sand)}
+  .web_ #p-aside[hidden]{display:none}
+  .web_ #p-body>#p-side{max-width:none!important}
+  .web_ .aside_ #p-body>#p-side{display:flex!important;position:absolute;inset:0 0 0 auto;z-index:6;width:min(320px,90%)!important;box-shadow:-8px 0 24px rgba(38,41,43,.14)}
+  /* The color and the dot say the mode, so that the name of the paper has room. */
+  .web_ #p-mode{width:46px;padding:0 0 0 12px;text-align:left;font-size:0;background-position:right 9px center}
+}

@@ -18,3 +18,15 @@ To try it on your own computer, put `MAKE=some-code` in `.dev.vars` and run `npx
 ## A domain of your own
 
 The free `workers.dev` address does not open everywhere. With a domain on the same Cloudflare account, put its name in the file `share/.domain` and run `./deploy.sh` again. The old address goes on working, and the app of everyone who is connected changes to the new one.
+
+## On phones and tablets
+
+The page for papers can be installed from the browser: Add to Home Screen in Safari, Install app in Chrome. It then opens full screen and without a network.
+
+| File | Purpose |
+| --- | --- |
+| `app.webmanifest`, `icons/` | The name and icon on the Home Screen |
+| `offline.js` | Keeps the files of one version on the device. `build.sh` fills in the version and the list of files |
+| `page.js`, `page.css` | The keyboard, the steps to install, and the layout under a finger |
+
+A newer version is fetched in the background and takes over when no paper is open.

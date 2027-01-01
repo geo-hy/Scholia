@@ -1,0 +1,16 @@
+{
+  "id": "/write",
+  "name": "Scholia",
+  "short_name": "Scholia",
+  "description": "Write papers, alone or together.",
+  "start_url": "/write",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#E9E5DF",
+  "theme_color": "#E9E5DF",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-mask.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
