@@ -8,7 +8,7 @@ Early version, tested on macOS with Gmail and one Chinese university mailbox. Th
 
 ## Download
 
-The newest version for Mac and Windows is under [Releases](https://github.com/geo-hy/scholia/releases). Each release is named by its date and what changed, and says how to install it. From version 0.24.0 on, the app says when a newer version is out and installs it when you agree. To find out, it reads a small file on GitHub when it starts and every six hours, and sends nothing about you.
+The newest version for Mac and Windows is under [Releases](https://github.com/geo-hy/scholia/releases). Each release is named by its date and what changed, and says how to install it. From version 0.24.0 on, the app says when a newer version is out and installs it when you agree. To find out, it reads a small file on GitHub when it starts and every 15 minutes, and sends nothing about you.
 
 ## Screens
 
@@ -19,6 +19,7 @@ All names, messages and data in these pictures are invented.
 <tr><td width="50%"><img src="docs/network.png" alt="Network: who writes with whom in a group"><br>Network: who writes with whom in a group</td><td width="50%"><img src="docs/teamwork.png" alt="Teamwork: several people in one paper"><br>Teamwork: several people in one paper</td></tr>
 <tr><td width="50%"><img src="docs/supplement.png" alt="Manuscript and supplement side by side"><br>Manuscript and supplement side by side</td><td width="50%"><img src="docs/review.png" alt="Suggestions and comments"><br>Suggestions and comments</td></tr>
 <tr><td width="50%"><img src="docs/zotero.png" alt="Citations from Zotero"><br>Citations from Zotero</td><td width="50%"><img src="docs/templates.png" alt="Journal templates"><br>Journal templates</td></tr>
+<tr><td width="50%"><img src="docs/refine.png" alt="AI refine: suggestions you accept or reject"><br>AI refine: suggestions you accept or reject</td><td width="50%"><img src="docs/draw.png" alt="Drawing a concept figure"><br>Drawing a concept figure</td></tr>
 </table>
 
 ## What it does

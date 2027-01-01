@@ -1,6 +1,8 @@
 'use strict';
 // What is shared is locked in the browser, which only works on a safe page.
 if (location.protocol === 'http:' && !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) location.replace('https:' + location.href.slice(5));
+// The address of a shared paper stays as it was sent, so that it can be copied from here into the app.
+if (location.pathname === '/write' && location.hash.length > 30) history.replaceState(null, '', '/' + location.hash);
 // The browser's stand-in for the app: the same pages, with papers kept in this browser. Only shared folders are here, no mail.
 (() => {
   window.SCHOLIA_WEB = true;
