@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.28.4: equations from Word can be edited
+
+- Write: a click on an equation from a Word file shows its LaTeX, ready to change. Before, the box was empty and the equation had to be typed again. An equation that you only look at stays exactly as Word wrote it.
+- Bold letters and letters of other alphabets in an equation stay so in the Word file.
+- Export to LaTeX writes the equations of Word files more cleanly.
+
 ## 2026-12-31, version 0.28.3: AI refine has a box of its own
 
 - Write: Refine is called AI refine now, and its suggestions stand in a box of their own at the bottom right, apart from comments and the changes of people. Accept or reject them one by one or all together. Closing the box leaves them in the text. AI refine without a selection, or Review, shows it again.

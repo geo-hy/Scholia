@@ -840,7 +840,7 @@ Number, caption and width stay ⇒ 编号、图注和宽度不变
 Edit the drawing ⇒ 编辑绘图
 On a line of its own ⇒ 独占一行
 Numbered at the right ⇒ 右侧编号
-This equation was written in Word. It stays as it is unless you type a new one here. ⇒ 这个公式来自 Word。不在这里输入新公式，它就保持原样。
+This equation was written in Word. It has a part that cannot be shown as LaTeX, so it stays as it is unless you type a new one here. ⇒ 这个公式来自 Word，其中有无法用 LaTeX 表示的部分。不在这里输入新公式，它就保持原样。
 Lake ice paper @input ⇒ 湖冰论文
 Rows ⇒ 行
 Columns ⇒ 列

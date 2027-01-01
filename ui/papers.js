@@ -3304,17 +3304,21 @@ const Papers = (() => {
     g.children[18].focus({ preventScroll: true });
     box.onkeydown = e => { const i = [...g.children].indexOf(document.activeElement), d = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 8, ArrowUp: -8 }[e.key]; e.stopPropagation(); if (d) { e.preventDefault(); g.children[Math.max(0, Math.min(63, i + d))].focus(); } if (e.key === 'Escape') { box.hidePopover(); page_.focus(); } };
   }
-  let editing = null;
+  let editing = null, began = null;
+  const said_eq = () => JSON.stringify([$('q-tex').value, $('q-wide').checked, $('q-no-of').checked]);
   function equation(e = null) {
     editing = e;
-    $('q-tex').value = e?.dataset.tex || '';
+    $('q-tex').value = e ? DOCX.texOf(e) : '';
     $('q-no-of').checked = e ? !!e.dataset.no : known_.some(x => x.kind === 'eq');
     $('q-no-of').disabled = !$('q-wide').checked && !!e;
     $('q-wide').checked = e ? e.matches('.wide') : true;
-    $('q-note').hidden = !e || !!e.dataset.tex;
+    $('q-note').hidden = !e || !!$('q-tex').value;
+    $('q-ok').textContent = e ? 'Save' : 'Insert';
+    began = e && $('q-tex').value ? said_eq() : null;
     preview();
     $('eqn').showModal();
     $('q-tex').focus();
+    $('q-tex').setSelectionRange($('q-tex').value.length, $('q-tex').value.length);
   }
   // "#(1)" at the end, as in Word, asks for a number.
   const HASH = /\s*(?<!\\)#\s*(?:\(?\s*(S?\d*)\s*\)?)?\s*$/;
@@ -3329,6 +3333,8 @@ const Papers = (() => {
   $('q-no').onclick = () => $('eqn').close();
   $('eqn').querySelector('form').onsubmit = e => {
     e.preventDefault();
+    // An equation that was only looked at stays as it was written.
+    if (began && began === said_eq()) return $('eqn').close();
     const tex = $('q-tex').value.replace(HASH, '').trim(), wide = $('q-wide').checked, s = el('span', 'eq' + (wide ? ' wide' : ''));
     s.contentEditable = 'false';
     s.dataset.tex = tex;

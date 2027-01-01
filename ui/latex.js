@@ -32,7 +32,7 @@ const LATEX = (() => {
     const kind = o.template?.kind === 'tex' ? 'own' : o.look.tex || 'article', files = [], used = new Set(), keyOf = {};
     for (const k in o.refs) keyOf[k] = o.refs[k].bib?.match(/@\w+\{([^,\s]+),/)?.[1] || k;
     let inked = false;
-    const math = q => q.dataset.tex || tex(q.querySelector('math'));
+    const math = q => DOCX.texOf(q) || tex(q.querySelector('math'));
     function inline(n) {
       let out = '';
       for (const c of n.childNodes) {

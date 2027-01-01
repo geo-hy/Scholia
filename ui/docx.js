@@ -147,7 +147,9 @@ const DOCX = (() => {
   }
   const BIG = '∑∏∐∫∬∭∮⋃⋂⋁⋀';
   function toWord(math) {
-    const run = (s, plain) => s ? `<m:r>${plain ? '<m:rPr><m:sty m:val="p"/></m:rPr>' : ''}<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t xml:space="preserve">${esc(s)}</m:t></m:r>` : '';
+    // Bold and the other alphabets stay what they are.
+    const LOOK = { bold: '<m:sty m:val="b"/>', 'bold-italic': '<m:sty m:val="bi"/>', 'double-struck': '<m:scr m:val="double-struck"/><m:sty m:val="p"/>', script: '<m:scr m:val="script"/><m:sty m:val="p"/>', fraktur: '<m:scr m:val="fraktur"/><m:sty m:val="p"/>', 'sans-serif': '<m:scr m:val="sans-serif"/><m:sty m:val="p"/>', monospace: '<m:scr m:val="monospace"/><m:sty m:val="p"/>' };
+    const run = (s, plain, e) => s ? `<m:r>${LOOK[e?.getAttribute('mathvariant')] ? `<m:rPr>${LOOK[e.getAttribute('mathvariant')]}</m:rPr>` : plain ? '<m:rPr><m:sty m:val="p"/></m:rPr>' : ''}<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t xml:space="preserve">${esc(s)}</m:t></m:r>` : '';
     const big = e => e?.localName === 'mo' && BIG.includes(e.textContent.trim()) && e.textContent.trim();
     const w = (n, s) => `<m:${n}>${s}</m:${n}>`;
     function row(list) {
@@ -166,8 +168,8 @@ const DOCX = (() => {
     function one(e) {
       const c = [...e.children], t = e.textContent.trim();
       switch (e.localName) {
-        case 'mi': return run(t, t.length > 1 || e.getAttribute('mathvariant') === 'normal');
-        case 'mn': return run(t);
+        case 'mi': return run(t, t.length > 1 || e.getAttribute('mathvariant') === 'normal', e);
+        case 'mn': return run(t, false, e);
         case 'mo': return run(e.textContent.replace(/[\u2061-\u2064]/g, ''));
         case 'mtext': return run(e.textContent, true);
         case 'mspace': return run(parseFloat(e.getAttribute('width')) > 0 ? ' ' : '');
@@ -190,6 +192,103 @@ const DOCX = (() => {
       }
     }
     return `<m:oMath>${one(math)}</m:oMath>`;
+  }
+
+  // ---- The notation of Word as LaTeX, to edit an equation from a Word file as it stands.
+  const TEX = { α: 'alpha', β: 'beta', γ: 'gamma', δ: 'delta', ε: 'varepsilon', ϵ: 'epsilon', ζ: 'zeta', η: 'eta', θ: 'theta', ϑ: 'vartheta', ι: 'iota', κ: 'kappa', λ: 'lambda', μ: 'mu', µ: 'mu', ν: 'nu', ξ: 'xi', π: 'pi', ϖ: 'varpi', ρ: 'rho', ϱ: 'varrho', σ: 'sigma', ς: 'varsigma', τ: 'tau', υ: 'upsilon', φ: 'varphi', ϕ: 'phi', χ: 'chi', ψ: 'psi', ω: 'omega', Γ: 'Gamma', Δ: 'Delta', '∆': 'Delta', Θ: 'Theta', Λ: 'Lambda', Ξ: 'Xi', Π: 'Pi', Σ: 'Sigma', Υ: 'Upsilon', Φ: 'Phi', Ψ: 'Psi', Ω: 'Omega',
+    '∑': 'sum', '∏': 'prod', '∐': 'coprod', '∫': 'int', '∬': 'iint', '∭': 'iiint', '∮': 'oint', '⋃': 'bigcup', '⋂': 'bigcap', '⋁': 'bigvee', '⋀': 'bigwedge', '∞': 'infty', '∂': 'partial', '∇': 'nabla', '∀': 'forall', '∃': 'exists', '∅': 'emptyset', ℓ: 'ell', '…': 'ldots', '⋯': 'cdots', '⋮': 'vdots', '⋱': 'ddots', '′': 'prime', '°': 'degree', '∠': 'angle',
+    '×': 'times', '·': 'cdot', '⋅': 'cdot', '∙': 'cdot', '±': 'pm', '∓': 'mp', '÷': 'div', '∗': 'ast', '∘': 'circ', '⊗': 'otimes', '⊕': 'oplus', '∪': 'cup', '∩': 'cap', '∧': 'wedge', '∨': 'vee', '∖': 'setminus',
+    '≤': 'leq', '≥': 'geq', '≠': 'neq', '≈': 'approx', '∼': 'sim', '~': 'sim', '≃': 'simeq', '≅': 'cong', '≡': 'equiv', '∝': 'propto', '≪': 'll', '≫': 'gg', '∈': 'in', '∉': 'notin', '⊂': 'subset', '⊆': 'subseteq', '⊃': 'supset', '⊇': 'supseteq', '→': 'to', '←': 'leftarrow', '↔': 'leftrightarrow', '⇒': 'Rightarrow', '⇐': 'Leftarrow', '⇔': 'Leftrightarrow', '↦': 'mapsto', '∣': 'mid', '∥': 'parallel', '⊥': 'perp',
+    '⟨': 'langle', '〈': 'langle', '⟩': 'rangle', '〉': 'rangle', '⌊': 'lfloor', '⌋': 'rfloor', '⌈': 'lceil', '⌉': 'rceil', '‖': '|', '{': '{', '}': '}', '#': '#', '%': '%', '&': '&', $: '$', _: '_', '\\': 'backslash' };
+  const NAMED = /^(ln|log|exp|sin|cos|tan|cot|sec|csc|sinh|cosh|tanh|coth|arcsin|arccos|arctan|lim|max|min|sup|inf|det|dim|gcd|arg|ker|Pr|limsup|liminf)$/;
+  const SPACED = 'leq|geq|neq|approx|sim|simeq|cong|equiv|propto|ll|gg|in|notin|subset|subseteq|supset|supseteq|to|leftarrow|leftrightarrow|Rightarrow|Leftarrow|Leftrightarrow|mapsto|mid|times|cdot|pm|mp|div|ast|circ|otimes|oplus|cup|cap|wedge|vee|sum|prod|int|left|right';
+  const SPACE = '\u0001';
+  function toTex(o) {
+    const at = (e, n, d) => { const c = kid(kid(e, e.localName + 'Pr'), n); return c ? c.getAttributeNS(M, 'val') || c.getAttribute('m:val') || '' : d; };
+    const all = (e, up) => e ? [...e.children].map(c => one(c, up)).join('') : '', clean = s => s.replaceAll(SPACE, ' ').trim();
+    const g = (e, n, up) => `{${all(kid(e, n), up).trim()}}`;
+    // What an index stands on, and the index itself: braces only where they are needed.
+    const base = (e, n = 'e') => { const s = clean(all(kid(e, n))); return /^([A-Za-z]|[\d.]+|\\[A-Za-z]+|\\[A-Za-z]+\{[^{}]*\})$/.test(s) || (kid(e, n)?.children.length === 1 && kid(e, n).firstElementChild.localName === 'd') ? s : `{${s}}`; };
+    const index = (e, n) => { const s = all(kid(e, n), n === 'sup').trim(); return /^[A-Za-z\d]$/.test(s) ? s : `{${s}}`; };
+    const upper = e => said(kid(e, 'sup')).trim() === '′' ? "'" : `^${index(e, 'sup')}`;
+    const text = s => `\\text{${s.replace(/[\\{}#%&$_^~]/g, c => ({ '\\': '\\textbackslash{}', '^': '\\textasciicircum{}', '~': '\\textasciitilde{}' })[c] || '\\' + c)}}`;
+    const sign = c => TEX[c] ? `\\${TEX[c]}${/[a-z]/i.test(TEX[c]) ? ' ' : ''}` : c === '−' || c === '‐' || c === '–' ? '-' : c === '^' ? text(c) : c;
+    const edge = c => !c ? '.' : TEX[c] ? `\\${TEX[c]}` : c;
+    // Letters that are themselves italic or bold in Unicode.
+    const letter = c => { const n = c.codePointAt(0); return c === 'ℎ' ? ['h'] : n >= 0x1d400 && n < 0x1d434 ? [c.normalize('NFKC'), 'mathbf'] : n >= 0x1d434 && n < 0x1d468 || n >= 0x1d6e2 && n < 0x1d71c ? [c.normalize('NFKC')] : [c]; };
+    function run(e, up) {
+      const p = kid(e, 'rPr'), of = n => { const c = p && [...p.children].find(x => x.localName === n && x.namespaceURI === M); return c && (c.getAttributeNS(M, 'val') || c.getAttribute('m:val') || 'on'); };
+      const s = [...e.children].filter(c => c.localName === 't').map(c => c.textContent).join('').replace(/[\u200b\u2061-\u2064]/g, ''), nor = of('nor'), scr = of('scr'), sty = of('sty');
+      if (!s) return '';
+      if (nor && !/^(off|0|false)$/.test(nor)) return /^[\d\s.,()=+\-]*$/.test(s) ? s.replace(/\s+/g, SPACE) : NAMED.test(s.trim()) ? `\\${s.trim()} ` : text(s);
+      const font = { 'double-struck': 'mathbb', script: 'mathscr', fraktur: 'mathfrak', 'sans-serif': 'mathsf', monospace: 'mathtt' }[scr] || { p: 'mathrm', b: 'mathbf', bi: 'boldsymbol' }[sty];
+      return (s.match(/[\d.]*\d|\s+|(?:\p{L}\p{M}*)+|[^]/gu) || []).map(t => {
+        if (/^\s/.test(t)) return SPACE;
+        if (/^[\d.]*\d$/.test(t)) return font && font !== 'mathrm' ? `\\${font}{${t}}` : t;
+        if (!/^\p{L}/u.test(t)) return t === '′' && !up ? "'" : t === '″' ? "''" : sign(t);
+        if (sty === 'p' && !scr && NAMED.test(t)) return `\\${t} `;
+        // Letters that LaTeX has no sign for are text. The others keep the look they have in Word.
+        let out = '';
+        for (const [, part] of t.matchAll(/((?:[A-Za-z]|[\u{1d400}-\u{1d7ff}ℎ])+|[^A-Za-z\u{1d400}-\u{1d7ff}ℎ])/gu)) {
+          if (TEX[part]) { out += font && font !== 'mathrm' ? `\\boldsymbol{\\${TEX[part]}}` : sign(part); continue; }
+          if (/^[A-Za-z]+$/.test(part)) { out += font ? `\\${font}{${part}}` : part; continue; }
+          for (const c of part) { const [x, f] = letter(c); out += f ? `\\${f}{${x}}` : TEX[x] ? sign(x) : /^([\x21-\x7e]|[\u{1d400}-\u{1d7ff}])$/u.test(x) ? x : text(x); }
+        }
+        return out.replace(/\}\\text\{/g, (m, i) => /\\text\{[^{}]*$/.test(out.slice(0, i)) ? '' : m);
+      }).join('');
+    }
+    const rows = (l, cells) => l.map(r => cells(r).map(s => s.trim()).join(' & ')).join(' \\\\ ');
+    // The sign & in a list of equations is where they line up.
+    const lines = e => [...e.children].filter(c => c.localName === 'e');
+    const lined_up = l => rows(l, c => all(c).split('\\&'));
+    function one(e, up) {
+      switch (e.localName) {
+        case 'r': return run(e, up);
+        case 'f': { const t = at(e, 'type', 'bar'); return t === 'lin' ? `${base(e, 'num')}/${base(e, 'den')}` : t === 'noBar' ? `\\genfrac{}{}{0pt}{}${g(e, 'num')}${g(e, 'den')}` : `\\frac${g(e, 'num')}${g(e, 'den')}`; }
+        case 'sSup': return base(e) + upper(e);
+        case 'sSub': return `${base(e)}_${index(e, 'sub')}`;
+        case 'sSubSup': return `${base(e)}_${index(e, 'sub')}${upper(e)}`;
+        case 'sPre': return `{}_${index(e, 'sub')}^${index(e, 'sup')}${g(e, 'e')}`;
+        case 'rad': return said(kid(e, 'deg') || e.ownerDocument.createElement('x')).trim() ? `\\sqrt[${all(kid(e, 'deg')).trim()}]${g(e, 'e')}` : `\\sqrt${g(e, 'e')}`;
+        case 'd': {
+          const a = at(e, 'begChr', '('), z = at(e, 'endChr', ')'), l = lines(e), only = l.length === 1 && l[0].children.length === 1 && l[0].firstElementChild, tall = e.getElementsByTagNameNS(M, '*');
+          if (a === '{' && !z && only?.localName === 'eqArr') return `\\begin{cases}${lined_up(lines(only))}\\end{cases}`;
+          const high = !a || !z || [...tall].some(x => /^(f|nary|m|eqArr|rad|limLow|limUpp|sSubSup|sSup|acc|bar|groupChr)$/.test(x.localName)), sep = at(e, 'sepChr', '|'), inner = l.map(x => all(x)).join(sep === '|' ? '\\mid ' : sign(sep));
+          return high ? `\\left${edge(a)} ${inner.trim()} \\right${edge(z)} ` : `${sign(a).trim()}${/^\\[a-z]/i.test(sign(a)) ? ' ' : ''}${inner}${sign(z)}`;
+        }
+        case 'nary': { const s = n => said(kid(e, n) || o).trim() && kid(e, n)?.children.length ? index(e, n) : '', x = s('sub'), y = s('sup'); return `\\${TEX[at(e, 'chr', '∫')] || nope(at(e, 'chr', ''))}${x && '_' + x}${y && '^' + y} ${all(kid(e, 'e'))}`; }
+        case 'func': { const n = all(kid(e, 'fName')).trim(), plain = said(kid(e, 'fName')).trim(); return (NAMED.test(plain) ? `\\${plain}` : /^\p{L}{2,}$/u.test(plain) ? `\\operatorname{${plain}}` : n) + ' ' + all(kid(e, 'e')); }
+        case 'limLow': { const n = said(kid(e, 'e')).trim(); return NAMED.test(n) ? `\\${n}_${index(e, 'lim')}` : all(kid(e, 'e')).trim().startsWith('\\underbrace') ? `${all(kid(e, 'e')).trim()}_${index(e, 'lim')}` : `\\underset${g(e, 'lim')}${g(e, 'e')}`; }
+        case 'limUpp': return all(kid(e, 'e')).trim().startsWith('\\overbrace') ? `${all(kid(e, 'e')).trim()}^${index(e, 'lim')}` : `\\overset${g(e, 'lim')}${g(e, 'e')}`;
+        case 'acc': { const n = SIGN[at(e, 'chr', '\u0302')]?.[0] || nope(at(e, 'chr', '')), long = said(kid(e, 'e')).trim().length > 1; return `\\${long && { bar: 'overline', hat: 'widehat', tilde: 'widetilde', vec: 'overrightarrow' }[n] || n}${g(e, 'e')}`; }
+        case 'bar': return `\\${at(e, 'pos', 'bot') === 'top' ? 'overline' : 'underline'}${g(e, 'e')}`;
+        case 'groupChr': { const c = at(e, 'chr', '⏟'); return `\\${{ '⏟': 'underbrace', '⏞': 'overbrace', '→': 'overrightarrow', '←': 'overleftarrow' }[c] || nope(c)}${g(e, 'e')}`; }
+        case 'borderBox': return `\\boxed${g(e, 'e')}`;
+        case 'phant': return `\\phantom${g(e, 'e')}`;
+        case 'm': return `\\begin{matrix}${rows([...e.children].filter(c => c.localName === 'mr'), r => lines(r).map(c => all(c)))}\\end{matrix}`;
+        case 'eqArr': { const l = lines(e); return l.length === 1 ? all(l[0]).replaceAll('\\&', '') : `\\begin{aligned}${lined_up(l)}\\end{aligned}`; }
+        case 'del': case 'moveFrom': return '';
+        default: return e.localName.endsWith('Pr') ? '' : all(e, up);
+      }
+    }
+    function nope(c) { throw `No LaTeX for ${c}`; }
+    let s = all(o);
+    // A space that was typed in Word counts only between words. Around signs LaTeX sets its own.
+    s = s.replace(/ *\u0001[\u0001 ]*/g, (m, i) => { const a = s.slice(0, i).trimEnd(), b = s.slice(i + m.length); return !a || !b || /[=+\-<>,;:/(\[|&{*]$/.test(a) || /^[=+\-<>,;:/)\]|&}*]/.test(b) || new RegExp(`\\\\(${SPACED})$`).test(a) || new RegExp(`^\\\\(${SPACED}|\\\\)(?![A-Za-z])`).test(b) ? ' ' : '\\ '; });
+    s = s.replace(/\\([A-Za-z]+) +(?![A-Za-z ])/g, (m, n) => new RegExp(`^(${SPACED})$`).test(n) ? m : `\\${n}`).replace(/ {2,}/g, ' ');
+    let deep = 0;
+    return [...s].map(c => { if (c === '{') deep++; if (c === '}') deep--; return c === '=' && !deep ? ' = ' : c; }).join('').replace(/ {2,}/g, ' ').trim();
+  }
+  // The LaTeX of an equation on the page. Nothing when it would not say the same as the equation.
+  function texOf(e) {
+    if (e.dataset.tex) return e.dataset.tex;
+    try {
+      const cut = split(e.dataset.xml), t = toTex(cut ? cut.o : xml(`<x ${NS}>${e.dataset.xml}</x>`).documentElement.firstElementChild), box = document.createElement('div');
+      box.innerHTML = katex.renderToString(t, { output: 'mathml', displayMode: true, strict: false });
+      box.querySelectorAll('annotation').forEach(a => a.remove());
+      const same = s => s.normalize('NFKD').replace(/[∆µ]/g, c => ({ '∆': 'Δ', µ: 'μ' })[c]).replace(/[^\p{Lu}\p{Ll}\p{Lt}\p{Lo}\p{N}]/gu, '');
+      return t && [...same(box.textContent)].sort().join('') === [...same(e.querySelector('math').textContent)].sort().join('') ? t : '';
+    } catch { return ''; }
   }
 
   // ---- Reading
@@ -637,7 +736,7 @@ const DOCX = (() => {
     };
     return Object.entries(files).map(([name, s]) => ({ name, data: pack64(s) }));
   }
-  return { SIGN, signs, feet, read, write, toMath, toWord, text, pack64, equation, number };
+  return { texOf, SIGN, signs, feet, read, write, toMath, toWord, text, pack64, equation, number };
 })();
 
 // ---- The look of a Word document on the page: sizes, spacing and page width, from the properties kept on each piece of text.
