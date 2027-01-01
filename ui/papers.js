@@ -2629,11 +2629,13 @@ const Papers = (() => {
   // Citations, equations, numbers of captions and words with raised or lowered letters go along as marks, so they come back as they were.
   const FIXED = '.raw,.cite,.eq,.num,.refs,[contenteditable=false]', PART = 'p,h1,h2,h3,h4,li,ul,ol,table,figcaption,figure';
   // The letters of a paragraph as they are read now, each with its place. Text marked as deleted is left out.
-  function letters_(b) {
+  // With `skip`, blocks inside it stand for a line break and are read on their own, as in a message.
+  function letters_(b, skip) {
     const out = [], lay = (n, up) => {
       for (const c of n.childNodes) {
         if (c.nodeType === 3) for (let i = 0; i < c.length; i++) { const x = c.data[i]; if (x !== '\u200b') out.push({ n: c, i, x: x === '\n' ? ' ' : x, up }); }
-        if (c.nodeType !== 1 || c.matches('del') || c.matches(PART)) continue;
+        if (c.nodeType !== 1 || c.matches('del')) continue;
+        if (c.matches(skip || PART)) { if (skip && out.length && !out.at(-1).e) out.push({ e: c, x: '\ufffc', t: 'line break' }); continue; }
         if (c.matches('br,img') || c.matches(FIXED)) { const t = c.tagName === 'BR' ? 'line break' : c.tagName === 'IMG' ? 'figure' : c.matches('.eq') ? `equation ${DOCX.texOf(c) || ''}`.trim() : c.textContent.replace(/[\u200b\s]+/g, ' ').trim(); if (t) out.push({ e: c, x: '\ufffc', t }); }
         else lay(c, up || c.matches('sup,sub'));
       }
@@ -2643,14 +2645,14 @@ const Papers = (() => {
   }
   const word_ = c => c && !c.e && /[\p{L}\p{N}\p{M}]/u.test(c.x) && !/\p{Script=Han}/u.test(c.x);
   // The part of a paragraph inside the selection, in whole words, as the text to send and the pieces between its marks.
-  function passage_(b, r) {
-    const all = letters_(b), has = c => { const p = document.createRange(); c.e ? p.selectNode(c.e) : (p.setStart(c.n, c.i), p.setEnd(c.n, c.i + 1)); return r.compareBoundaryPoints(Range.END_TO_START, p) < 0 && r.compareBoundaryPoints(Range.START_TO_END, p) > 0; };
+  function passage_(b, r, skip) {
+    const all = letters_(b, skip), has = c => { const p = document.createRange(); c.e ? p.selectNode(c.e) : (p.setStart(c.n, c.i), p.setEnd(c.n, c.i + 1)); return r.compareBoundaryPoints(Range.END_TO_START, p) < 0 && r.compareBoundaryPoints(Range.START_TO_END, p) > 0; };
     let a = all.findIndex(has), z = all.findLastIndex(has) + 1;
     if (a < 0) return null;
     while (a && word_(all[a]) && word_(all[a - 1])) a--;
     while (z < all.length && word_(all[z - 1]) && word_(all[z])) z++;
     while (a < z && /\s/.test(all[a].x)) a++;
-    while (z > a && /\s/.test(all[z - 1].x)) z--;
+    while (z > a && (/\s/.test(all[z - 1].x) || skip && all[z - 1].t === 'line break')) z--;
     // `gaps` has what stands before each piece, for new words where the piece is empty.
     const own = all.slice(a, z), parts = [[]], gaps = [null];
     let text = '', marks = 0;
@@ -2719,24 +2721,26 @@ const Papers = (() => {
     if (w && !w.end) tick_ = setInterval(work_line, 500);
     refine_();
   }
-  function work_line() {
-    const box = $('p-refine-work'), w = work_?.id === doc?.id ? work_ : null;
+  const work_line = () => progress_('p', work_?.id === doc?.id ? work_ : null);
+  // The same lines stand in the box of a paper (`p`) and in that of a message (`w`).
+  function progress_(of, w) {
+    const box = $(of + '-refine-work');
     box.hidden = !w;
     if (!w) return;
-    const gone = ((w.end || Date.now()) - w.since) / 1000, bar = $('p-refine-bar'), fill = bar.firstElementChild;
+    const gone = ((w.end || Date.now()) - w.since) / 1000, bar = $(of + '-refine-bar'), fill = bar.firstElementChild;
     // Parts that are done count. In between, the bar goes on by the time that the last one took, and never says that it is done.
     const part = w.done / w.of, by_time = w.usual ? Math.min(.94, gone / w.usual) : 0, all = Math.max(part, by_time);
     bar.hidden = !!w.end;
     bar.classList.toggle('open', !all);
     fill.style.width = all ? `${Math.round(all * 100)}%` : '';
     if (all) bar.setAttribute('aria-valuenow', Math.round(all * 100)); else bar.removeAttribute('aria-valuenow');
-    const put = (id, t) => { if ($(id).textContent !== t) $(id).textContent = t; };
-    put('p-refine-says', w.end ? w.says : w.again ? `${w.who} is busy. Asking again, try ${w.again} of 4.` : `${w.who} is editing your text…`);
-    put('p-refine-time', `${Math.round(gone)} s`);
-    put('p-refine-of', w.end ? '' : [w.of > 1 ? `${w.done} of ${w.of} parts done` : '', w.usual ? `Last time: ${Math.round(w.usual)} s` : ''].filter(Boolean).join(' · '));
-    const b = $('p-refine-do');
+    const put = (k, t) => { const id = of + k; if ($(id).textContent !== t) $(id).textContent = t; };
+    put('-refine-says', w.end ? w.says : w.again ? `${w.who} is busy. Asking again, try ${w.again} of 4.` : `${w.who} is editing your text…`);
+    put('-refine-time', `${Math.round(gone)} s`);
+    put('-refine-of', w.end ? '' : [w.of > 1 ? `${w.done} of ${w.of} parts done` : '', w.usual ? `Last time: ${Math.round(w.usual)} s` : ''].filter(Boolean).join(' · '));
+    const b = $(of + '-refine-do');
     b.hidden = !!w.end && !w.bad;
-    put('p-refine-do', w.end ? 'Try again' : 'Stop');
+    put('-refine-do', w.end ? 'Try again' : 'Stop');
     box.classList.toggle('bad', !!w.bad);
   }
   $('p-refine-do').onmousedown = e => e.preventDefault();
@@ -4843,7 +4847,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { refine_again: work_again, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { refine_again: work_again, wording: { passage: passage_, answer: answer_, paint: progress_ }, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

@@ -448,7 +448,9 @@ function sieves() {
 function inbox(box) {
   // A flag keeps a message in sight, even one that was set aside.
   const all = (sieve === 'flagged' ? view.rows.filter(mine) : shown()).filter(m => (page === 'inbox' || m.kind === page) && SIEVES[sieve][1](m));
-  const copied = m => m.cc && m.kind === 'people', groups = page === 'inbox' ? [['Needs your reply', all.filter(m => m.place === 'reply')], ['Network', all.filter(m => m.place !== 'reply' && copied(m)), 'You are in copy'], ...Object.keys(KINDS).map(k => [KINDS[k], all.filter(m => m.place !== 'reply' && !copied(m) && m.kind === k)])] : [['', all]];
+  // Unread mail from people and research stands above everything else, and first in every other part. It moves to its own part once it was read.
+  const top = m => sieve !== 'unread' && m.unread && m.place !== 'reply' && (m.kind === 'people' || m.kind === 'research'), copied = m => m.cc && m.kind === 'people', first = l => [...l.filter(m => m.unread), ...l.filter(m => !m.unread)], rest = all.filter(m => m.place !== 'reply' && !top(m));
+  const groups = (page === 'inbox' ? [['Unread', all.filter(top)], ['Needs your reply', all.filter(m => m.place === 'reply')], ['Network', rest.filter(copied), 'You are in copy'], ...Object.keys(KINDS).map(k => [KINDS[k], rest.filter(m => !copied(m) && m.kind === k)])] : [['', all]]).map(([n, l, t]) => [n, first(l), t]);
   for (const [name, list, note] of groups) {
     if (!list.length) continue;
     if (name) { const h = el('h2', name === 'Needs your reply' ? 'reply' : '', name); h.append(el('span', '', list.length), ...(note ? [el('small', '', note)] : [])); const k = Object.keys(KINDS).find(k => KINDS[k] === name); if (passing(k)) h.oncontextmenu = e => read_menu(e, h, list, 'Mark all as read'); box.append(h); }
@@ -499,9 +501,20 @@ async function fetchFolder(f) {
 // The messages most likely to be opened are read ahead of time.
 function ahead_(folder, list) {
   for (const a of view.accounts) {
-    const uids = list.filter(m => m.acct === a.user).slice(0, 15).map(m => m.uid);
+    const uids = list.filter(m => m.acct === a.user).slice(0, folder === 'sent' ? 50 : 15).map(m => m.uid);
     if (uids.length) invoke('preload_from', { acct: a.user, folder, uids }).catch(() => {});
   }
+}
+// Sent mail is opened often and would otherwise wait for the server, so it is fetched quietly a while after the start.
+let sent_at = 0;
+async function sent_ahead() {
+  if (Date.now() - sent_at < 18e5 || !view.accounts.length) return;
+  sent_at = Date.now();
+  const got = await Promise.allSettled(view.accounts.map(a => invoke('folder', { acct: a.user, folder: 'sent' }).then(l => l.map(m => ({ ...m, acct: a.user, folder: 'sent' })))));
+  if (got.some(g => g.status === 'rejected')) { sent_at = 0; return; }
+  folders.sent = got.flatMap(g => g.value).sort((a, b) => b.date - a.date);
+  if (page === 'sent' && !open && !note) draw();
+  ahead_('sent', folders.sent);
 }
 // After the computer slept, or when the window comes to the front, the connections are looked after before a message is pressed.
 let woke = 0;
@@ -781,14 +794,14 @@ function writing() {
   return box;
 }
 // Polishing in Write, by a model of the person's choice and with their own key. The keys go into the system keychain and are never shown again.
-// `ai_back` leads to the paper from which the person came here, `ai_pick` is the service that is shown while it has no key yet.
+// `ai_back` leads to the paper or message from which the person came here, `ai_pick` is the service that is shown while it has no key yet.
 const SERVICES = {
   gemini: ['Gemini', 'Google', 'https://aistudio.google.com/apikey'],
   claude: ['Claude', 'Anthropic', 'https://platform.claude.com/settings/keys'],
   openai: ['OpenAI', 'OpenAI', 'https://platform.openai.com/api-keys'],
   other: ['Other', ''],
 };
-let ai_typed = {}, ai_busy = false, ai_back = null, ai_pick = '';
+let ai_typed = {}, ai_busy = false, ai_back = null, ai_says = '', ai_pick = '';
 const ai_models = {};
 async function back_to() { const f = ai_back; ai_back = null; await f?.(); }
 const host_ = u => { try { return new URL(u).host; } catch { return u; } };
@@ -805,7 +818,7 @@ function helper_() {
     const to = other ? host_(mine.base) : firm, d = el('div', 'label'), r = el('div', 'links'), x = el('button', 'soft', 'Remove the key'), all = ai_models[name];
     x.type = 'button';
     x.onclick = async () => { if (await ask('Remove the key from this computer?', `Refining with it stops until you enter a key again. The key itself goes on working at ${to}.`, 'Remove')) { delete ai_models[name]; ai_pick = ''; await set_prefs('part_ai', { name }); } };
-    d.append(`${other ? to : title} is connected`, el('span', 'small', `Your key is kept in the system keychain. Only the text you select for refining is sent to ${to}.`), r);
+    d.append(`${other ? to : title} is connected`, el('span', 'small', `Your key is kept in the system keychain. Only the text you refine is sent to ${to}.`), r);
     r.append(x);
     let m;
     if (other && !all?.length) {
@@ -850,7 +863,7 @@ function helper_() {
       if (page === 'accounts') draw();
       if (ok) { say('The model is connected.'); await back_to(); }
     };
-    f.append(el('p', 'small', 'A model improves the language of text you select in a paper. Its changes come as suggestions that you accept or reject. Only that text is sent, with your own key and on your own credit.'), which);
+    f.append(el('p', 'small', 'A model improves the language of your papers and messages. Its changes come as suggestions that you accept or reject. Only the text you refine is sent, with your own key and on your own credit.'), which);
     if (other) f.append(field('ai-base', 'Address', 'base', 'https://…/v1'), field('ai-name', 'Model', 'model'), field('ai-key', 'API key, if the service needs one', 'key'), go);
     else {
       const a = el('button', 'plain', `Get a key from ${firm}`);
@@ -859,13 +872,14 @@ function helper_() {
       f.append(field('ai-key', `Your ${title} API key`, 'key'), go, a);
     }
   }
-  if (ai_back) { const b = el('button', 'soft', 'Back to your paper'); b.type = 'button'; b.onclick = back_to; f.append(b); }
+  if (ai_back) { const b = el('button', 'soft', ai_says); b.type = 'button'; b.onclick = back_to; f.append(b); }
   box.append(el('h2', '', 'Refining'), f);
   return box;
 }
-// From a paper to the place for the key, and back when it is there.
-async function to_key(back) {
+// From a paper or a message to the place for the key, and back when it is there.
+async function to_key(back, says = 'Back to your paper') {
   ai_back = back;
+  ai_says = says;
   await go('accounts');
   $('ai-box')?.scrollIntoView({ block: 'center' });
   ($('ai-key') || $('ai-which'))?.focus({ preventScroll: true });
@@ -1285,6 +1299,7 @@ function card(e, onDay) {
 }
 function draw() {
   if (document.readyState === 'loading') return;
+  MailRefine.look();
   learn();
   const signedIn = view.accounts.length > 0, form = !signedIn || adding;
   const part = form ? 'sign-in' : note ? 'write' : open ? 'reader' : page === 'papers' && Papers.doc ? 'paper' : page === 'calendar' ? 'cal' : 'list';
@@ -1356,6 +1371,7 @@ async function refresh() {
   draw();
   found_groups();
   look_in_junk();
+  sent_ahead();
   keep_up();
   if (again) { again = false; refresh(); }
 }
@@ -1874,7 +1890,7 @@ const GUIDE = [
   ['search', 'Search', 'Words, titles and people in all your mailboxes.'],
 ];
 const NEWS = { id: '0.28', items: [
-  ['papers', 'Refine your text', 'Select text in a paper and press AI refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change in the AI refine box at the bottom right. It needs your own key.'],
+  ['papers', 'Refine your text', 'Select text in a paper, or write a message, and press AI refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change in the AI refine box. It needs your own key.'],
   ['papers', 'Keyboard shortcuts', 'Rest the pointer on the small keyboard at the bottom right of a paper to see them all.'],
   ['folder', 'Keep PDFs and slides with your papers', 'Under Write & Draw, press Open from, or drag files from your computer onto a project. Press a file to read it on the right.'],
   ['accounts', 'Updates inside the app', 'When a newer version is out, a small card shows what is new. Press Update there, or later at the bottom left.'],

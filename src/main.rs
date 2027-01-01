@@ -209,7 +209,7 @@ impl Account {
         }
         let file = if role.is_none() { self.kept(uid) } else { None };
         let there = file.clone().or_else(|| self.outside(role?, uid));
-        if let Some(b) = there.and_then(|f| std::fs::read(f).ok()) {
+        if let Some(b) = there.as_ref().and_then(|f| std::fs::read(f).ok()) {
             said("this computer", b.len());
             return Ok((Arc::new(b), false));
         }
@@ -218,7 +218,8 @@ impl Account {
         said(if more { "the server, first part," } else { "the server" }, raw.len());
         let raw = Arc::new(raw);
         if !more {
-            match file {
+            // Mail of other folders that was opened once stays for two weeks, unless it is very large.
+            match there.filter(|_| file.is_some() || raw.len() < 4_000_000) {
                 Some(f) => put(&f, &raw),
                 None => {
                     let mut r = lock(&self.recent);
@@ -478,7 +479,7 @@ fn payments(h: AppHandle, acct: String) -> Res<Option<Value>> {
 /// Reads the newest mail of the inbox ahead of time, on a connection of its own, and drops what left the inbox.
 #[tauri::command(async)]
 fn preload(h: AppHandle, acct: String) -> Res<()> {
-    const COUNT: usize = 80;
+    const COUNT: usize = 120;
     const MOST: u32 = 4_000_000;
     const ROOM: u64 = 150_000_000;
     let a = h.state::<App>().account(&acct)?;
@@ -514,7 +515,7 @@ fn preload(h: AppHandle, acct: String) -> Res<()> {
 fn preload_from(h: AppHandle, acct: String, folder: String, uids: Vec<u32>) -> Res<()> {
     let a = h.state::<App>().account(&acct)?;
     let role = role(&folder)?.ok_or("Unknown folder.")?;
-    let want: Vec<u32> = uids.into_iter().take(20).filter(|u| a.outside(role, *u).is_some_and(|f| !f.exists())).collect();
+    let want: Vec<u32> = uids.into_iter().take(60).filter(|u| a.outside(role, *u).is_some_and(|f| !f.exists())).collect();
     if want.is_empty() {
         return Ok(());
     }
@@ -937,7 +938,7 @@ impl Settings {
                 k
             }
         };
-        Ok(polish::Service { kind, base: if kind == polish::Kind::Other { h.base.clone() } else { kind.base().into() }, model: h.model.clone(), key })
+        Ok(polish::Service { kind, base: if kind == polish::Kind::Other { h.base.clone() } else { kind.base().into() }, model: h.model.clone(), key, mail: false })
     }
 }
 
@@ -955,7 +956,7 @@ async fn connect_ai(h: AppHandle, name: String, key: String, base: String, model
     if model.is_empty() {
         return Err("Enter the name of the model.".into());
     }
-    let mut s = polish::Service { kind, base: if other { base.clone() } else { kind.base().into() }, model, key };
+    let mut s = polish::Service { kind, base: if other { base.clone() } else { kind.base().into() }, model, key, mail: false };
     let all = polish::models(&s).await?;
     // A key that cannot use the usual model gets the first one that it can use.
     if !other && !all.is_empty() && !all.contains(&s.model) {
@@ -1014,9 +1015,10 @@ async fn ai_models(h: AppHandle, name: String) -> Res<Vec<String>> {
 
 /// Sends the passages to the chosen model and gives them back edited.
 #[tauri::command]
-async fn polish_text(h: AppHandle, items: Vec<String>) -> Res<Vec<String>> {
+async fn polish_text(h: AppHandle, items: Vec<String>, mail: Option<bool>) -> Res<Vec<String>> {
     let set = Settings::load(&h);
-    let s = set.service(set.helper())?;
+    let mut s = set.service(set.helper())?;
+    s.mail = mail == Some(true);
     polish::polish(&s, &items, set.effort(), |n| { h.emit("refine-again", n).ok(); }).await
 }
 

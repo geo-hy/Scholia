@@ -1598,18 +1598,18 @@ Refining ⇒ 润色
 Service ⇒ 服务
 Other, compatible with OpenAI ⇒ 其他（兼容 OpenAI 接口）
 ~{} is connected ⇒ 已连接 {}
-Your key is kept in the system keychain. Only the text you select for refining is sent to {}. ⇒ 密钥保存在系统钥匙串中。只有您选中要润色的文字会发送给 {}。
+Your key is kept in the system keychain. Only the text you refine is sent to {}. ⇒ 密钥保存在系统钥匙串中。只有您要润色的文字会发送给 {}。
 Refining with it stops until you enter a key again. The key itself goes on working at {}. ⇒ 重新填写密钥之前无法用它润色。密钥本身在 {} 仍然有效。
 Your {} API key ⇒ 您的 {} API 密钥
 API key, if the service needs one ⇒ API 密钥（服务需要时填写）
 Get a key from {} ⇒ 从 {} 获取密钥
 The model is connected. ⇒ 模型已连接。
-A model improves the language of text you select in a paper. Its changes come as suggestions that you accept or reject. Only that text is sent, with your own key and on your own credit. ⇒ 模型可以改进您在文稿中选中的文字。改动以建议的形式出现，由您接受或拒绝。只有这段文字会发送出去，使用您自己的密钥和额度。
+A model improves the language of your papers and messages. Its changes come as suggestions that you accept or reject. Only the text you refine is sent, with your own key and on your own credit. ⇒ 模型可以改进文稿和邮件的文字表达。改动以建议的形式出现，由您接受或拒绝。只有您要润色的文字会发送出去，使用您自己的密钥和额度。
 Connect a model first ⇒ 请先连接模型
 Refining works with your own API key for Gemini, Claude, OpenAI or another service. You enter it once, under Settings, and then come back here. ⇒ 润色需要您自己的 API 密钥，可用 Gemini、Claude、OpenAI 或其他服务。在设置中填写一次，然后会回到这里。
 Connect a model under Settings first. ⇒ 请先在设置中连接模型。
 No changes suggested for this text. ⇒ 这段文字暂无修改建议。
-Select text in a paper and press AI refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change in the AI refine box at the bottom right. It needs your own key. ⇒ 在文稿中选中文字，点击“AI 润色”。Gemini、Claude、OpenAI 或其他模型会给出更好的措辞，由您在右下角的“AI 润色”框中逐条接受或拒绝。需要您自己的密钥。
+Select text in a paper, or write a message, and press AI refine. Gemini, Claude, OpenAI or another model suggests better wording, and you accept or reject each change in the AI refine box. It needs your own key. ⇒ 在文稿中选中文字，或写好邮件，然后点击“AI 润色”。Gemini、Claude、OpenAI 或其他模型会给出更好的措辞，由您在“AI 润色”框中逐条接受或拒绝。需要您自己的密钥。
 The key could not be read: {}. Enter it again under Settings. ⇒ 无法读取密钥：{}。请在设置中重新填写。
 Enter a key first. ⇒ 请先填写密钥。
 Enter the name of the model. ⇒ 请填写模型名称。
@@ -1727,4 +1727,6 @@ As a PDF ⇒ PDF 格式
 Connect a mailbox first. ⇒ 请先连接一个邮箱。
 {} was not ready yet. Drag it once more. ⇒ {}尚未准备好，请再拖一次。
 The file could not be made: {} ⇒ 无法生成文件：{}
+{} paragraph was left as it was, because a number or a link would have changed. ⇒ {} 段保持原样，因为数字或链接会被改动。
+{} paragraphs were left as they were, because a number or a link would have changed. ⇒ {} 段保持原样，因为数字或链接会被改动。
 `;

@@ -51,9 +51,10 @@
       <label class="line" id="w-cc-line"><span>Cc</span><input id="w-cc" autocomplete="off" spellcheck="false"></label>
       <label class="line" id="w-bcc-line"><span>Bcc</span><input id="w-bcc" autocomplete="off" spellcheck="false"></label>
       <label class="line"><span>Subject</span><input id="w-subject" autocomplete="off"></label>
-      <div id="w-tools" role="toolbar" aria-label="Formatting"><button type="button" class="drop" id="w-font" aria-haspopup="menu" title="Font"></button><i></i><button type="button" id="w-b" aria-label="Bold" title="Bold"><b>B</b></button><button type="button" id="w-i" aria-label="Italic" title="Italic"><em>I</em></button><button type="button" id="w-u" aria-label="Underline" title="Underline"><u>U</u></button><i></i><button type="button" id="w-ul">List</button><button type="button" id="w-ol">1. List</button><button type="button" id="w-link">Link</button><button type="button" id="w-clear" title="Remove formatting from the selected text">Clear format</button><span class="grow"></span><button type="button" class="drop" id="w-start" aria-haspopup="menu">Templates</button><button type="button" id="w-sig"></button></div>
+      <div id="w-tools" role="toolbar" aria-label="Formatting"><button type="button" class="drop" id="w-font" aria-haspopup="menu" title="Font"></button><i></i><button type="button" id="w-b" aria-label="Bold" title="Bold"><b>B</b></button><button type="button" id="w-i" aria-label="Italic" title="Italic"><em>I</em></button><button type="button" id="w-u" aria-label="Underline" title="Underline"><u>U</u></button><i></i><button type="button" id="w-ul">List</button><button type="button" id="w-ol">1. List</button><button type="button" id="w-link">Link</button><button type="button" id="w-clear" title="Remove formatting from the selected text">Clear format</button><span class="grow"></span><button type="button" id="w-ai" title="Improve wording and clarity">AI refine</button><button type="button" class="drop" id="w-start" aria-haspopup="menu">Templates</button><button type="button" id="w-sig"></button></div>
       <div id="w-text" contenteditable="true" spellcheck="true" role="textbox" aria-multiline="true" aria-label="Message"></div>
-      <div id="w-files"><button type="button" class="soft" id="w-attach" aria-haspopup="menu">Attach files</button><button type="button" class="soft" id="w-meet">Calendar invitation</button><input type="file" id="w-pick" multiple hidden></div>
+      <div id="w-foot"><section id="w-refine" aria-label="AI refine" hidden><header><b>AI refine</b><span id="w-refine-n"></span><div class="acts"><button type="button" class="soft" id="w-refine-all">Accept all</button><button type="button" class="soft" id="w-refine-none">Reject all</button></div><button type="button" id="w-refine-x" aria-label="Close" title="Close">×</button></header><div id="w-refine-work" role="status" hidden><div class="says"><span id="w-refine-says"></span><span id="w-refine-time"></span></div><div id="w-refine-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="AI refine"><i></i></div><div class="says"><span id="w-refine-of"></span><button type="button" class="soft" id="w-refine-do">Stop</button></div></div><div id="w-refine-list"></div></section>
+      <div id="w-files"><button type="button" class="soft" id="w-attach" aria-haspopup="menu">Attach files</button><button type="button" class="soft" id="w-meet">Calendar invitation</button><input type="file" id="w-pick" multiple hidden></div></div>
     </div>
   </form>
   <section id="paper" hidden>
@@ -116,6 +117,7 @@
 <script src="shared.js"></script>
 <script src="carry.js"></script>
 <script src="papers.js"></script>
+<script src="refine.js"></script>
 <script src="fromppt.js"></script>
 <script src="figures.js"></script>
 <script src="leaf.js"></script><script src="viewer.js"></script>

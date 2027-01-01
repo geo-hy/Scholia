@@ -2,6 +2,16 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.31.0: AI refine in your messages, unread mail first, and sent mail opens faster
+
+- AI refine is in the window for a new message too. It looks at what you wrote, or only at the text you select, and shows each suggestion in a box below the message, where you accept or reject it.
+- The signature and the message you answer are neither sent to the model nor changed. Suggestions that you have not accepted are never part of the mail that you send.
+- A line where a number, a link or an address would have changed stays as it is.
+- The buttons for files stay at the foot of a long message and no longer lie on its text.
+- Unread mail from people and research stands at the top of the inbox, and unread mail comes first in every other part. Once read, it moves to its own part.
+- Sent mail opens faster: the last 50 messages of each mailbox are kept ready, and older ones stay on this computer for two weeks once they were opened.
+- In the Chinese interface, suggested words in AI refine are no longer translated.
+
 ## 2026-12-31, version 0.30.0: drag papers and figures out of Scholia
 
 - Drag a paper, a figure or a file from Write & Draw to the desktop, a folder or another app. A paper becomes a Word document, a figure a PDF, and other files stay as they are. Dragging into a project works as before.
