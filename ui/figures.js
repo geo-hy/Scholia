@@ -294,7 +294,7 @@ const Figures = (() => {
   }
 
   // ---- The finished figure
-  const svg = (d, white) => `<svg xmlns="${W3}" width="${n_(d.w)}mm" height="${n_(d.h)}mm" viewBox="0 0 ${n_(d.w)} ${n_(d.h)}" font-family="Arial">${white ? '<rect width="100%" height="100%" fill="#fff"/>' : ''}${d.items.map(o => drawn(d, o)).join('')}</svg>`;
+  const svg = (d, white) => `<svg xmlns="${W3}" width="${n_(d.w)}mm" height="${n_(d.h)}mm" viewBox="0 0 ${n_(d.w)} ${n_(d.h)}"${white ? ' preserveAspectRatio="none"' : ''} font-family="Arial">${white ? '<rect width="100%" height="100%" fill="#fff"/>' : ''}${d.items.map(o => drawn(d, o)).join('')}</svg>`;
   const ready = async d => { if (has_math(d)) await load_math(); };
   // The resolution is written into the picture, so that Word and journals see its true size.
   function with_dpi(raw, dpi) {
@@ -314,7 +314,9 @@ const Figures = (() => {
     try {
       await new Promise((ok, no) => { i.onload = ok; i.onerror = () => no(new Error('The figure could not be drawn.')); i.src = u; });
       c.width = Math.round(d.w / 25.4 * dpi); c.height = Math.round(d.h / 25.4 * dpi);
+      // White to the last pixel: a clear edge shows as a gray line beside the figure.
       const x = c.getContext('2d'), put = () => x.drawImage(i, 0, 0, c.width, c.height);
+      x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height);
       put();
       // Some engines are late with pictures inside a drawing.
       if (d.items.some(o => o.t === 'image')) { await new Promise(r => setTimeout(r, 250)); put(); }
@@ -715,12 +717,23 @@ const Figures = (() => {
     return got;
   }
   desk.onpointerdown = e => {
-    if (!d || e.button || e.target.closest('.fg-write')) return;
+    // On a Mac a press with Control may count as one of the right button.
+    const ctrl = e.ctrlKey && (!e.button || e.button === 2), more = e.shiftKey || e.metaKey || ctrl;
+    if (!d || e.button && !ctrl || e.target.closest('.fg-write')) return;
     if (writing) { finish(); render(); }
-    const [x0, y0] = at_(e), t = e.target, id = t.closest?.('[data-id]')?.dataset.id;
+    const [x0, y0] = at_(e), t = e.target;
+    let id = t.closest?.('[data-id]')?.dataset.id;
+    // Control, Command or Shift and a press adds one thing to the chosen ones, or takes it out. The dots for lines are not in the way.
+    if (tool === 'pick' && (ctrl || e.metaKey) && !t.dataset.size && !t.dataset.end && !t.dataset.hold) {
+      if (t.dataset.port) id = under(x0, y0)?.id;
+      e.preventDefault(); desk.focus({ preventScroll: true });
+      press_ = { t: -1e9, x: 0, y: 0 };
+      if (id) { const was = sel.has(id); for (const i of mates(new Set([id]))) if (was) sel.delete(i); else sel.add(i); paint(); side(); return; }
+      if (ctrl && MAC_) return;
+    }
     let moved = false, live = null, done = null;
     // Twice on anything, or once on a text that is chosen already, opens its words.
-    const twice = tool === 'pick' && !e.shiftKey && !t.dataset.port && !t.dataset.end && !t.dataset.size && (e.timeStamp - press_.t < 500 && Math.hypot(e.clientX - press_.x, e.clientY - press_.y) < 6 || one()?.t === 'text' && one().id === id);
+    const twice = tool === 'pick' && !more && !t.dataset.port && !t.dataset.end && !t.dataset.size && (e.timeStamp - press_.t < 500 && Math.hypot(e.clientX - press_.x, e.clientY - press_.y) < 6 || one()?.t === 'text' && one().id === id);
     press_ = tool === 'pick' && !twice ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : { t: -1e9, x: 0, y: 0 };
     const drag = (f, end) => { live = f; done = end; };
     e.preventDefault(); desk.focus({ preventScroll: true });
@@ -784,7 +797,7 @@ const Figures = (() => {
         mine.forEach((o, i) => { const w = was[i]; if (o.t === 'line') { for (const k of 'ab') if (!o[k].id) { o[k].x = w[k].x + dx; o[k].y = w[k].y + dy; } } else { o.x = w.x + dx; o.y = w.y + dy; } });
       }, () => { guides = []; if (moved) changed(); else { paint(); side(); } });
     } else {
-      const had = e.shiftKey ? new Set(sel) : new Set();
+      const had = more ? new Set(sel) : new Set();
       sel = new Set(had);
       drag((x, y) => { band = { x: Math.min(x, x0), y: Math.min(y, y0), w: Math.abs(x - x0), h: Math.abs(y - y0) }; sel = mates(new Set([...had, ...d.items.filter(o => { const b = bounds(d, o); return b.x >= band.x && b.y >= band.y && b.x + b.w <= band.x + band.w && b.y + b.h <= band.y + band.h; }).map(o => o.id)])); }, () => { band = null; paint(); side(); });
     }
@@ -794,6 +807,8 @@ const Figures = (() => {
     desk.addEventListener('pointermove', go); desk.addEventListener('pointerup', up); desk.addEventListener('pointercancel', up);
     paint();
   };
+  const MAC_ = /Mac/.test(navigator.platform);
+  desk.addEventListener('contextmenu', e => { if (e.ctrlKey && !e.target.closest('.fg-write')) e.preventDefault(); });
   desk.addEventListener('pointermove', e => { if (!d || e.buttons || tool !== 'elbow' && tool !== 'straight') return; const h = hold(...at_(e)); if (h?.id !== hover?.id || h?.s !== hover?.s) { hover = h; paint(); } });
   // The page is drawn anew at each press, so the system does not see a double click here. Two presses at one place are counted instead.
   let press_ = { t: 0, x: 0, y: 0 };
@@ -992,6 +1007,14 @@ const Figures = (() => {
 
   // ---- Into the paper
   const for_paper = async x => ({ id: x.id, at: x.rev, title: x.title, mm: x.w, data: `data:image/png;base64,${await png(x, 600)}` });
+  // A figure of Write & Draw for a picture that stands in the open paper.
+  async function give(id) {
+    const x = await invoke('paper_load', { kind: 'drawings', id }), paper = Papers.doc?.id, mine = Papers.all().find(p => p.id === paper)?.folder;
+    const r = await for_paper(x);
+    if (x.temp) { delete x.temp; if (mine) x.folder = mine; x.papers = [...new Set([...(x.papers || []), paper])]; await invoke('paper_save', { kind: 'drawings', doc: x }); } else await belongs(x, paper);
+    return r;
+  }
+  const sight = async id => { const f = await invoke('paper_load', { kind: 'drawings', id }); await ready(f); return URL.createObjectURL(new Blob([svg(f)], { type: 'image/svg+xml' })); };
   async function put() {
     if (writing) finish();
     if (!d.items.length) return say('Draw something first.');
@@ -1183,8 +1206,10 @@ const Figures = (() => {
       if (!here()) return;
       const others = (x.papers || []).some(p => p !== paper);
       await belongs(x, paper);
-      if (root.querySelector(`img[data-figure="${CSS.escape(id)}"]`)?.dataset.at === String(x.rev)) continue;
-      if (others) ask_.push(x); else await Papers.put_drawn(await for_paper(x), true);
+      // Pictures made before 0.33 had clear edges. They are made again, without a question.
+      const is = root.querySelector(`img[data-figure="${CSS.escape(id)}"]`), same = is?.dataset.at === String(x.rev);
+      if (same && is.dataset.even) continue;
+      if (others && !same) ask_.push(x); else await Papers.put_drawn(await for_paper(x), true);
     } catch {}
     if (!ask_.length || !here() || document.querySelector('dialog[open]')) return;
     const names = ask_.map(x => `“${x.title}”`).join(', '), yes = await ask(ask_.length > 1 ? 'Update the figures in this paper?' : 'Update the figure in this paper?', `${names} also stands in another paper, and was changed since. This paper still shows it as it was.`, 'Update', 'Keep as it is');
@@ -1288,6 +1313,6 @@ const Figures = (() => {
   }
   $('p-draw').onclick = () => open();
   addEventListener('blur', () => { if (d) save(); });
-  return { open, shut, shelf, refolder, renew, pdfs, svg, png, checks, ready, get doc() { return d; } };
+  return { open, shut, shelf, give, sight, refolder, renew, pdfs, svg, png, checks, ready, get doc() { return d; } };
 })();
 window.Figures = Figures;

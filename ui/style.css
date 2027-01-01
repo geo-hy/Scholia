@@ -432,3 +432,4 @@ html:lang(zh-CN) #p-page .refs.blank::after{content:"文稿中引用的文献会
 @media print{#p-fill{display:none}}
 .said_{box-sizing:border-box;user-select:text;-webkit-user-select:text;cursor:text}.said_::selection{background:rgba(79,97,104,.28)}
 #nav #users .acct{box-sizing:border-box;width:var(--tag,40px);min-width:0;padding-inline:4px}#nav #new-one{margin-inline:0}
+#menu .sight_{flex:none;margin-right:10px;width:56px;height:38px;object-fit:contain;border:1px solid var(--line);border-radius:5px;background:#fff}

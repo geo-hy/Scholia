@@ -4802,7 +4802,7 @@ const Papers = (() => {
       spot_drawn = null;
       all = [insertBlock(`<figure><img alt="">${caption('figure', 'Describe the figure.')}</figure>`).querySelector('img')];
     } else if (!quiet) mark(true);
-    for (const i of all) { i.src = src; i.alt = x.title; i.dataset.figure = x.id; i.dataset.at = x.at; delete i.dataset.xml;
+    for (const i of all) { i.src = src; i.alt = x.title; i.dataset.figure = x.id; i.dataset.at = x.at; i.dataset.even = '1'; delete i.dataset.xml;
       // A width that was chosen in the paper stays.
       const own = old.length && i.style.width && i.style.width !== (i.dataset.wide || wide);
       if (!own) i.style.width = wide;
@@ -4838,12 +4838,42 @@ const Papers = (() => {
       if (wide) i.style.width = `${wide}px`;
       i.style.height = '';
       for (const k of ['height', 'width']) i.removeAttribute(k);
-      for (const k of ['figure', 'at', 'xml']) delete i.dataset[k];
+      for (const k of ['figure', 'at', 'even', 'wide', 'xml']) delete i.dataset[k];
       i.src = src;
       await i.decode?.().catch(() => {});
       touched(); count_();
       say('The picture is replaced. Its number, caption and width stayed. ⌘Z brings the old one back.');
     } catch (e) { say(String(e), true); }
+  }
+  // A figure of Write & Draw takes the place of a picture. Later changes to it come into the paper too.
+  async function swap_drawn(i, at) {
+    const here = doc.folder || '', list = (await invoke('papers_list', { kind: 'drawings' })).filter(x => x.id !== i.dataset.figure).sort((a, b) => ((b.folder || '') === here) - ((a.folder || '') === here) || (b.changed || 0) - (a.changed || 0));
+    if (!list.length) return say('There are no other figures in Write & Draw yet.');
+    menu(at, 'Replace it with', list.map(x => ['=' + x.id, x.title, x.temp ? 'Temporary' : x.folder || 'No project']), '', async k => {
+      try {
+        const x = await Figures.give(k.slice(1)), src = await keepPicture(x.data), wide = i.offsetWidth;
+        if (!i.isConnected) return;
+        mark(true);
+        if (wide) i.style.width = `${wide}px`;
+        i.style.height = '';
+        for (const k of ['height', 'width']) i.removeAttribute(k);
+        delete i.dataset.xml; delete i.dataset.wide;
+        i.src = src; i.alt = x.title;
+        Object.assign(i.dataset, { figure: x.id, at: x.at, even: '1' });
+        await i.decode?.().catch(() => {});
+        touched(); count_();
+        say('The picture is replaced. Its number, caption and width stayed. ⌘Z brings the old one back.');
+      } catch (e) { say(String(e.message || e), true); }
+    });
+    // A small view of each figure, as they come.
+    const box = $('menu');
+    for (const [n, b] of [...box.querySelectorAll('button')].entries()) {
+      const v = el('img', 'sight_');
+      v.alt = '';
+      b.prepend(v);
+      Figures.sight(list[n].id).then(u => { v.onload = v.onerror = () => URL.revokeObjectURL(u); v.src = u; }, () => {});
+    }
+    place_at(box, at);
   }
   const swap_pick = i => { swap_of = i; place = 'swap'; $('p-pick').multiple = false; $('p-pick').accept = 'image/*'; $('p-pick').click(); };
   const choose_pic = i => { page_.focus({ preventScroll: true }); const r = document.createRange(); r.selectNode(i); const s = getSelection(); s.removeAllRanges(); s.addRange(r); caret = r.cloneRange(); };
@@ -4853,8 +4883,9 @@ const Papers = (() => {
     e.preventDefault();
     choose_pic(i);
     const at = { getBoundingClientRect: () => new DOMRect(e.clientX, e.clientY, 1, 1), closest: () => null, focus: () => page_.focus({ preventScroll: true }), dataset: {} };
-    menu(at, '', [['swap', 'Replace the picture…', 'Number, caption and width stay'], ...(i.dataset.figure && !WEB ? [['draw', 'Edit the drawing']] : []), null, ['copy_', 'Copy'], ['gone', 'Delete']], '', k => setTimeout(() => {
+    menu(at, '', [['swap', WEB ? 'Replace the picture…' : 'Replace with a file…', 'Number, caption and width stay'], ...(WEB ? [] : [['drawn', 'Replace with your own figure…', 'One from Write & Draw']]), ...(i.dataset.figure && !WEB ? [['draw', 'Edit the drawing']] : []), null, ['copy_', 'Copy'], ['gone', 'Delete']], '', k => setTimeout(() => {
       if (k === 'swap') return swap_pick(i);
+      if (k === 'drawn') return swap_drawn(i, at);
       if (k === 'draw') return Figures.open(i.dataset.figure);
       choose_pic(i);
       document.execCommand(k === 'gone' ? 'delete' : 'copy');

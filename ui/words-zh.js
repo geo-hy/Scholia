@@ -393,6 +393,12 @@ until {} ⇒ 直到 {}
 Just now ⇒ 刚刚
 Saving… ⇒ 正在保存…
 Copied ⇒ 已复制
+Replace with a file… ⇒ 用文件替换…
+Replace with your own figure… ⇒ 换成自己画的图…
+One from Write & Draw ⇒ 从“写作与绘图”中选择
+Replace it with ⇒ 替换为
+No project ⇒ 未归入项目
+There are no other figures in Write & Draw yet. ⇒ “写作与绘图”中还没有其他图。
 ## 通讯录、合作圈与搜索
 Search by name or address ⇒ 按名字或邮箱搜索
 Search contacts ⇒ 搜索通讯录
