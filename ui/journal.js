@@ -17,7 +17,7 @@ const JOURNAL = (() => {
   const ENDS = new Set(['points', 'plain', 'inclusion']);
   // Parts that are only for papers that have them.
   const MAYBE = new Set(['tables', 'legends', 'extended', 'inclusion']);
-  const NUMBER = /^\s*\d+(\.\d+)*\.?\s+/;
+  const NUMBER = /^\s*\d{1,2}(\.\d{1,2})*\.?\s+/;
   const bare = s => s.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim().replace(/\s*[:.]$/, '').toLowerCase();
   const key = s => SORTS.find(([, r]) => r.test(bare(s)) || r.test(bare(s.replace(NUMBER, ''))))?.[0] || '';
   const said = e => { if (!e.querySelector('del,.remark')) return e.textContent; const c = e.cloneNode(true); c.querySelectorAll('del,.remark').forEach(x => x.remove()); return c.textContent; };
@@ -82,6 +82,7 @@ const JOURNAL = (() => {
   function build(kids, rows, o) {
     const src = parts(kids, o.guess !== false), t = places(rows), list = [], note = { left: [], ends: [], fresh: [], also: [], out: [], bare: [] };
     const heads = src.out.filter(s => s.head).map(s => s.name), typed = heads.filter(h => NUMBER.test(h)).length > Math.max(1, heads.length / 3);
+    const headings_ = kids.filter(e => /^H[2-4]$/.test(e.tagName)), real = NUMBERS.headed(headings_.map(e => [e.tagName, said(e)])), counted = new Set(headings_.filter((_, i) => real[i]));
     const el_ = (tag, cls) => { const e = document.createElement(tag); if (cls) e.className = cls; return e; };
     const made = r => { const d = document.createElement('template'); d.innerHTML = o.row(r); return d.content.firstElementChild; };
     // What an old style said is gone. Centered pieces, and marks of a tracked change at the end of a paragraph, stay.
@@ -107,9 +108,10 @@ const JOURNAL = (() => {
     }
     const cut = e => { const b = lead_of(e); if (b) { b.remove(); const n = e.firstChild; if (n?.nodeType === 3) n.data = n.data.replace(/^\s+/, ''); if (!e.firstChild) e.append(el_('br')); } return e; };
     function head(e, tag, style, plain, name) {
+      const no = counted.has(e);
       e = calm(runs(retag(e, tag)));
       if (name && bare(said(e)) !== bare(name) && !e.querySelector('ins,del,.remark,.raw')) e.textContent = name;
-      else if (typed) { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT).nextNode(); if (w) w.data = w.data.replace(NUMBER, ''); }
+      else if (typed && no) { const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT).nextNode(); if (w) w.data = w.data.replace(NUMBER, ''); }
       e.classList.toggle('plain', !!plain);
       if (!e.className) e.removeAttribute('class');
       return wear(e, style, true);

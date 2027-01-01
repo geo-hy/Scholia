@@ -2,6 +2,15 @@
 
 Newest first. The date is the day the version was made.
 
+## 2026-12-31, version 0.28.5: cut and paste keep citations and equations, and five fixes that protect your text
+
+- Write: a piece of a paper that you cut or copy and paste keeps its citations, equations, figures, tables, lists, bold and italics, also in another paper. Text from other programs still takes the look of your template.
+- Several paragraphs pasted into the middle of a paragraph stay in order, also from Windows programs.
+- A year or an amount at the start of a heading, as in "2018 heatwave", stays with its heading when you move sections or change the template.
+- A paper is saved at least every ten seconds while you type without a pause.
+- A click on the paper that is already open keeps what you just typed.
+- In Suggesting, Enter on selected text marks the text as deleted. Before, it was gone without a mark.
+
 ## 2026-12-31, version 0.28.4: equations from Word can be edited
 
 - Write: a click on an equation from a Word file shows its LaTeX, ready to change. Before, the box was empty and the equation had to be typed again. An equation that you only look at stays exactly as Word wrote it.

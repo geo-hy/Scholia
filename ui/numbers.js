@@ -23,6 +23,13 @@ const NUMBERS = (() => {
     }
     n.insertData(o, s);
   }
+  // Which headings begin with a number of their own. "2018 heatwave" and "3 lakes" do not. `list` has the level and the words of each.
+  const HEADED = /^(\s*)(\d{1,2}(?:\.\d{1,2})*)(?=\.?\s+\S)/;
+  function headed(list) {
+    const last = s => +s.match(/^\s*(?:\d+\.)*(\d+)/)[1], out = list.map(([, s]) => HEADED.test(s)), level = {};
+    list.forEach(([l, s], i) => { if (out[i]) (level[l] ??= []).push(last(s)); });
+    return list.map(([l, s], i) => out[i] && level[l].includes(1) && last(s) <= 2 * level[l].length + 1);
+  }
   const KIND = w => /^t/i.test(w) ? 'tab' : /^e/i.test(w) ? 'eq' : 'fig';
   const SERIES = (pre, s) => /^ext/i.test(pre || '') ? 'E' : pre || s ? 'S' : '';
   const CAPTION = /^\s*(Supplementary\s+|Supporting\s+|Extended\s+Data\s+)?(Fig(?:ure)?|Table)(\.?)\s*(S)?\s*(\d+)/i;
@@ -127,5 +134,5 @@ const NUMBERS = (() => {
     }
     return n;
   }
-  return { words, custom, put, items, names, set, rename, key, caption, read, range };
+  return { headed, HEADED, words, custom, put, items, names, set, rename, key, caption, read, range };
 })();

@@ -304,7 +304,7 @@ const Papers = (() => {
         $('vers').close();
         try { await invoke('version_back', { id: p.id, at }); if (p.shared) await put_paper(await invoke('paper_load', { kind: 'papers', id: p.id })); } catch (e) { return say(String(e), true); }
         await lists();
-        await openId(p.id);
+        await openId(p.id, true);
         say('This is the earlier version. The one before it is kept too.');
       };
       b.onclick = async () => { try { await invoke('version_forget', { id: p.id, at }); r.remove(); } catch (e) { say(String(e), true); } };
@@ -625,7 +625,7 @@ const Papers = (() => {
         const got = DOCX.read(files);
         map = JOURNAL.map_of(files);
         look_ = { ...(await imported({ name: t.title + '.docx', data: o.data })).look, tex: 'article' };
-        const heads = [...got.box.querySelectorAll('h2,h3')].map(h => [h.tagName.toLowerCase(), h.textContent.trim().replace(/^\d+(\.\d+)*\.?\s+/, '')]).filter(h => h[1]);
+        const heads = [...got.box.querySelectorAll('h2,h3')].map(h => [h.tagName.toLowerCase(), h.textContent.trim().replace(/^\d{1,2}(\.\d{1,2})*\.?\s+/, '')]).filter(h => h[1]);
         rows = heads.some(h => JOURNAL.key(h[1])) ? [['h1', map.h1, 'Title'], ...heads.filter(h => h[0] === 'h2' || JOURNAL.key(h[1])).flatMap(([l, h]) => [[l + (BACK.test(h) ? '.plain' : ''), map[l], '', h], /^references/i.test(h) ? ['refs'] : ['p', map.text, 'Text']])] : null;
       } else {
         look_ = { ...look(TEMPLATES.at(-1)), tex: 'own' };
@@ -750,11 +750,15 @@ const Papers = (() => {
     b.title = m.subject;
     b.onclick = async () => { if (await leave() === false) return; const row = !m.folder && view.rows.find(r => r.acct === m.acct && r.uid === m.uid); group = null; page = m.folder || 'inbox'; read(row || m); };
   }
-  async function openId(id) {
+  // The paper that is open stays as it is, with what was typed a moment ago. `again` reads it from the disk, for an earlier version.
+  async function here_already(id) { if (doc?.id !== id) return false; if (page === 'papers' && !Figures.doc) return true; await save(); return false; }
+  async function openId(id, again) {
+    if (!again && await here_already(id)) return true;
     try { return await show(await invoke('paper_load', { kind: 'papers', id })); } catch (e) { say(String(e), true); }
   }
   // Changes to a file from mail that were neither saved nor thrown away, for example because the app was closed.
   async function openWaiting(id) {
+    if (await here_already(id)) return true;
     try { if (await show(await invoke('paper_load', { kind: 'unsaved', id }), true) === false) return false; changedNow = true; } catch (e) { say(String(e), true); }
   }
 
@@ -1044,7 +1048,7 @@ const Papers = (() => {
         t.setAttribute('role', 'textbox');
         t.setAttribute('aria-label', `Note ${n}`);
         let first = true;
-        t.oninput = () => { if (first) mark(true); first = false; const w = t.textContent.replace(/\s+/g, ' ').trim(); c.title = c.dataset.text = w; dirty = changedNow = true; $('p-saved').textContent = ''; clearTimeout(saving_); saving_ = setTimeout(save, 1200); };
+        t.oninput = () => { if (first) mark(true); first = false; const w = t.textContent.replace(/\s+/g, ' ').trim(); c.title = c.dataset.text = w; dirty = changedNow = true; $('p-saved').textContent = ''; save_soon(); };
         t.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); t.blur(); } };
       } else if (!final_) t.title = 'Choose Editing at the top to change a note.';
       c.onclick = () => { p.scrollIntoView({ behavior: smooth(), block: 'center' }); flash_(p); };
@@ -1233,6 +1237,9 @@ const Papers = (() => {
   }
   let later_ = 0;
   let sending_ = 0;
+  // Saves in the next pause, and after ten seconds also when there is none.
+  let unsaved_at = 0;
+  function save_soon() { unsaved_at ||= Date.now(); clearTimeout(saving_); saving_ = setTimeout(save, Math.max(0, Math.min(1200, unsaved_at + 10000 - Date.now()))); }
   function touched() {
     dirty = changedNow = true;
     if (!composing) bare_();
@@ -1240,8 +1247,7 @@ const Papers = (() => {
     $('p-saved').textContent = loose_ ? 'Not saved' : '';
     tidy();
     if (doc.shared) { const w = wires.get(doc.shared); if (w) w.typed = Date.now(); clearTimeout(sending_); sending_ = setTimeout(() => wires.get(doc?.shared)?.flush(), 250); }
-    clearTimeout(saving_);
-    saving_ = setTimeout(save, 1200);
+    save_soon();
     clearTimeout(later_);
     later_ = setTimeout(settle_down, 500);
   }
@@ -1310,8 +1316,7 @@ const Papers = (() => {
       }
       if (to.size) {
         dirty = true;
-        clearTimeout(saving_);
-        saving_ = setTimeout(save, 1200);
+        save_soon();
         // A supplement tells the paper it belongs to, and the other way round.
         if (doc.main || BESIDE) told_numbers(to);
       }
@@ -1323,12 +1328,14 @@ const Papers = (() => {
   }
   // ---- Sections. In the outline a section can be moved among those of its level, with all that is in it. The numbers of sections, and the places that name them, follow.
   const heads_ = () => [...page_.children].filter(e => e.matches('h2,h3,h4'));
-  const typed_no = h => NUMBERS.read(h).text.match(/^(\s*)(\d+(?:\.\d+)*)(?=\.?\s+\S)/);
+  // The headings that begin with a number, and that number. A year or an amount at the start is part of the words.
+  const counted_ = () => { const l = heads_(), t = l.map(h => NUMBERS.read(h).text), is = NUMBERS.headed(l.map((h, i) => [h.tagName, t[i]])); return new Set(l.filter((_, i) => is[i])); };
+  const typed_no = (h, set) => set.has(h) && NUMBERS.read(h).text.match(NUMBERS.HEADED);
   // The number of each heading: written in it, or set by the look of the paper.
-  function section_nos() {
+  function section_nos(set = counted_()) {
     const out = new Map(), n = [0, 0, 0], auto = page_.classList.contains('numbered');
     for (const h of heads_()) {
-      const m = typed_no(h), k = h.tagName[1] - 2;
+      const m = typed_no(h, set), k = h.tagName[1] - 2;
       if (m) { out.set(h, m[2]); continue; }
       if (!auto || h.matches('h2.plain')) continue;
       n[k]++; n.fill(0, k + 1);
@@ -1382,14 +1389,14 @@ const Papers = (() => {
     if (from < 0 || final_ || at === from || at < 0 || at >= l.length) return false;
     mark(true);
     renumber();
-    const old = section_nos(), slots = l.filter(typed_no).map(x => typed_no(x)[2]), piece = section_of(h);
+    const set = counted_(), has = x => typed_no(x, set), old = section_nos(set), slots = l.filter(has).map(x => has(x)[2]), piece = section_of(h);
     if (at < from) l[at].before(...piece); else section_of(l[at]).at(-1).after(...piece);
     // Numbers that are written in the headings stay in their order, and take those below along.
-    level_of(h).filter(typed_no).forEach((x, i) => {
-      const was = typed_no(x)[2], now = slots[i];
-      if (was !== now) for (const y of section_of(x).filter(y => y.matches('h2,h3,h4'))) { const m = typed_no(y); if (m && (m[2] === was || m[2].startsWith(was + '.'))) NUMBERS.put(NUMBERS.read(y), m[1].length, m[1].length + m[2].length, now + m[2].slice(was.length)); }
+    level_of(h).filter(has).forEach((x, i) => {
+      const was = has(x)[2], now = slots[i];
+      if (was !== now) for (const y of section_of(x).filter(y => y.matches('h2,h3,h4'))) { const m = has(y); if (m && (m[2] === was || m[2].startsWith(was + '.'))) NUMBERS.put(NUMBERS.read(y), m[1].length, m[1].length + m[2].length, now + m[2].slice(was.length)); }
     });
-    const now = section_nos(), to = new Map();
+    const now = section_nos(set), to = new Map();
     // A number that two headings have says nothing.
     const twice = [...old.values()].filter((n, i, a) => a.indexOf(n) !== i);
     for (const [x, n] of old) if (now.get(x) && now.get(x) !== n && !twice.includes(n)) to.set(n, now.get(x));
@@ -1401,9 +1408,9 @@ const Papers = (() => {
     return true;
   }
   function outline_(box) {
-    const nos = section_nos(), rows = [], can = !final_ && page_.isContentEditable;
+    const set = counted_(), nos = section_nos(set), rows = [], can = !final_ && page_.isContentEditable;
     for (const h of page_.querySelectorAll('h1,h2,h3,h4')) {
-      const b = el('button', 'line-to ' + h.tagName.toLowerCase()), n = !typed_no(h) && nos.get(h);
+      const b = el('button', 'line-to ' + h.tagName.toLowerCase()), n = !typed_no(h, set) && nos.get(h);
       b.type = 'button';
       if (n) b.append(el('span', 'no_', n));
       const name_ = text_(h).trim();
@@ -1906,7 +1913,7 @@ const Papers = (() => {
         const m = held.get(d); is.h === null ? m.delete(b) : m.set(b, { h: is.h, p: is.p }); stale_.add(d);
       },
       shown: set => {
-        if (doc && set.has(doc.id)) { tidy(); dirty = true; clearTimeout(saving_); saving_ = setTimeout(save, 1200); clearTimeout(later_); later_ = setTimeout(settle_down, 700); clearTimeout(w.panel); w.panel = setTimeout(() => { if (doc) { format(); panel(); feet_(); } }, 900); count_(); }
+        if (doc && set.has(doc.id)) { tidy(); dirty = true; save_soon(); clearTimeout(later_); later_ = setTimeout(settle_down, 700); clearTimeout(w.panel); w.panel = setTimeout(() => { if (doc) { format(); panel(); feet_(); } }, 900); count_(); }
         keep_share(f);
       },
       kept: () => { keep_share(f); give_(f); shown_state(); },
@@ -2113,6 +2120,7 @@ const Papers = (() => {
   }
   async function save() {
     clearTimeout(saving_);
+    unsaved_at = 0;
     if (!doc || !dirty) return;
     const d = doc;
     adopt_();
@@ -2519,7 +2527,7 @@ const Papers = (() => {
     if (pin.isConnected) { s.collapse(pin, back ? 0 : 1); } else if (n.isConnected) s.collapse(n, Math.min(o, n.nodeType === 3 ? n.length : n.childNodes.length));
     return true;
   }
-  const cut_ = () => { const s = getSelection(); if (s.isCollapsed) return; const r = s.getRangeAt(0).cloneRange(); strike_(r); s.collapse(r.endContainer, r.endOffset); };
+  const cut_ = () => { const s = getSelection(); if (s.isCollapsed) return; const r = s.getRangeAt(0).cloneRange(); strike_(r); s.collapse(r.endContainer, r.endOffset); const d = (s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode).closest('del'); if (d && page_.contains(d)) { const t = document.createTextNode('\u200b'); d.after(t); s.collapse(t, 1); } };
   page_.addEventListener('beforeinput', e => {
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
     if (e.inputType === 'historyRedo') { e.preventDefault(); return step(ahead, past); }
@@ -2527,6 +2535,8 @@ const Papers = (() => {
     pic_in = /^delete/.test(e.inputType) && getSelection().rangeCount && !!blockAt()?.querySelector('img');
     if (!(doc.track || doc.pen) || e.isComposing || composing) return;
     if (doc.track && /^delete/.test(e.inputType) && !/Composition/.test(e.inputType)) { if (erase(e)) { e.preventDefault(); touched(); } return; }
+    // Enter in place of selected text: the text is marked as deleted, then the line is broken.
+    if (doc.track && /^insert(Paragraph|LineBreak)$/.test(e.inputType) && !getSelection().isCollapsed) { e.preventDefault(); cut_(); document.execCommand(e.inputType); past.pop(); return; }
     if (/^insert(Text|ReplacementText)$/.test(e.inputType)) {
       const text = e.data ?? e.dataTransfer?.getData('text/plain'), s = getSelection(), t = e.inputType === 'insertReplacementText' && e.getTargetRanges?.()[0];
       if (t) s.setBaseAndExtent(t.startContainer, t.startOffset, t.endContainer, t.endOffset);
@@ -2826,28 +2836,139 @@ const Papers = (() => {
     e.preventDefault();
     const pic = [...e.clipboardData.files].find(f => f.type.startsWith('image/'));
     if (pic) { const old = pic_chosen(); return old ? swap_pic(old, pic) : figure(pic); }
-    const html = e.clipboardData.getData('text/html'), plain = e.clipboardData.getData('text/plain');
-    let out = safe(plain).split(/\n{2,}/).map(p => p.replace(/\n/g, ' '));
-    if (html) {
-      const d = new DOMParser().parseFromString(html, 'text/html'), blocks = [...d.body.querySelectorAll('p,li,h1,h2,h3,h4,td')].filter(b => !b.querySelector('p,li'));
-      const line_ = n => [...n.childNodes].map(c => c.nodeType === 3 ? safe(c.data.replace(/\s+/g, ' ')) : c.nodeType !== 1 || /^(STYLE|SCRIPT)$/.test(c.tagName) ? '' : (t => t ? `<${t}>${line_(c)}</${t}>` : line_(c))({ SUP: 'sup', SUB: 'sub' }[c.tagName])).join('');
-      if (blocks.length) out = blocks.map(line_); else out = [line_(d.body)];
+    const html = e.clipboardData.getData('text/html'), plain = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+    // A piece of a paper comes back as it was, with its citations, equations, figures and look.
+    const piece = board_().copied_piece, same = piece && html.match(/data-scholia="([\w-]+)"/)?.[1] === piece.token;
+    let list = same ? piece_(piece) : null;
+    if (!same) {
+      let out = safe(plain).split(/\n{2,}/).map(p => p.replace(/\n/g, ' '));
+      if (html) {
+        const d = new DOMParser().parseFromString(html, 'text/html'), blocks = [...d.body.querySelectorAll('p,li,h1,h2,h3,h4,td')].filter(b => !b.querySelector('p,li'));
+        const line_ = n => [...n.childNodes].map(c => c.nodeType === 3 ? safe(c.data.replace(/\s+/g, ' ')) : c.nodeType !== 1 || /^(STYLE|SCRIPT)$/.test(c.tagName) ? '' : (t => t ? `<${t}>${line_(c)}</${t}>` : line_(c))({ SUP: 'sup', SUB: 'sub' }[c.tagName])).join('');
+        if (blocks.length) out = blocks.map(line_); else out = [line_(d.body)];
+      }
+      list = out.filter(s => s.trim()).map(s => { const p = el('p'); p.innerHTML = s; p.loose = true; return p; });
     }
-    out = out.filter(s => s.trim());
-    if (!out.length) return;
+    if (!list.length) return;
     mark(true);
     const s = getSelection();
-    if (doc.track) { if (!s.isCollapsed) { const r = s.getRangeAt(0).cloneRange(); strike_(r); s.collapse(r.endContainer, r.endOffset); } const w = h => { const i = fresh('ins'); i.innerHTML = h; return i.outerHTML; }; out = out.map(w); }
-    if (out.length === 1) place_(out[0]);
-    else {
-      place_(out[0]);
-      let at = blockAt();
-      const like = at.matches('p') && !at.dataset.hint ? at : null;
-      for (const h of out.slice(1)) { const p = like ? like.cloneNode(false) : el('p'); p.innerHTML = h; at.after(p); at = p; }
-      getSelection().collapse(at, at.childNodes.length);
-    }
+    if (doc.track) cut_(); else if (!s.isCollapsed) { document.execCommand('delete'); past.length > 1 && (stamp = Date.now()); }
+    lay_in(list);
+    if (same) { DOCX.signs(page_); marks(); }
     touched();
+    if (same) { renumber(); panel(); }
   });
+  // ---- Pieces of a paper on the clipboard. Other programs get the text with its simple look. Scholia keeps the piece itself, also for the paper beside this one.
+  const board_ = () => BESIDE ? parent : window, TEXTY = 'p,h1,h2,h3,h4';
+  function copy_out(e, cut) {
+    const s = getSelection();
+    if (!doc || !s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode) || !page_.contains(s.focusNode) || cut && final_) return;
+    const r = s.getRangeAt(0).cloneRange(), up = n => n.nodeType === 3 ? n.parentElement : n, solid = n => { const f = up(n).closest('.raw,.cite,.eq'); return f && page_.contains(f) ? f : null; };
+    const a = solid(r.startContainer), z = solid(r.endContainer);
+    if (a) r.setStartBefore(a);
+    if (z) r.setEndAfter(z);
+    const box = el('div');
+    let part = r.cloneContents();
+    if (part.childNodes.length === 1 && part.firstChild.tagName === 'IMG') return;
+    for (let n = up(r.commonAncestorContainer); n && n !== page_ && (n.matches('ul,ol') || !n.matches(PART + ',td,th,tr,tbody,thead')); n = n.parentElement) { const w = n.cloneNode(false); w.append(part); part = w; }
+    box.append(part);
+    box.querySelectorAll('del').forEach(d => d.remove());
+    box.querySelectorAll('ins').forEach(i => i.replaceWith(...i.childNodes));
+    const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let n; (n = words.nextNode());) if (n.data.includes('\u200b')) n.data = n.data.replace(/\u200b/g, '');
+    const token = crypto.randomUUID(), refs = {};
+    for (const c of box.querySelectorAll('.cite')) for (const k of (c.dataset.keys || '').split(' ')) if (doc.refs?.[k]) refs[k] = doc.refs[k];
+    board_().copied_piece = JSON.parse(JSON.stringify({ token, html: box.innerHTML, refs, from: doc.id }));
+    box.querySelectorAll('.raw:not(.seen),.remark,img[src^="blob:"],annotation').forEach(x => x.remove());
+    for (const x of box.querySelectorAll('*')) for (const k in x.dataset) delete x.dataset[k];
+    const out = el('div'), look = getComputedStyle(page_);
+    out.dataset.scholia = token;
+    out.style.fontFamily = look.fontFamily; out.style.fontSize = look.fontSize;
+    out.append(...box.childNodes);
+    e.preventDefault();
+    e.clipboardData.setData('text/html', out.outerHTML);
+    e.clipboardData.setData('text/plain', s.toString().replace(/\u200b/g, ''));
+    if (!cut) return;
+    mark(true);
+    if (doc.track) { s.removeAllRanges(); s.addRange(r); cut_(); } else document.execCommand('delete');
+    touched();
+  }
+  page_.addEventListener('copy', e => copy_out(e, false));
+  page_.addEventListener('cut', e => copy_out(e, true));
+  // The blocks of a piece, ready for this paper.
+  function piece_(c) {
+    const box = el('div'), own = c.from === doc.id, out = [];
+    box.innerHTML = clean(c.html);
+    // Comments, notes and other parts that the file knows by a number can stand only once, and only in their own paper.
+    const all = [...page_.querySelectorAll('.raw')], there = new Set(all.filter(x => /comment/.test(x.dataset.xml) || !x.closest('del')).map(x => x.dataset.xml));
+    const raws = [...box.querySelectorAll('.raw:not(.brk)')], xml = x => x.dataset.xml || '', field = raws.filter(x => /fldChar|instrText/.test(xml(x))), n_ = k => field.filter(x => xml(x).includes(`"${k}"`)).length;
+    let notes = 0;
+    for (const x of raws) if (field.includes(x) ? !own || n_('begin') !== n_('end') : /w:id=|r:(id|embed|link)=/.test(xml(x)) && (!own || there.has(xml(x)))) { if (/(foot|end)noteReference/.test(xml(x))) notes++; x.remove(); }
+    if (notes) say('The footnotes stay with the original text. They are not in the copy.');
+    if (!own) {
+      for (const x of box.querySelectorAll('[data-ppr],[data-rpr],[data-tpr],[data-cpr],img[data-xml]')) { const rev = x.matches('.rev'); for (const k of ['ppr', 'tpr', 'cpr', ...(rev ? [] : ['rpr']), ...(x.tagName === 'IMG' ? ['xml'] : [])]) delete x.dataset[k]; if (x.matches('p,h1,h2,h3,h4,li')) x.removeAttribute('style'); }
+      for (const x of box.querySelectorAll('span:not([class])')) x.replaceWith(...x.childNodes);
+    }
+    for (const x of box.querySelectorAll('.cite')) {
+      const keys = (x.dataset.keys || '').split(' ');
+      if (keys.every(k => doc.refs?.[k] || c.refs[k])) { doc.refs ||= {}; for (const k of keys) doc.refs[k] ||= c.refs[k]; } else x.replaceWith(x.textContent);
+    }
+    if (page_.querySelector('.refs')) box.querySelectorAll('.refs').forEach(x => x.remove());
+    const titled = page_.querySelector('h1')?.textContent.replace(/\u200b/g, '').trim();
+    let line = null;
+    const walk = n => {
+      for (const x of [...n.childNodes]) {
+        if (x.nodeType === 3 && !x.data.trim() && !line) continue;
+        if (x.nodeType !== 1 || !x.matches(PART + ',td,th,tr,tbody,thead,colgroup,div')) { if (!line) { line = el('p'); line.loose = true; out.push(line); } line.append(x); continue; }
+        line = null;
+        if (x.matches('h1') && titled) { const p = el('p'); p.append(...x.childNodes); out.push(p); } else if (x.matches('figcaption')) { const p = el('p'); p.append(...x.childNodes); p.loose = true; out.push(p); } else if (x.matches('p,h1,h2,h3,h4,ul,ol,table,figure,.refs')) out.push(x); else walk(x);
+        line = null;
+      }
+    };
+    walk(box);
+    // The number of a caption belongs to its figure. Elsewhere it is plain text.
+    for (const b of out) if (!b.matches('figure')) b.querySelectorAll('.num').forEach(x => { if (!x.closest('figcaption')) x.replaceWith(...x.childNodes); });
+    return out.filter(b => b.textContent.trim() || b.querySelector('img,.brk,.eq') || b.matches('table,figure'));
+  }
+  const empty_ = b => !b.textContent.replace(/\u200b/g, '').trim() && !b.querySelector('img,.eq,.cite,.raw');
+  // Puts blocks at the caret. The first goes on in the line, and what stood after the caret comes after the last.
+  function lay_in(list) {
+    const s = getSelection(), at = s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode, held = at.closest('td,th,li,figcaption'), own = doc.track && at.closest(mineTag('ins'));
+    if (doc.track) {
+      const wrap = b => { let i = null; for (const x of [...b.childNodes]) { if (x.nodeType === 1 && x.matches(PART + ',tr,tbody,thead,colgroup,td,th')) { i = null; wrap(x); continue; } if (x.nodeType === 3 && !x.data.trim() && /^(UL|OL|TABLE|TBODY|THEAD|TR|FIGURE)$/.test(b.tagName)) continue; if (b.tagName === 'FIGURE') continue; if (!i) { i = fresh('ins'); x.before(i); } i.append(x); } };
+      if (!(own && list.length === 1 && list[0].matches(TEXTY))) list.forEach(b => b.matches('.refs,figure') || wrap(b));
+    }
+    // A title goes to the empty title of the paper.
+    const title = page_.querySelector('h1');
+    if (list[0].matches('h1') && title && empty_(title)) { title.replaceChildren(...list.shift().childNodes); if (!list.length) { s.collapse(title, title.childNodes.length); return; } if (title.contains(s.anchorNode) || !s.rangeCount) s.collapse(title, title.childNodes.length); }
+    let b = blockAt();
+    const like = b.matches('p') && !b.dataset.hint ? b.cloneNode(false) : el('p'), one = list.length === 1 && list[0].matches(TEXTY);
+    like.removeAttribute('id');
+    const dressed = x => { if (!x.loose) return x; const p = like.cloneNode(false); p.append(...x.childNodes); return p; };
+    if (one || held) {
+      const first = list[0].matches(TEXTY) ? list.shift() : null;
+      // A heading that fills an empty line stays a heading.
+      if (first && !held && /^H/.test(first.tagName) && empty_(b) && b.matches('p')) { b.replaceWith(first); s.collapse(first, first.childNodes.length); return; }
+      if (first) place_(first.innerHTML);
+      for (const x of list) { const y = dressed(x); b.after(y); b = y; }
+      if (list.length) s.collapse(b, b.childNodes.length);
+      return;
+    }
+    const rest = document.createRange(), tail = b.cloneNode(false), blank = empty_(b);
+    rest.setStart(s.anchorNode, s.anchorOffset);
+    rest.setEnd(b, b.childNodes.length);
+    if (b.matches('figure,table,ul,ol,.refs')) { /* the blocks follow it */ } else { tail.append(rest.extractContents()); tail.removeAttribute('id'); }
+    if (!blank && list[0].matches('p')) { const x = list.shift(); s.collapse(b, b.childNodes.length); place_(x.innerHTML); }
+    const head = b;
+    for (const x of list) { const y = dressed(x); b.after(y); b = y; }
+    if (head !== b && empty_(head) && head.matches('p')) head.remove();
+    if (!empty_(tail)) {
+      if (b.matches('p')) { const n = b.childNodes.length; b.append(...tail.childNodes); s.collapse(b, n); return; }
+      b.after(tail); s.collapse(tail, 0); return;
+    }
+    if (b.matches('table,figure') && !b.nextElementSibling) { const p = el('p'); p.append(el('br')); b.after(p); }
+    b.matches('table,figure') ? s.collapse(b.nextElementSibling, 0) : s.collapse(b, b.childNodes.length);
+  }
   function place_(html) {
     const s = getSelection(), r = s.getRangeAt(0), f = r.createContextualFragment(html), last = f.lastChild;
     r.deleteContents();

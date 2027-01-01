@@ -1643,4 +1643,5 @@ Later ⇒ 稍后
 Improve wording and clarity ⇒ 润色措辞与表达
 AI refine ⇒ AI 润色
 Show AI refine ⇒ 显示 AI 润色
+The footnotes stay with the original text. They are not in the copy. ⇒ 脚注留在原文处，复制的内容里不含脚注。
 `;
