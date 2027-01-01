@@ -87,7 +87,9 @@ const SOLICITING: &[&str] = &["call for", "submit your", "special issue", "publi
 const CODE: &[&str] = &["verification code", "security code", "sign-in code", "login code", "one-time code", "one-time pass", "one-time pin", "one-time link", "passcode", "access code", "confirmation code", "authentication code", "verification pin", "verify your email", "verify your device", "verify your identity", "verify your account", "verify your login", "verify your sign", "verify your phone", "verify your new", "confirm your email", "验证码", "校验码", "动态码", "验证您的", "認証コード", "인증번호"];
 /// Said next to a code when the subject does not call it one, as in "Do not share: 1234".
 const SECRET: &[&str] = &["do not share", "don't share", "don’t share", "请勿分享", "请勿泄露", "请勿转发", "切勿分享", "切勿泄露"];
-const SECURITY: &[&str] = &["security alert", "new sign-in", "new sign in", "new login", "sign in alert", "suspicious", "added to your account", "password was", "password has", "password reset", "reset your password", "安全提醒", "安全警报"];
+const SECURITY: &[&str] = &["security alert", "new sign-in", "new sign in", "new login", "sign in alert", "suspicious", "added to your account", "password was", "password has", "password reset", "reset your password", "安全提醒", "安全警报", "登录提醒", "登录通知", "登录安全", "新设备登录", "异地登录", "异常登录", "账号安全", "帐号安全", "账户安全", "重置密码", "密码重置", "密码已"];
+/// The mail service itself writes from here: on signing in, on the account, and to welcome its new users.
+const SERVICE: &[&str] = &["service.netease.com"];
 const TRIP_NOW: &[&str] = &["boarding", "check in for", "check-in for", "time to check in", "seat change", "gate change", "travel advisory", "登机", "值机"];
 const TRIP: &[&str] = &["booking confirmation", "reservation confirmed", "reservation confirmation", "your reservation", "itinerary", "your flight", "flight cancel", "flight delay", "航班", "行程", "预订确认"];
 const RECEIPT: &[&str] = &["receipt", "trip with uber", "order confirm", "your order", "order has been received", "收据", "領収書"];
@@ -187,6 +189,8 @@ pub fn kind(m: &Msg, known: bool) -> Kind {
         Kind::Security
     } else if has(&m.excerpt.to_lowercase(), &["security incident", "data breach", "unauthorized access"]) {
         Kind::Security
+    } else if SERVICE.contains(&domain) && !has(&s, ACCOUNT) {
+        Kind::Security
     } else if has(domain, SCHOLARLY) {
         Kind::Research
     } else if has(&s, TRIP) || has(&s, TRIP_NOW) {
@@ -234,6 +238,9 @@ pub fn place(m: &Msg, rule: Option<Rule>, known: bool, now: i64) -> Place {
     }
     if security(&s) {
         return Notice;
+    }
+    if SERVICE.contains(&domain.as_str()) {
+        return if has(&s, &["诚邀评价", "问卷", "调研", "满意度"]) { Aside("Survey") } else { Notice };
     }
     if has(&s, TRIP_NOW) {
         return if age > 2 * DAY { Aside("Past trip update") } else { Notice };
@@ -288,6 +295,19 @@ mod tests {
     }
     fn go(x: &Msg) -> Place {
         place(x, None, false, NOW)
+    }
+
+    #[test]
+    fn the_mail_service_is_not_a_person() {
+        for (addr, subject) in [("safe@service.netease.com", "新设备登录提醒"), ("member@service.netease.com", "登录安全，也能按你的习惯来"), ("club@service.netease.com", "邮件办公，如此轻松！欢迎来到网易邮箱！"), ("it@uni.example", "您的账号在异地登录")] {
+            let x = Msg { excerpt: "请确认是否本人操作？".into(), ..m(addr, subject) };
+            assert_eq!(kind(&x, false), Kind::Security, "{subject}");
+            assert_eq!(go(&x), Notice, "{subject}");
+        }
+        assert_eq!(go(&m("club@service.netease.com", "【诚邀评价】1分钟聊聊您最近的邮箱使用体验")), Aside("Survey"));
+        // A friend with a 163 address stays a person.
+        assert_eq!(kind(&m("friend@163.com", "周末的安排"), false), Kind::People);
+        assert_eq!(kind(&m("friend@163.com", "登录安全的论文"), true), Kind::People);
     }
 
     #[test]

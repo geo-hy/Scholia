@@ -1,3 +1,10 @@
+// The facts of a cited work as an object. Zotero may send them as text that holds a list of one, and versions before 0.32 kept and wrote them that way.
+const work_of = w => {
+  if (w && typeof w === 'object' && !Array.isArray(w) && typeof w[0] === 'string' && typeof w[1] === 'string') w = Object.keys(w).filter(k => /^\d+$/.test(k)).sort((a, b) => a - b).map(k => w[k]).join('');
+  if (typeof w === 'string') try { w = JSON.parse(w); } catch { return undefined; }
+  if (w?.items) w = w.items;
+  return Array.isArray(w) ? w[0] : w || undefined;
+};
 // Word documents: read into the editor's HTML, and written back. Whatever the editor cannot show stays in the
 // HTML as raw XML (data-xml, data-ppr, data-rpr) and goes back unchanged, so a co-author's file keeps its look.
 const DOCX = (() => {
@@ -323,6 +330,7 @@ const DOCX = (() => {
       try { j = JSON.parse(code.slice(at, code.lastIndexOf('}') + 1)); } catch { return null; }
       const keys = (j.citationItems || []).map(c => {
         const uri = (c.uris || c.uri || [])[0] || '', key = uri.split('/').pop() || 'item' + (c.id ?? Math.random().toString(36).slice(2));
+        if (c.itemData) c.itemData = work_of(c.itemData);
         refs[key] = { ...refs[key], csl: { ...c.itemData, id: key }, uri };
         return key;
       });

@@ -426,3 +426,9 @@ html:lang(zh-CN) #p-page .refs.blank::after{content:"文稿中引用的文献会
 #newer .links{align-items:center;flex-wrap:nowrap;margin-top:12px}#newer .links p{flex:1;min-width:0;margin:0;line-height:1.35;text-wrap:balance}#newer .links button{flex:none}
 .saved_{display:inline-flex;flex-direction:column;align-items:flex-end;line-height:1.25;min-width:58px;font-variant-numeric:tabular-nums}.saved_ time{font-size:11px;color:var(--muted,#7A7872)}.saved_ time:empty{display:none}
 .tpl-head label{width:auto}
+/* What is selected, in one color. Away from 100% WebKit leaves the room between two lines white, and the strips in #p-fill close it. */
+#p-page::selection,#p-page ::selection{background:#CFDADD}
+#p-fill{position:relative;height:0;margin:0 auto;pointer-events:none;user-select:none;-webkit-user-select:none}#p-fill i{position:absolute;background:#CFDADD}
+@media print{#p-fill{display:none}}
+.said_{box-sizing:border-box;user-select:text;-webkit-user-select:text;cursor:text}.said_::selection{background:rgba(79,97,104,.28)}
+#nav #users .acct{box-sizing:border-box;width:var(--tag,40px);min-width:0;padding-inline:4px}#nav #new-one{margin-inline:0}

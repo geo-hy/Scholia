@@ -1312,7 +1312,9 @@ function draw() {
   $('users').replaceChildren(...view.accounts.map(a => {
     const many = view.accounts.length > 1, line = el('div', 'user'), b = el('button', 'who-am'), n = el('span', 'short', called(a));
     n.title = a.alias ? `${a.alias} (${a.user})` : a.user;
-    b.append(mailbox(a.user), n);
+    const t = mailbox(a.user);
+    t.textContent = t.textContent.replace('Gmail', 'GM');
+    b.append(t, n);
     b.disabled = !many;
     if (many) { b.setAttribute('aria-pressed', only === a.user); b.title = `${a.user}. ${only === a.user ? 'Show all accounts' : 'Show only this account'}`; }
     if (only === a.user) line.classList.add('on');
@@ -1321,6 +1323,8 @@ function draw() {
     line.append(b, state(a));
     return line;
   }));
+  // All tags are as wide as the longest, so that the names stand in one line.
+  $('users').style.setProperty('--tag', `${Math.max(40, ...[...$('users').querySelectorAll('.acct')].map(t => t.textContent.length * 7 + 12))}px`);
   $('n-inbox').textContent = shown().filter(m => m.unread).length || '';
   $('n-drafts').textContent = view.drafts.filter(mine).length || '';
   { const n = groups.reduce((n, g) => n + news(g).length, 0), b = $('n-groups'); b.className = n ? 'dot-new' : ''; b.textContent = ''; b.title = n ? `${n} new ${n === 1 ? 'file' : 'files'} in your groups` : ''; b.setAttribute('aria-label', b.title); }

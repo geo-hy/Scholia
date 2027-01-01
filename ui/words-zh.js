@@ -392,6 +392,7 @@ until {} ⇒ 直到 {}
 #{} s ago ⇒ {} 秒前
 Just now ⇒ 刚刚
 Saving… ⇒ 正在保存…
+Copied ⇒ 已复制
 ## 通讯录、合作圈与搜索
 Search by name or address ⇒ 按名字或邮箱搜索
 Search contacts ⇒ 搜索通讯录

@@ -2,6 +2,18 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.32.0: Citations show their works, and comments can be copied
+
+- A press on a citation shows the authors, the year and the title. Before, works from Zotero could stand there as "Unknown, n.d.".
+- Word files again carry the full details of each citation for Zotero. Papers that are already in Scholia are put right when they are opened, and their Word files when they are saved.
+- The words of a comment can be selected, and Copy takes them all.
+- Under "Saved", papers and figures show how long ago that was.
+- Selected text is shaded without white strips between the lines, at every size of the page.
+- In the window for a new paper, Cancel stays in sight.
+- The card for an update is lower. At the bottom left, the update button and the names of the mailboxes stand in line, and Gmail is written GM there.
+- Notices of the mail service itself, such as 网易邮箱账号安全, and Chinese notices on signing in are under Security, not People. Its surveys are set aside.
+- In 163 mailboxes the connection that opens messages stays in use for longer.
+
 ## 2027-01-01, version 0.31.3: one icon in the Dock after an update
 
 - On a Mac an update no longer puts a second Scholia into the Dock. The new version opened while the old one was still running, and two running copies get two icons. Now the old one ends first.

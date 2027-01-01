@@ -104,6 +104,46 @@ const Papers = (() => {
     }
     return out.map(([a, z]) => [(a - top) * unit, (z - a) * unit]);
   }
+  // ---- The room between selected lines. WebKit only fills it at 100%, so at other sizes strips of the same color close it, for the blocks in sight.
+  let filling = 0;
+  const fill_soon = () => { if (!filling) filling = requestAnimationFrame(() => { filling = 0; fill_(); }); };
+  function fill_() {
+    const box = $('p-fill'), s = getSelection(), out = [];
+    if (doc && !s.isCollapsed && s.rangeCount && page_.style.zoom !== '1' && page_.contains(s.anchorNode) && page_.contains(s.focusNode)) {
+      const sel = s.getRangeAt(0), view = $('p-scroll').getBoundingClientRect(), at = box.getBoundingClientRect(), all = page_.children, px = devicePixelRatio || 1;
+      // WebKit gives places inside the zoomed page in the units of that page.
+      const k = Math.abs(page_.getBoundingClientRect().width / page_.offsetWidth - 1) < .01 ? +page_.style.zoom || 1 : 1;
+      let a = 0, z = all.length;
+      while (a < z) { const m = (a + z) >> 1; if (all[m].getBoundingClientRect().bottom * k < view.top) a = m + 1; else z = m; }
+      // Parts of one line are put together: a raised number does not start a line of its own.
+      const rows = r => { const l = []; for (const q of r.getClientRects()) { if (q.height < 2 || !q.width) continue; const c = { top: q.top * k, bottom: q.bottom * k, left: q.left * k, right: q.right * k }, e = l.at(-1); if (e && (c.top + c.bottom) / 2 < e[1]) { e[0] = Math.min(e[0], c.top); e[1] = Math.max(e[1], c.bottom); e[2] = Math.min(e[2], c.left); e[3] = Math.max(e[3], c.right); } else l.push([c.top, c.bottom, c.left, c.right]); } return l; };
+      for (; a < all.length && all[a].getBoundingClientRect().top * k < view.bottom; a++) {
+        if (!sel.intersectsNode(all[a])) continue;
+        const q = 'p,li,h1,h2,h3,h4,figcaption,td,th,blockquote,.ref';
+        for (const b of all[a].matches(q) ? [all[a]] : all[a].querySelectorAll(q)) {
+          if (!sel.intersectsNode(b) || b.querySelector('p,li,.ref,.brk,.eq.wide')) continue;
+          const r = document.createRange();
+          r.selectNodeContents(b);
+          const whole = rows(r);
+          if (whole.length < 2) continue;
+          if (sel.comparePoint(b, 0) > 0) continue;
+          if (r.compareBoundaryPoints(Range.START_TO_START, sel) < 0) r.setStart(sel.startContainer, sel.startOffset);
+          if (r.compareBoundaryPoints(Range.END_TO_END, sel) > 0) r.setEnd(sel.endContainer, sel.endOffset);
+          for (const [top, low, left, right] of rows(r)) {
+            const mid = (top + low) / 2, i = whole.findIndex(w => mid > w[0] && mid < w[1]), y = i > 0 ? whole[i - 1][1] : top;
+            if (top - y < .2) continue;
+            const e = document.createElement('i'), y0 = Math.floor((y - at.top) * px) / px, x0 = left - at.left;
+            e.style.cssText = `left:${x0}px;top:${y0}px;width:${right - left}px;height:${Math.ceil((top - at.top) * px) / px - y0}px`;
+            out.push(e);
+          }
+        }
+      }
+    }
+    if (out.length || box.firstChild) box.replaceChildren(...out);
+  }
+  document.addEventListener('selectionchange', fill_soon);
+  $('p-scroll').addEventListener('scroll', () => { if (!getSelection().isCollapsed) fill_soon(); }, { passive: true });
+  new ResizeObserver(fill_soon).observe(page_);
   function count_(all) { clearTimeout(lines_at); lines_at = setTimeout(() => { lines_(all); if (others_.size) who_(); }, 160); }
   // When a line more or less moves the text below it, the numbers go with it before the window is drawn again. Later on they would be seen to jump after it.
   const grown_ = new ResizeObserver(() => { if (doc && !pinch_ && every_()) lines_(); });
@@ -778,6 +818,7 @@ const Papers = (() => {
     do { if (d.shared && held.get(d.id)?.size) { joined = now_shared().map(([, x]) => x.h).join(''); Object.assign(d, JSON.parse(held.get(d.id).get('').h)); } html = clean(await pictures(joined ?? d.html, d.shared)); } while (joined !== undefined && held.get(d.id)?.size && joined !== now_shared().map(([, x]) => x.h).join(''));
     let healed = 0;
     [html, healed] = await heal_(d, html);
+    for (const r of Object.values(d.refs || {})) if (typeof r.csl === 'string' || r.csl?.[0]) r.csl = work_of(r.csl);
     doc = d;
     page_.dataset.of = d.id;
     find_close();
@@ -989,10 +1030,14 @@ const Papers = (() => {
     return k;
   }
   function said_(c) {
-    const [, who, what] = c.title.match(/^([^:]*): ?([\s\S]*)$/) || [0, 'Comment', c.title], k = el('div', 'change'), b = el('button', 'quote', what.trim() || 'Comment'), a = el('div', 'links');
+    const [, who, what] = c.title.match(/^([^:]*): ?([\s\S]*)$/) || [0, 'Comment', c.title], k = el('div', 'change'), b = el('div', 'quote said_', what.trim() || 'Comment'), a = el('div', 'links');
     k.dataset.of = noteId(c);
-    b.onclick = () => { tint(c); c.scrollIntoView({ behavior: smooth(), block: 'center' }); };
-    const act = (t, f) => { const x = el('button', 'plain', t); x.onclick = f; a.append(x); };
+    // The words can be selected and copied. A press without a selection goes to the place in the text.
+    const there = () => { tint(c); c.scrollIntoView({ behavior: smooth(), block: 'center' }); };
+    b.tabIndex = 0; b.setAttribute('role', 'button');
+    b.onclick = () => { if (getSelection().isCollapsed || !b.contains(getSelection().anchorNode)) there(); };
+    b.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); there(); } };
+    const act = (t, f) => { const x = el('button', 'plain', t); x.onclick = f; a.append(x); return x; };
     if (c.dataset.note) act('Edit', () => { let v = c.dataset.text; b.replaceWith(sheet_(v, 'Save', x => v = x, () => { if (!v.trim()) return; mark(true); reword(c, v.trim()); touched(); panel(); }, () => panel())); a.remove(); $('n-text').focus(); });
     if (!c.dataset.parent) {
       act('Reply', () => {
@@ -1011,6 +1056,7 @@ const Papers = (() => {
       });
       act(c.dataset.done === '1' ? 'Reopen' : 'Resolve', () => { mark(true); c.dataset.done = c.dataset.done === '1' ? '0' : '1'; touched(); panel(); });
     }
+    const y = act('Copy', () => navigator.clipboard.writeText(what.trim()).then(() => { y.textContent = 'Copied'; setTimeout(() => y.textContent = 'Copy', 1500); }, e => say(String(e), true)));
     act('Delete', () => drop_(c));
     a.lastChild.classList.add('away');
     if (c.dataset.done === '1') k.classList.add('done');
@@ -3688,7 +3734,7 @@ const Papers = (() => {
   };
 
   // ---- Citations
-  const base = r => r.csl || {};
+  const base = r => work_of(r.csl) || {};
   const names = c => (c.author || c.editor || []).map(a => a.literal || a.family || '').filter(Boolean);
   const year = c => c.issued?.['date-parts']?.[0]?.[0] || String(c.issued?.raw || c.issued?.literal || '').match(/\d{4}/)?.[0] || 'n.d.';
   const plainCite = c => { const n = names(c); return `${n.length > 2 ? `${n[0]} et al.` : n.join(' & ') || c.title || 'Unknown'}, ${year(c)}`; };
@@ -3708,7 +3754,7 @@ const Papers = (() => {
       for (let i = 0; i < real.length; i += 40) {
         const [style, got] = await mayUse(real.slice(i, i + 40));
         d.style = style;
-        for (const x of got) if (x.citation) d.refs[x.key] = { ...d.refs[x.key], csl: !renew && d.refs[x.key].csl || x.csljson?.items?.[0] || x.csljson || d.refs[x.key].csl, cite: x.citation, html: x.bib, bib: x.bibtex?.trim(), uri: d.refs[x.key].uri || `http://zotero.org/users/${x.library?.id || 0}/items/${x.key}` };
+        for (const x of got) if (x.citation) d.refs[x.key] = { ...d.refs[x.key], csl: !renew && work_of(d.refs[x.key].csl) || work_of(x.csljson) || work_of(d.refs[x.key].csl), cite: x.citation, html: x.bib, bib: x.bibtex?.trim(), uri: d.refs[x.key].uri || `http://zotero.org/users/${x.library?.id || 0}/items/${x.key}` };
       }
     } catch (e) { fine = false; if (real.length) say(String(e), true); }
     // Works from a co-author's library are written with the app's own simple format.
@@ -3753,8 +3799,8 @@ const Papers = (() => {
   // The works of a citation as its Word file had them, with pages and words before them, or as new ones.
   function works_(c) {
     const keys = c.dataset.keys.split(' '), old = from_word(c).citationItems || [];
-    if (old.length === keys.length && old.every((x, i) => ((x.uris || x.uri || [''])[0].split('/').pop() || '') === keys[i])) return old;
-    return keys.map((k, i) => { const r = doc.refs[k]; return { id: i + 1, uris: [r?.uri].filter(Boolean), itemData: r?.csl || {} }; });
+    if (old.length === keys.length && old.every((x, i) => ((x.uris || x.uri || [''])[0].split('/').pop() || '') === keys[i])) return old.map(x => x.itemData ? { ...x, itemData: work_of(x.itemData) } : x);
+    return keys.map((k, i) => { const r = doc.refs[k]; return { id: i + 1, uris: [r?.uri].filter(Boolean), itemData: work_of(r?.csl) || {} }; });
   }
   function field(c) {
     const j = from_word(c);
@@ -3777,7 +3823,7 @@ const Papers = (() => {
   function add_works(c, more, first) {
     const keys = c.dataset.keys.split(' '), fresh_keys = more.map(([k]) => k).filter((k, i, l) => !keys.includes(k) && l.indexOf(k) === i);
     if (!fresh_keys.length) return;
-    const new_ = k => more.find(([x]) => x === k)[1] || { uris: [doc.refs[k]?.uri].filter(Boolean), itemData: doc.refs[k]?.csl || {} };
+    const new_ = k => more.find(([x]) => x === k)[1] || { uris: [doc.refs[k]?.uri].filter(Boolean), itemData: work_of(doc.refs[k]?.csl) || {} };
     // Pages and words around a work, set in Word, stay with it.
     if (c.dataset.json || more.some(([, x]) => x)) {
       const old = works_(c), all = first ? [...fresh_keys.map(new_), ...old] : [...old, ...fresh_keys.map(new_)];

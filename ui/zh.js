@@ -4,7 +4,7 @@
   let on = false;
   try { on = (window.SCHOLIA_WEB ? localStorage.helloLang || (/^zh/i.test(navigator.language) ? 'zh' : 'en') : localStorage.tongue) === 'zh'; } catch { /* no storage: English */ }
   // Places with words of the person or of others.
-  const THEIRS = '#p-refine .quote,#w-refine .quote,dl.news_ dd,#p-page,[contenteditable=true],textarea,script,style,svg,.katex,[translate=no]';
+  const THEIRS = '.said_,#p-refine .quote,#w-refine .quote,dl.news_ dd,#p-page,[contenteditable=true],textarea,script,style,svg,.katex,[translate=no]';
   const NAMES = '.who>b,.what,.text,.words_,.excerpt,#r-subject,#p-title,.line-to,.todo,.theirs';
   const SMALL = /^(\(no subject\)|Opening the message\.|Empty heading|You|You to .+|To .+|No address yet|Untitled|Temporary|Word document)$/;
   const ATTRS = ['title', 'placeholder', 'aria-label'];
