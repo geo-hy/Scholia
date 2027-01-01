@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.31.1: 163 mailboxes stay connected
+
+- Mailboxes at 163.com, 126.com and other services that cannot report new mail by themselves are now asked every 30 seconds instead of every two minutes, so that the connection is not closed for being silent.
+- A connection that ends comes back by itself after two seconds, and no longer turns red at once. "Try again" shows only when several tries in a row have failed, and the reason shows when the pointer rests on it.
+- Fewer sign-ins: messages that are too large to be kept ready are no longer asked for again at every refresh.
+
 ## 2027-01-01, version 0.31.0: AI refine in your messages, unread mail first, and sent mail opens faster
 
 - AI refine is in the window for a new message too. It looks at what you wrote, or only at the text you select, and shows each suggestion in a box below the message, where you accept or reject it.

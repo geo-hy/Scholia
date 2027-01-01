@@ -653,16 +653,59 @@ pub fn keep_sent(s: &mut Session, raw: &[u8]) -> Result<(), String> {
 /// Returns when something in the inbox changed, or after nine minutes.
 pub fn wait(s: &mut Session) -> Result<bool, String> {
     if !s.capabilities().map_err(err)?.has_str("IDLE") {
-        std::thread::sleep(Duration::from_secs(120));
-        return s.noop().map(|_| true).map_err(err);
+        return ask(s, Duration::from_secs(30), 4);
     }
     let out = s.idle().and_then(|i| i.wait_with_timeout(Duration::from_secs(540))).map_err(err)?;
     Ok(out == imap::extensions::idle::WaitOutcome::MailboxChanged)
 }
 
+/// For servers that cannot report news by themselves, such as 163.com: asks often, so that the connection is never silent for long.
+/// Not every server mentions new mail in its answer, so after `times` questions the inbox counts as changed.
+fn ask<T: Read + Write>(s: &mut Session<T>, every: Duration, times: u32) -> Result<bool, String> {
+    while s.unsolicited_responses.try_recv().is_ok() {}
+    for _ in 0..times {
+        std::thread::sleep(every);
+        s.noop().map_err(err)?;
+        if s.unsolicited_responses.try_iter().any(|r| matches!(r, imap::types::UnsolicitedResponse::Exists(_))) {
+            return Ok(true);
+        }
+    }
+    Ok(true)
+}
+
+/// How long to wait before the next try, after this many tries in a row that failed. Many sign-ins in a short time make some servers refuse more of them.
+pub fn pause(failed: u32, refused: bool) -> Duration {
+    Duration::from_secs(match failed { 0 | 1 => 2, 2 => 10, 3 => 30, 4.. if refused => 180, _ => 60 })
+}
+
+/// What the window shows after a failure. A connection that ended and comes back at once is nothing the person has to know about.
+pub fn shown(worked: bool, failed: u32) -> Option<bool> {
+    match failed {
+        _ if !worked => Some(false),
+        0 | 1 => Some(true),
+        2 => None,
+        _ => Some(false),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_short_break_is_not_shown() {
+        assert_eq!([1, 2, 3].map(|n| shown(true, n)), [Some(true), None, Some(false)]);
+        assert_eq!(shown(false, 1), Some(false));
+        assert!((1..3).map(|n| pause(n, true).as_secs()).sum::<u64>() < 15 && pause(50, true).as_secs() == 180 && pause(50, false).as_secs() == 60);
+    }
+
+    #[test]
+    fn asks_a_server_that_does_not_report_news() {
+        let (mut s, log) = server();
+        s.examine("INBOX").unwrap();
+        assert!(ask(&mut s, Duration::from_millis(5), 3).unwrap());
+        assert_eq!(log.lock().unwrap().iter().filter(|l| l.ends_with("NOOP")).count(), 3);
+    }
 
     #[test]
     fn reads_the_short_header_lines() {

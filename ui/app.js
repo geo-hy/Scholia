@@ -1002,6 +1002,7 @@ function state(a) {
   if (a.live === false) {
     const b = el('button', 'retry', 'Try again');
     b.setAttribute('aria-label', `${a.user} is offline. Try again`);
+    if (a.why) b.title = a.why;
     b.onclick = async e => {
       e.stopPropagation();
       try { view = await invoke('retry', { acct: a.user }); } catch (x) { say(String(x), true); }
@@ -2218,7 +2219,7 @@ $('sign-in').onsubmit = async e => {
   listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) { if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); return; } if ($('pdf').contains(document.activeElement)) return Viewer.close(); if (Figures.doc) return Papers.close_figure(); if (await Papers.shut()) return; invoke('put_away'); });
   if (!/Mac/.test(navigator.platform)) addEventListener('keydown', async e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'w') { e.preventDefault(); const d = document.querySelector('dialog[open]'); if (d) return d.close(); if (Figures.doc) return Papers.close_figure(); await Papers.shut(); } });
   help('gmail');
-  await listen('live', e => { const a = view.accounts.find(a => a.user === e.payload.user); if (a) a.live = e.payload.live; draw(); });
+  await listen('live', e => { const a = view.accounts.find(a => a.user === e.payload.user); if (a) { a.live = e.payload.live; a.why = e.payload.why; } draw(); });
   await listen('changed', () => view.accounts.length && refresh());
   view = await invoke('list');
   if (WEB) return web_start();

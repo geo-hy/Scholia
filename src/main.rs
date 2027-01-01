@@ -30,6 +30,10 @@ struct Account {
     run: AtomicU64,
     /// None while connecting.
     live: Mutex<Option<bool>>,
+    /// Why there is no connection.
+    why: Mutex<String>,
+    /// Messages that are too large to be read ahead. Asking for them again would mean another sign-in each time.
+    large: Mutex<std::collections::HashSet<PathBuf>>,
     /// Set when the person asks to try again now.
     nudge: (Mutex<bool>, Condvar),
 }
@@ -118,7 +122,7 @@ impl App {
 
 impl Account {
     fn new(file: PathBuf, state: State) -> Arc<Account> {
-        Arc::new(Account { user: state.user.clone(), file, state: Mutex::new(state), link: Mutex::new(None), quick: Mutex::new(None), heavy: Mutex::new(None), folders: Default::default(), recent: Default::default(), secret: Mutex::new(None), run: AtomicU64::new(0), live: Mutex::new(None), nudge: Default::default() })
+        Arc::new(Account { user: state.user.clone(), file, state: Mutex::new(state), link: Mutex::new(None), quick: Mutex::new(None), heavy: Mutex::new(None), folders: Default::default(), recent: Default::default(), secret: Mutex::new(None), run: AtomicU64::new(0), live: Mutex::new(None), why: Default::default(), large: Default::default(), nudge: Default::default() })
     }
 
     fn secret(&self) -> Res<String> {
@@ -272,7 +276,7 @@ fn view(h: &AppHandle) -> Value {
         rows.extend(s.rows(now()).iter().map(|r| tag(json!(r))));
         removed.extend(s.removed.iter().map(|r| tag(json!(r))));
         events.extend(s.calendar(now()).iter().map(|e| tag(json!(e))));
-        list.push(json!({ "user": a.user, "nick": s.nick, "alias": s.alias, "name": s.name, "signature": s.signature, "synced": s.synced, "live": *lock(&a.live) }));
+        list.push(json!({ "user": a.user, "nick": s.nick, "alias": s.alias, "name": s.name, "signature": s.signature, "synced": s.synced, "live": *lock(&a.live), "why": *lock(&a.why) }));
     }
     rows.sort_by_key(|r| std::cmp::Reverse(r["date"].as_i64()));
     removed.sort_by_key(|r| std::cmp::Reverse(r["at"].as_i64()));
@@ -304,14 +308,20 @@ fn listen(h: AppHandle, a: Arc<Account>) {
     });
     std::thread::spawn(move || {
         let alive = || a.run.load(Ordering::SeqCst) == run;
-        let say = |on: bool| {
-            *lock(&a.live) = Some(on);
-            h.emit("live", json!({ "user": a.user, "live": on })).ok();
+        let say = |on: Option<bool>, why: &str| {
+            *lock(&a.why) = why.into();
+            // The window draws itself again, so it is told only of a change.
+            if std::mem::replace(&mut *lock(&a.live), on) != on {
+                h.emit("live", json!({ "user": a.user, "live": on, "why": why })).ok();
+            }
         };
+        let (mut worked, mut failed) = (false, 0);
         while alive() {
+            let mut since = None;
             let ended = guard(|| a.connect().and_then(|mut s| {
                 s.examine("INBOX").map_err(|e| e.to_string())?;
-                say(true);
+                say(Some(true), "");
+                (worked, since) = (true, Some(std::time::Instant::now()));
                 while alive() {
                     if mailbox::wait(&mut s)? && alive() {
                         unseen(&h, &a);
@@ -320,11 +330,14 @@ fn listen(h: AppHandle, a: Arc<Account>) {
                 }
                 Ok(())
             }));
-            if ended.is_err() && alive() {
-                say(false);
+            if let Some(why) = ended.err().filter(|_| alive()) {
+                // A connection that held for a while and ended is an ordinary end. One that ends at once counts as another failure.
+                failed = if since.is_some_and(|t| t.elapsed() > Duration::from_secs(60)) { 1 } else { failed + 1 };
+                eprintln!("the connection ended, {failed} in a row: {why}");
+                say(mailbox::shown(worked, failed), &why);
                 let mut now = lock(&a.nudge.0);
                 if !*now {
-                    now = a.nudge.1.wait_timeout(now, Duration::from_secs(60)).unwrap_or_else(|e| e.into_inner()).0;
+                    now = a.nudge.1.wait_timeout(now, mailbox::pause(failed, why.contains("refused"))).unwrap_or_else(|e| e.into_inner()).0;
                 }
                 *now = false;
                 drop(now);
@@ -497,7 +510,7 @@ fn preload(h: AppHandle, acct: String) -> Res<()> {
             std::fs::remove_file(f.path()).ok();
         }
     }
-    let want: Vec<u32> = rows.iter().take(COUNT).map(|r| r.1).filter(|u| a.kept(*u).is_some_and(|f| !f.exists())).collect();
+    let want: Vec<u32> = rows.iter().take(COUNT).map(|r| r.1).filter(|u| a.kept(*u).is_some_and(|f| !f.exists() && !lock(&a.large).contains(&f))).collect();
     if want.is_empty() || used > ROOM {
         return Ok(());
     }
@@ -507,7 +520,9 @@ fn preload(h: AppHandle, acct: String) -> Res<()> {
             used += raw.len() as u64;
         }
         used < ROOM && h.state::<App>().account(&acct).is_ok()
-    }))
+    }))?;
+    lock(&a.large).extend(want.iter().filter_map(|u| a.kept(*u)).filter(|f| !f.exists()));
+    Ok(())
 }
 
 /// Reads a few messages of another folder ahead of time: sent mail, and mail that the server took for junk by mistake.
@@ -515,7 +530,7 @@ fn preload(h: AppHandle, acct: String) -> Res<()> {
 fn preload_from(h: AppHandle, acct: String, folder: String, uids: Vec<u32>) -> Res<()> {
     let a = h.state::<App>().account(&acct)?;
     let role = role(&folder)?.ok_or("Unknown folder.")?;
-    let want: Vec<u32> = uids.into_iter().take(60).filter(|u| a.outside(role, *u).is_some_and(|f| !f.exists())).collect();
+    let want: Vec<u32> = uids.into_iter().take(60).filter(|u| a.outside(role, *u).is_some_and(|f| !f.exists() && !lock(&a.large).contains(&f))).collect();
     if want.is_empty() {
         return Ok(());
     }
@@ -525,7 +540,9 @@ fn preload_from(h: AppHandle, acct: String, folder: String, uids: Vec<u32>) -> R
             put(&f, raw);
         }
         h.state::<App>().account(&acct).is_ok()
-    }))
+    }))?;
+    lock(&a.large).extend(want.iter().filter_map(|u| a.outside(role, *u)).filter(|f| !f.exists()));
+    Ok(())
 }
 
 /// The window is in front again: the connections may have ended while the computer slept.
@@ -533,6 +550,11 @@ fn preload_from(h: AppHandle, acct: String, folder: String, uids: Vec<u32>) -> R
 fn wake(h: AppHandle) {
     let all = lock(&h.state::<App>().accounts).clone();
     for a in all {
+        // A mailbox that waits for its next try does not have to wait any longer.
+        if *lock(&a.live) != Some(true) {
+            *lock(&a.nudge.0) = true;
+            a.nudge.1.notify_all();
+        }
         std::thread::spawn(move || a.warm());
     }
 }
