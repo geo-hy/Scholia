@@ -7,7 +7,7 @@ addEventListener('hashchange', on);
 const ZH = {
   'Mail': '邮件', 'Write': '写作', 'Draw': '绘图', 'Together': '协作', 'Download': '下载',
   'Mail, papers and figures for researchers': '科研人员的邮件、论文与绘图',
-  'Scholia shows the mail worth reading, puts deadlines in your calendar, and is where you write, cite and draw.': 'Scholia 只显示值得读的邮件，自动把截止日期放进日历，还能写论文、引文献、画图。',
+  'Scholia brings the mail worth reading to the top, puts deadlines in your calendar, and gives you one place to write, cite and draw.': '值得读的邮件排在最前，截止日期自动进日历，写论文、引文献、画图都在一处。',
   'Write in the browser': '在浏览器中写作', 'Mac and Windows ·': 'Mac 与 Windows ·', 'What’s new': '更新内容', 'Newest version': '最新版本',
   'The mail that needs you comes first': '需要你处理的邮件排在最前',
   'Mail is sorted by sender and purpose. Newsletters and promotions are set aside and not counted.': '按发件人和用途自动分类。订阅和推广邮件会被搁置，也不计入未读数。',
