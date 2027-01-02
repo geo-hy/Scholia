@@ -1,5 +1,6 @@
 //! Language editing of chosen text by a model of the person's choice, with their own key for its service.
 use serde_json::{json, Value};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const TASK: &str = "You are a careful language editor for research papers. You are given passages of a manuscript as JSON. Edit the language of each one.
@@ -38,6 +39,39 @@ pub struct Service {
     pub key: String,
     /// The text is a message, not a manuscript.
     pub mail: bool,
+    /// What the questions of this service used, as it says itself: tokens read and tokens written.
+    pub used: Used,
+}
+
+#[derive(Default)]
+pub struct Used(AtomicU64, AtomicU64);
+
+impl Used {
+    fn add(&self, (read, wrote): (u64, u64)) {
+        self.0.fetch_add(read, Ordering::Relaxed);
+        self.1.fetch_add(wrote, Ordering::Relaxed);
+    }
+    pub fn all(&self) -> (u64, u64) {
+        (self.0.load(Ordering::Relaxed), self.1.load(Ordering::Relaxed))
+    }
+}
+
+/// The tokens of an answer. What a model thinks is written too, and is paid like it.
+fn tokens(kind: Kind, v: &Value) -> (u64, u64) {
+    let n = |v: &Value, l: &[&str]| l.iter().filter_map(|k| v[*k].as_u64()).sum();
+    match kind {
+        Kind::Gemini => (n(&v["usageMetadata"], &["promptTokenCount"]), n(&v["usageMetadata"], &["candidatesTokenCount", "thoughtsTokenCount"])),
+        Kind::Other => (n(&v["usage"], &["prompt_tokens"]), n(&v["usage"], &["completion_tokens"])),
+        _ => (n(&v["usage"], &["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"]), n(&v["usage"], &["output_tokens"])),
+    }
+}
+
+/// A question for a model: what it has to do, the text for it, and the form of the answer.
+pub struct Ask<'a> {
+    pub task: &'a str,
+    pub text: String,
+    pub name: &'a str,
+    pub shape: Value,
 }
 
 impl Kind {
@@ -70,10 +104,18 @@ fn shape() -> Value {
     json!({ "type": "object", "properties": { "passages": { "type": "array", "items": { "type": "string" } } }, "required": ["passages"], "additionalProperties": false })
 }
 
+/// Gemini does not know the word that forbids other parts.
+fn open_(v: &mut Value) {
+    match v {
+        Value::Object(o) => { o.remove("additionalProperties"); o.values_mut().for_each(open_); }
+        Value::Array(l) => l.iter_mut().for_each(open_),
+        _ => {}
+    }
+}
+
 /// The request. `plain` leaves out first the effort and then the form of the answer, for models that do not know them.
-fn body(s: &Service, items: &[String], effort: &str, plain: u8) -> (String, Value) {
-    let task = if s.mail { MAIL } else { TASK };
-    let text = json!({ "passages": items }).to_string();
+fn body(s: &Service, ask: &Ask, effort: &str, plain: u8) -> (String, Value) {
+    let (task, text, name) = (ask.task, &ask.text, ask.name);
     let (path, mut v) = match s.kind {
         Kind::Gemini => (format!("/models/{}:generateContent", s.model), json!({
             "systemInstruction": { "parts": [{ "text": task }] },
@@ -89,8 +131,8 @@ fn body(s: &Service, items: &[String], effort: &str, plain: u8) -> (String, Valu
         Kind::Gemini => {
             if let Some(e) = effort { v["generationConfig"]["thinkingConfig"]["thinkingLevel"] = e.into(); }
             if form {
-                let mut f = shape();
-                f.as_object_mut().unwrap().remove("additionalProperties");
+                let mut f = ask.shape.clone();
+                open_(&mut f);
                 v["generationConfig"]["responseFormat"] = json!({ "text": { "mimeType": "APPLICATION_JSON", "schema": f } });
             }
         }
@@ -98,15 +140,15 @@ fn body(s: &Service, items: &[String], effort: &str, plain: u8) -> (String, Valu
             if let Some(e) = effort { v["output_config"]["effort"] = e.into(); }
             // A question that Claude's safety check declines by mistake goes to another Claude model. The small models have no such way.
             if plain < 1 && !s.model.contains("haiku") { v["fallbacks"] = "default".into(); }
-            if form { v["output_config"]["format"] = json!({ "type": "json_schema", "schema": shape() }); }
+            if form { v["output_config"]["format"] = json!({ "type": "json_schema", "schema": ask.shape }); }
         }
         Kind::OpenAi => {
             if let Some(e) = effort { v["reasoning"] = json!({ "effort": e }); }
-            if form { v["text"] = json!({ "format": { "type": "json_schema", "name": "passages", "strict": true, "schema": shape() } }); }
+            if form { v["text"] = json!({ "format": { "type": "json_schema", "name": name, "strict": true, "schema": ask.shape } }); }
         }
         Kind::Other => {
             if let Some(e) = effort { v["reasoning_effort"] = e.into(); }
-            if form { v["response_format"] = json!({ "type": "json_schema", "json_schema": { "name": "passages", "strict": true, "schema": shape() } }); }
+            if form { v["response_format"] = json!({ "type": "json_schema", "json_schema": { "name": name, "strict": true, "schema": ask.shape } }); }
         }
     }
     (path, v)
@@ -157,11 +199,15 @@ fn text(kind: Kind, v: &Value) -> Result<String, &'static str> {
     }
 }
 
-fn read(kind: Kind, v: &Value, many: usize) -> Result<Vec<String>, String> {
+/// What was asked for, out of an answer. Some models put words or a frame around it.
+fn inner(kind: Kind, v: &Value) -> Result<Value, String> {
     let text = text(kind, v)?;
-    // Some models put words or a frame around what was asked for.
     let cut = text.find('{').zip(text.rfind('}')).filter(|(a, b)| a < b).map_or("", |(a, b)| &text[a..=b]);
-    let l: Vec<String> = serde_json::from_str::<Value>(cut).ok().and_then(|v| serde_json::from_value(v["passages"].clone()).ok()).ok_or("The answer could not be read. Try again.")?;
+    serde_json::from_str(cut).map_err(|_| "The answer could not be read. Try again.".into())
+}
+
+fn read(v: &Value, many: usize) -> Result<Vec<String>, String> {
+    let l: Vec<String> = serde_json::from_value(v["passages"].clone()).map_err(|_| "The answer could not be read. Try again.")?;
     if l.len() != many {
         return Err("The answer did not fit the text. Try again.".into());
     }
@@ -224,12 +270,17 @@ const WAITS: [u64; 3] = if cfg!(test) { [1, 1, 1] } else { [1500, 4000, 9000] };
 
 /// `again` hears the number of each further try.
 pub async fn polish(s: &Service, items: &[String], effort: &str, again: impl Fn(usize)) -> Result<Vec<String>, String> {
+    let ask_ = Ask { task: if s.mail { MAIL } else { TASK }, text: json!({ "passages": items }).to_string(), name: "passages", shape: shape() };
+    read(&ask(s, &ask_, effort, again).await?, items.len())
+}
+
+pub async fn ask(s: &Service, ask: &Ask<'_>, effort: &str, again: impl Fn(usize)) -> Result<Value, String> {
     let web = web()?;
     let (mut plain, mut waits) = (0, WAITS.iter().enumerate());
     loop {
-        let (path, v) = body(s, items, effort, plain);
+        let (path, v) = body(s, ask, effort, plain);
         match call(s, web.post(format!("{}{path}", s.base)).json(&v)).await {
-            Ok(v) => return read(s.kind, &v, items.len()),
+            Ok(v) => { s.used.add(tokens(s.kind, &v)); return inner(s.kind, &v); }
             // Too much work at the service, or too many questions in this second. It mostly passes at once.
             Err(f) if f.status >= 500 || f.status == 408 || f.status == 429 && f.brief => match waits.next() {
                 Some((n, t)) => { again(n + 2); tokio::time::sleep(Duration::from_millis(*t)).await }
@@ -268,7 +319,7 @@ mod tests {
         }).collect()))
     }
     fn run<T>(f: impl std::future::Future<Output = T>) -> T { tauri::async_runtime::block_on(f) }
-    fn at(kind: Kind, base: &str) -> Service { Service { kind, base: base.into(), model: if kind == Kind::Other { "small".into() } else { kind.model().into() }, key: "k-1".into(), mail: false } }
+    fn at(kind: Kind, base: &str) -> Service { Service { kind, base: base.into(), model: if kind == Kind::Other { "small".into() } else { kind.model().into() }, key: "k-1".into(), mail: false, used: Default::default() } }
     const SAID: &str = "{\"passages\":[\"Lakes warm.\"]}";
 
     #[test]
@@ -320,9 +371,26 @@ mod tests {
         let (base, _h) = stand_in(vec![("400 Bad Request", json!({ "error": { "message": "Your credit balance is too low" } }))]);
         assert!(run(polish(&at(Kind::Claude, &base), &["a".into()], "low", |_| ())).unwrap_err().contains("used up"));
         assert!(run(models(&at(Kind::Claude, "http://127.0.0.1:1/v"))).unwrap_err().contains("could not be reached"));
-        assert!(read(Kind::Claude, &json!({ "stop_reason": "refusal", "content": [] }), 1).unwrap_err().contains("no answer"));
-        assert!(read(Kind::OpenAi, &json!({ "status": "incomplete", "incomplete_details": { "reason": "max_output_tokens" }, "output": [] }), 1).unwrap_err().contains("too long"));
-        assert!(read(Kind::Other, &json!({ "choices": [{ "message": { "content": "{\"passages\":[]}" } }] }), 1).unwrap_err().contains("did not fit"));
+        assert!(inner(Kind::Claude, &json!({ "stop_reason": "refusal", "content": [] })).and_then(|v| read(&v, 1)).unwrap_err().contains("no answer"));
+        assert!(inner(Kind::OpenAi, &json!({ "status": "incomplete", "incomplete_details": { "reason": "max_output_tokens" }, "output": [] })).and_then(|v| read(&v, 1)).unwrap_err().contains("too long"));
+        assert!(inner(Kind::Other, &json!({ "choices": [{ "message": { "content": "{\"passages\":[]}" } }] })).and_then(|v| read(&v, 1)).unwrap_err().contains("did not fit"));
+    }
+
+    #[test]
+    fn asks_about_mail_and_counts_the_tokens() {
+        let letters = [crate::assist::Letter { acct: "me@x.org".into(), uid: 7, name: "Ann".into(), subject: "Talk".into(), text: "The talk is on 15 January 2027 at 2 pm.".into(), ..Default::default() }];
+        let said = json!({ "mail": [{ "n": 1, "dates": [{ "kind": "meeting", "title": "Talk", "start": "2027-01-15T14:00", "end": "", "place": "", "quote": "15 January 2027 at 2 pm" }], "aside": false, "why": "" }] }).to_string();
+        let gemini = json!({ "candidates": [{ "content": { "parts": [{ "text": said }] }, "finishReason": "STOP" }], "usageMetadata": { "promptTokenCount": 900, "candidatesTokenCount": 60, "thoughtsTokenCount": 40 } });
+        let claude = json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": said }], "usage": { "input_tokens": 800, "cache_read_input_tokens": 100, "output_tokens": 100 } });
+        let other = json!({ "choices": [{ "message": { "content": said } }], "usage": { "prompt_tokens": 900, "completion_tokens": 100 } });
+        for (kind, answer) in [(Kind::Gemini, gemini), (Kind::Claude, claude), (Kind::Other, other)] {
+            let (base, h) = stand_in(vec![("200 OK", answer)]);
+            let s = at(kind, &base);
+            let v = run(ask(&s, &crate::assist::question(&letters, 1_798_900_000, false), "low", |_| ())).unwrap();
+            h.join().unwrap();
+            let l = crate::assist::hints(&v, &letters, "2027-01-02".parse().unwrap());
+            assert!(l.len() == 1 && l[0].start == "2027-01-15T14:00" && s.used.all() == (900, 100), "{kind:?} {:?}", s.used.all());
+        }
     }
 
     #[test]

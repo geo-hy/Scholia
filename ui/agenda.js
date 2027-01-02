@@ -82,7 +82,7 @@ const DATES = (() => {
       const m = e.uid && mail.find(m => m.folder !== 'sent' && same(m, e)), linked = (g.dates || []).includes(e.id);
       if (!m && !linked && !(e.addr && inside.has(e.addr.toLowerCase()))) continue;
       if (m) taken.add(`${bare(m.subject)} ${e.start.slice(0, 10)}`);
-      out.push({ key: e.rule ? `${e.id} ${e.start}` : e.id, day: e.start.slice(0, 10), until: (e.end || e.start).slice(0, 10), time: hours(e), title: label(e), text: e.note ? `“${e.note}”` : where_(e) && !e.title.includes(where_(e)) ? where_(e) : link_of(e) ? 'Online' : '', sort: e.kind === 'due' ? 'Deadline' : e.uid ? 'Calendar' : 'Added', mail: m || view.rows.find(r => e.uid && same(r, e)), who: m ? on_it(m) : e.addr ? [e.addr.toLowerCase()] : [], event: e, linked });
+      out.push({ key: e.rule ? `${e.id} ${e.start}` : e.id, day: e.start.slice(0, 10), until: days(e).at(-1), time: hours(e), title: label(e), text: e.note ? `“${e.note}”` : where_(e) && !e.title.includes(where_(e)) ? where_(e) : link_of(e) ? 'Online' : '', sort: e.kind === 'due' ? 'Deadline' : e.uid ? 'Calendar' : 'Added', mail: m || view.rows.find(r => e.uid && same(r, e)), who: m ? on_it(m) : e.addr ? [e.addr.toLowerCase()] : [], event: e, linked });
     }
     for (const m of [...mail].reverse()) for (const x of find(`${bare(m.subject)}\n${m.excerpt || ''}`, m.date)) {
       const key = `${bare(m.subject)} ${x.day}`;

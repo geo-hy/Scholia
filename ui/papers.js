@@ -1056,14 +1056,16 @@ const Papers = (() => {
   const small_ = () => WEB && innerWidth <= 760;
   function dress() {
     const l = doc.look;
-    Object.assign(page_.style, { fontFamily: `"${l.font}", "Times New Roman", "Songti SC", serif`, fontSize: `${(l.size * 4 / 3).toFixed(1)}px`, lineHeight: 1.2 * l.spacing });
+    Object.assign(page_.style, { fontFamily: `"${l.font}", "Times New Roman", "Songti SC", serif`, fontSize: `${(l.size * 4 / 3).toFixed(1)}px`, lineHeight: 1.17 * l.spacing });
     page_.classList.toggle('numbered', !!l.numbered && (doc.kind !== 'word' || !!doc.map));
     page_.classList.toggle('centered', !!l.centered);
     page_.classList.toggle('faced', !!l.face);
     page_.dataset.cite = l.cite;
+    $('p-size').textContent = l.size;
     page_.classList.toggle('word', !!doc.sheet);
+    page_.classList.toggle('wide_', doc.sheet?.mode < 15);
     // On a phone the text runs over the whole width of the screen in a size that can be read. The page keeps its own size in the file.
-    const [w, a, b] = small_() ? [Math.max(280, $('p-scroll').clientWidth || innerWidth), 20, 20] : doc.sheet?.page || (l.page === 'letter' ? [816, 96, 96] : [794, 76, 76]);
+    const [w, a, b] = small_() ? [Math.max(280, $('p-scroll').clientWidth || innerWidth), 20, 20] : doc.sheet?.page || (l.page === 'letter' ? [816, 96, 96] : [794, 96, 96]);
     Object.assign(page_.style, { width: `${w}px`, paddingLeft: `${a}px`, paddingRight: `${b}px` });
     // A page is never shorter than its sheet of paper, so that a new text can be scrolled like any other.
     page_.style.setProperty('--sheet', `${Math.round(w * (l.page === 'letter' ? 11 / 8.5 : 297 / 210))}px`);
@@ -1438,7 +1440,8 @@ const Papers = (() => {
   const find = p => { let n = page_; for (const i of p[0]) n = n.childNodes[i] || n; return [n, Math.min(p[1], n.nodeType === 3 ? n.length : n.childNodes.length)]; };
   // The template of a paper comes back with undo as well.
   const SET_ = ['template', 'look', 'sheet', 'map', 'base', 'feet', 'kind'];
-  const shot = () => { const s = getSelection(); if (doc.shared) pieces_here(); const list = pieces(); return { list: list || [whole()], ids: list && doc.shared ? Array.from(page_.children, e => bids.get(e)) : [], at: s.rangeCount && page_.contains(s.anchorNode) ? path(s.anchorNode, s.anchorOffset) : null, font: doc.look.font, face: !!doc.look.face, set: Object.fromEntries(SET_.map(k => [k, doc[k]])) }; };
+  const shot = () => { const s = getSelection(); if (doc.shared) pieces_here(); const list = pieces(); return { list: list || [whole()], ids: list && doc.shared ? Array.from(page_.children, e => bids.get(e)) : [], at: s.rangeCount && page_.contains(s.anchorNode) ? path(s.anchorNode, s.anchorOffset) : null, font: doc.look.font, face: !!doc.look.face, sized: SIZED_.map(k => doc.look[k]), sheet: doc.sheet, set: Object.fromEntries(SET_.map(k => [k, doc[k]])) }; };
+  const SIZED_ = ['size', 'spacing', 'shift', 'even'];
   // Only the paragraphs that differ are put back.
   function restore(list) {
     const now_ = pieces();
@@ -1462,11 +1465,14 @@ const Papers = (() => {
   }
   function step(from, to) {
     if (!from.length) return;
-    to.push(shot());
-    const s = from.pop();
+    const mine = shot(), s = from.pop();
+    to.push(mine);
+    // A figure that was moved to the supplement comes back from there, and goes there again.
+    if (s.sent) { mine.sent = s.sent; setTimeout(sent_back, 0, s.sent, from === past); }
     restore(s.list);
     if (s.set && (s.set.template !== doc.template || s.set.base !== doc.base)) { for (const k of SET_) if (s.set[k] === undefined) delete doc[k]; else doc[k] = s.set[k]; dress(); marks(); renew_(); }
     if (s.font !== doc.look.font || s.face !== !!doc.look.face) { Object.assign(doc.look, { font: s.font, face: s.face }); dress(); marks(); }
+    if (s.sized && SIZED_.some((k, i) => s.sized[i] !== doc.look[k])) { SIZED_.forEach((k, i) => { if (s.sized[i] === undefined) delete doc.look[k]; else doc.look[k] = s.sized[i]; }); if (s.sheet) doc.sheet = s.sheet; dress(); marks(); }
     if (s.at) { const [n, o] = find(s.at); getSelection().collapse(n, o); }
     stamp = 0;
     // The numbers come back with the text.
@@ -1476,6 +1482,15 @@ const Papers = (() => {
     if (doc.main || BESIDE) told_back(was_, known_);
     touched();
     if (side === 'changes' || side === 'outline') panel();
+  }
+  async function sent_back(x, back) {
+    const here = doc?.id;
+    try {
+      if (beside_id !== x.id && await beside(x.id) === false || doc?.id !== here) return;
+      const far = frame_()?.Papers;
+      if (!back) return void far.receive(JSON.parse(JSON.stringify(x.piece)));
+      if (!far.give_back(x.kind, x.rest)) say('The copy in the supplement was changed after the move, so it stays there.');
+    } catch (e) { say(String(e), true); }
   }
   let later_ = 0;
   let sending_ = 0;
@@ -1706,7 +1721,21 @@ const Papers = (() => {
   }
   function outline_(box) {
     const set = counted_(), nos = section_nos(set), rows = [], can = !final_ && page_.isContentEditable;
-    for (const h of page_.querySelectorAll('h1,h2,h3,h4')) {
+    // A supplement is mostly figures and tables, so they stand in its outline, each where it is in the text.
+    const things = new Map(doc.main ? (fresh_(), NUMBERS.items(page_, facts)).filter(x => x.kind !== 'eq' && !x.el.closest('del')).map(x => [x.el, x]) : []);
+    const all_ = [...new Set([...page_.querySelectorAll('h1,h2,h3,h4'), ...things.keys()])].sort((a, b) => a.compareDocumentPosition(b) & 4 ? -1 : 1);
+    for (const h of all_) {
+      const x = things.get(h);
+      if (x) {
+        const b = el('button', 'line-to thing_'), name = x.n ? whole_name(x) : x.kind === 'tab' ? 'Table' : 'Figure';
+        b.type = 'button';
+        const words = el('span', 'two_'); words.append(el('span', 'no_', name), x.rest); b.append(words);
+        b.title = `${name} ${x.rest}`.trim();
+        b.onclick = () => { (h.closest('figure') || h).scrollIntoView({ behavior: smooth(), block: 'center' }); flash_(h); };
+        rows.push([h, b]);
+        box.append(b);
+        continue;
+      }
       const b = el('button', 'line-to ' + h.tagName.toLowerCase()), n = !typed_no(h, set) && nos.get(h);
       b.type = 'button';
       if (n) b.append(el('span', 'no_', n));
@@ -1719,7 +1748,7 @@ const Papers = (() => {
       const l = can && h.parentElement === page_ ? level_of(h) : [];
       if (l.length < 2) continue;
       const i = l.indexOf(h), row = x => rows.find(([y]) => y === x)?.[1];
-      const go = at => { const top = box.scrollTop; if (!move_section(h, at)) return; panel(); box.scrollTop = top; const k = [...page_.querySelectorAll('h1,h2,h3,h4')].indexOf(h), c = box.querySelectorAll('.line-to')[k]; c?.focus({ preventScroll: true }); c?.scrollIntoView({ block: 'nearest' }); h.scrollIntoView({ behavior: smooth(), block: 'center' }); flash_(h); };
+      const go = at => { const top = box.scrollTop; if (!move_section(h, at)) return; panel(); box.scrollTop = top; const k = [...page_.querySelectorAll('h1,h2,h3,h4')].indexOf(h), c = box.querySelectorAll('.line-to:not(.thing_)')[k]; c?.focus({ preventScroll: true }); c?.scrollIntoView({ block: 'nearest' }); h.scrollIntoView({ behavior: smooth(), block: 'center' }); flash_(h); };
       b.classList.add('can_');
       b.title ||= 'Drag to move this section among those of its level';
       b.onkeydown = e => { const d = { ArrowUp: -1, ArrowDown: 1 }[e.key]; if (d && e.altKey) { e.preventDefault(); go(i + d); } };
@@ -1729,7 +1758,7 @@ const Papers = (() => {
         const y0 = e.clientY;
         let on = false, at = i, line = null, y = y0, turn = 0;
         // The rows of a section are those of all its headings.
-        const last = x => { const all = section_of(x).filter(z => z.matches('h2,h3,h4')); return row(all.at(-1)); };
+        const in_ = x => { const s = section_of(x); return rows.filter(([y]) => s.some(z => z.contains(y))).map(r => r[1]); }, last = x => in_(x).at(-1);
         const see = () => {
           const v = box.getBoundingClientRect();
           if (y < v.top + 24) box.scrollTop -= 6; else if (y > v.bottom - 24) box.scrollTop += 6;
@@ -1746,7 +1775,7 @@ const Papers = (() => {
           on = true;
           line = el('i', 'drop_');
           box.append(line);
-          for (const z of section_of(h)) row(z)?.classList.add('taken_');
+          for (const z of in_(h)) z.classList.add('taken_');
           document.documentElement.classList.add('moving_');
           see();
         };
@@ -2065,9 +2094,12 @@ const Papers = (() => {
       const hit = l.map(is), next = (i, j) => l[j] && l[j].word === l[i].word && l[j].a - l[i].z < 8 && !/fig|tab|eq/i.test(NUMBERS.read(e).text.slice(l[j].a, l[j].from));
       if (!hit.includes(true)) continue;
       n++;
+      // "Figs. 1 and 2" without the second one is "Fig. 1".
+      const one = s => s.replace(/(fig|figure|table|equation|eq)s(\.?)/i, '$1$2');
       for (let i = l.length - 1; i >= 0; i--) {
+        if (!hit[i] && hit[i + 1] && next(i, i + 1) && !(i && next(i - 1, i)) && l[i].from > l[i].a) { let j = i + 1, more = false; for (; next(j - 1, j); j++) more ||= !hit[j]; if (!more || hit[i + 1]) { const t = NUMBERS.read(e).text.slice(l[i].a, l[i].from); if (one(t) !== t) NUMBERS.put(NUMBERS.read(e), l[i].a, l[i].from, one(t)); } }
         if (hit[i]) NUMBERS.put(NUMBERS.read(e), l[i].a, l[i].z, sign + l[i].part);
-        else if (i && hit[i - 1] && next(i - 1, i)) { const t = NUMBERS.read(e).text.slice(l[i].a, l[i].z); NUMBERS.put(NUMBERS.read(e), l[i].a, l[i].z, `${l[i].word.replace(/s(\.?)$/i, '$1')}\u00a0${t}`); }
+        else if (i && hit[i - 1] && next(i - 1, i)) { const t = NUMBERS.read(e).text.slice(l[i].a, l[i].z); NUMBERS.put(NUMBERS.read(e), l[i].a, l[i].z, `${l[i + 1] && !hit[i + 1] && next(i, i + 1) ? l[i].word : one(l[i].word)}\u00a0${t}`); }
       }
     }
     return n;
@@ -2232,9 +2264,10 @@ const Papers = (() => {
       box.querySelectorAll('del').forEach(d => d.remove());
       box.querySelectorAll('ins').forEach(i => i.replaceWith(...i.childNodes));
       for (const c of box.querySelectorAll('.cite')) for (const k of (c.dataset.keys || '').split(' ')) if (doc.refs?.[k]) refs[k] = doc.refs[k];
-      const y = far.receive(JSON.parse(JSON.stringify({ html: bare_html(box.innerHTML), refs, from: here })));
+      const piece = { html: bare_html(box.innerHTML), refs, from: here }, y = far.receive(JSON.parse(JSON.stringify(piece)));
       if (!y) return say('The supplement could not take it.', true);
       mark(true);
+      past.at(-1).sent = { id: beside_id, kind: y.kind, rest: y.rest, piece };
       hold_names(r => r.kind === x.kind && r.n === x.n && own_item(r) === x);
       const by = l.at(-1).nextElementSibling || l[0].previousElementSibling;
       l.forEach(b => b.remove());
@@ -2267,6 +2300,19 @@ const Papers = (() => {
     const x = known_.find(x => x.kind !== 'eq' && list.some(b => b.contains(x.el))) || known_.filter(x => x.kind !== 'eq').at(-1);
     if (x) jump(x);
     return x && { kind: x.kind, series: series_of(x), n: x.n, rest: x.rest };
+  }
+  // The paper took its move back. The copy here goes, as long as nobody changed its words.
+  function give_back_(kind, rest) {
+    renumber();
+    const x = known_.filter(x => x.kind === kind && x.rest === rest).at(-1), l = x && set_of_(x);
+    if (!l) return false;
+    mark(true);
+    l.forEach(b => b.remove());
+    if (!page_.firstElementChild) page_.append(Object.assign(el('p'), { innerHTML: '<br>' }));
+    touched();
+    renumber();
+    panel();
+    return true;
   }
   // A figure of the paper is a supplementary one in the supplement.
   function as_supp_(list) {
@@ -2765,7 +2811,26 @@ const Papers = (() => {
     dirty = false;
     // Only a safety copy, in case the app closes. It is not in the list of papers.
     if (loose_) { saved_($('p-saved'), 'Not saved', 0); if (changedNow) try { await invoke('paper_save', { kind: 'unsaved', doc: d }); } catch (e) { dirty = true; say(String(e), true); } return; }
-    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d) saved_($('p-saved'), dirty ? 'Saving…' : 'Saved', now()); const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder, main: d.main, shared: d.shared }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) { nav(); strip_tabs(); } } catch (e) { dirty = true; if (doc === d) saved_($('p-saved'), 'Not saved'); say(String(e), true); }
+    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d) saved_($('p-saved'), dirty ? 'Saving…' : 'Saved', now()); const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder, main: d.main, shared: d.shared }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) { nav(); strip_tabs(); } if (!BESIDE && doc === d) await pass_on(); } catch (e) { if (e?.taken) return apart_(d); dirty = true; if (doc === d) saved_($('p-saved'), 'Not saved'); say(String(e), true); }
+  }
+  // In the browser the same paper can be open in two tabs. Nothing is written over what the other one saved: this one goes on as a paper of its own.
+  async function apart_(d) {
+    const old = d.id;
+    d.id = crypto.randomUUID();
+    d.label = `${named_(d)} (second tab)`;
+    for (const t of tabs_) if (t.id === old) Object.assign(t, { id: d.id, name: d.label });
+    if (doc === d) { page_.dataset.of = d.id; dirty = true; }
+    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d) { dirty = false; saved_($('p-saved'), 'Saved', now()); } } catch (e) { return say(String(e), true); }
+    keep_tabs();
+    await lists();
+    if (doc === d) dress();
+    say('This paper was also changed in another tab. What you wrote here is kept as a paper of its own: ' + d.label, true);
+  }
+  // The other tab saved. Without changes of its own this one shows the new state.
+  async function elsewhere_(id) {
+    if (!doc || doc.id !== id || dirty || loose_ || doc.shared || BESIDE || beside_id) return;
+    spots_.set(id, $('p-scroll').scrollTop);
+    await openId(id, true);
   }
   // ---- Several documents can be open. Only the one in front is on the page; the others wait as tabs and come back at the same place, with their history.
   let tabs_ = (() => { try { return JSON.parse(localStorage.tabs || '[]'); } catch { return []; } })();
@@ -3122,6 +3187,72 @@ const Papers = (() => {
     if (made.length) { const s = getSelection(), q = document.createRange(); q.setStartBefore(made[0]); q.setEndAfter(made.at(-1)); s.removeAllRanges(); s.addRange(q); }
     marks(); touched();
   }
+  // ---- The size of words and the space between lines: of what is chosen, or else of the whole paper. A new size for the whole moves everything by as much, so that
+  // headings stay larger and captions smaller. In a Word file the styles move along, when it is written.
+  const SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18], ROWS = [[1, 'Single'], [1.15, '1.15'], [1.5, 'One and a half'], [2, 'Double']];
+  const size_at = n => {
+    let e = n?.nodeType === 3 ? n.parentElement : n;
+    while (e?.closest?.('sup,sub,.cite,.num,.eq')) e = e.closest('sup,sub,.cite,.num,.eq').parentElement;
+    return e && page_.contains(e) ? Math.round(parseFloat(getComputedStyle(e).fontSize) / parseFloat(getComputedStyle(page_).fontSize) * doc.look.size * 2) / 2 : doc.look.size;
+  };
+  const rows_at = b => { const c = b && getComputedStyle(b); return c ? Math.round(parseFloat(c.lineHeight) / parseFloat(c.fontSize) / 1.17 * 20) / 20 : doc.look.spacing; };
+  const sizes_ = (s, by) => s.replace(/<w:(sz|szCs)(\s+w:val=")(\d+)"/g, (m, k, v, n) => `<w:${k}${v}${Math.max(2, +n + by * 2)}"`);
+  const sheet_by = f => { const s = doc.sheet, of = o => f({ ...o }); return { ...s, normal: of(s.normal), styles: Object.fromEntries(Object.entries(s.styles).map(([k, o]) => [k, of(o)])) }; };
+  const no_rows = s => s.replace(/<w:spacing(?=[\s/>])[^>]*>/g, x => { const y = x.replace(/\s+w:(line|lineRule)="[^"]*"/g, ''); return /^<w:spacing\s*\/>$/.test(y) ? '' : y; });
+  function sizing_(to) {
+    back_();
+    if (final_) return;
+    const some = chosen_ink();
+    mark(true);
+    if (!some) {
+      const by = to - (doc.sheet?.normal.size || doc.look.size);
+      for (const e of page_.querySelectorAll('[data-rpr],[data-ppr]')) for (const k of ['rpr', 'ppr']) if (/<w:sz/.test(e.dataset[k] || '')) { e.dataset[k] = sizes_(e.dataset[k], by); if (k === 'rpr' && e.style.fontSize) e.style.fontSize = `${e.dataset.rpr.match(/<w:sz\s+w:val="(\d+)"/)?.[1] / 2}pt`; }
+      if (doc.sheet) { doc.sheet = sheet_by(o => { if (o.size) o.size = Math.max(1, o.size + by); return o; }); doc.look.shift = (doc.look.shift || 0) + by; WORDLOOK.dress(page_, doc.sheet); }
+      doc.look.size = to;
+      dress(); marks(); touched(); where();
+      return;
+    }
+    const r = getSelection().getRangeAt(0).cloneRange(), [a, i, b, j] = [r.startContainer, r.startOffset, r.endContainer, r.endOffset], all = [], made = [], w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) if (r.intersectsNode(n) && !n.parentElement.closest('.raw,.num,.eq,.refs')) all.push(n);
+    const dressed = e => { e.dataset.rpr = `<w:rPr><w:sz w:val="${to * 2}"/><w:szCs w:val="${to * 2}"/></w:rPr>`; e.style.fontSize = `${to}pt`; return e; };
+    for (let n of all) {
+      const z = n === b ? j : n.length, from = n === a ? i : 0;
+      if (from >= z) continue;
+      // A raised or lowered piece is taken whole, so that it stays small beside its word.
+      let x = n.parentElement.closest('.cite') || (!from && z === n.length && n.parentElement.closest('sup,sub'));
+      if (x && x.textContent !== n.data && !x.matches('.cite')) x = null;
+      if (!x) { if (n.parentElement.closest('sup,sub')) continue; if (z < n.length) n.splitText(z); if (from) n = n.splitText(from); x = n; }
+      const over = x.parentElement;
+      if (made.includes(over)) continue;
+      if (over.matches('.size_') && over.childNodes.length === 1) { made.push(dressed(over)); continue; }
+      const e = dressed(el('span', 'size_'));
+      x.replaceWith(e); e.append(x); made.push(e);
+    }
+    if (made.length) { const s = getSelection(), q = document.createRange(); q.setStartBefore(made[0]); q.setEndAfter(made.at(-1)); s.removeAllRanges(); s.addRange(q); }
+    marks(); touched(); where();
+  }
+  function rows_of_(to) {
+    back_();
+    if (final_) return;
+    const some = chosen_ink(), all = some ? chosen_blocks() : [...page_.querySelectorAll('p,h1,h2,h3,h4,li,figcaption')].filter(b => !b.closest('td,th'));
+    if (some && !all.length) return;
+    mark(true);
+    for (const b of all) {
+      const old = b.dataset.ppr || '';
+      if (!some) { if (b.style.lineHeight) b.style.lineHeight = ''; if (/w:line(Rule)?="/.test(old)) { const p = no_rows(old); if (p === '<w:pPr></w:pPr>' && !doc.sheet) delete b.dataset.ppr; else b.dataset.ppr = p; } continue; }
+      b.style.lineHeight = (1.17 * to).toFixed(3);
+      if (b.matches('td,th')) continue;
+      const body = old.replace(/^<w:pPr[^>]*?(\/>|>)|<\/w:pPr>$/g, ''), cut = body.search(/<w:(ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)(?=[\s/>])/), head = cut < 0 ? body : body.slice(0, cut), tail = cut < 0 ? '' : body.slice(cut);
+      const kept = (head.match(/<w:spacing(?=[\s/>])[^>]*>/)?.[0] || '').match(/w:(?!line)\w+="[^"]*"/g) || [];
+      b.dataset.ppr = `<w:pPr>${head.replace(/<w:spacing(?=[\s/>])[^>]*>/, '')}<w:spacing ${[...kept, `w:line="${Math.round(to * 240)}" w:lineRule="auto"`].join(' ')}/>${tail}</w:pPr>`;
+    }
+    if (!some) {
+      doc.look.spacing = to;
+      if (doc.sheet) { doc.sheet = sheet_by(o => ({ ...o, line: to })); doc.look.even = to; WORDLOOK.dress(page_, doc.sheet); }
+      dress(); marks();
+    }
+    touched();
+  }
   // Typed text goes into the insertion directly, so that one sentence is one change whatever the browser does with spaces.
   function typed_(text) {
     doc.track ? intoOwn() : intoInk(doc.pen);
@@ -3261,6 +3392,23 @@ const Papers = (() => {
   const choose_one = i => { page_.focus({ preventScroll: true }); const r = document.createRange(); r.selectNode(i); const s = getSelection(); s.removeAllRanges(); s.addRange(r); caret = r.cloneRange(); };
   const break_at = e => { const q = e.target.closest?.('#p-page .brk'); return q && !final_ && page_.isContentEditable ? q : null; };
   page_.addEventListener('mousedown', e => { const q = !e.shiftKey && e.button !== 1 && break_at(e); if (q) { e.preventDefault(); choose_one(q); } });
+  // Three presses take the whole paragraph, with its equations and citations.
+  page_.addEventListener('mousedown', e => {
+    if (e.detail !== 3 || e.button || e.shiftKey || e.defaultPrevented || beside_line(e) || e.target.closest?.('img,.eq,.cite,.num,.brk')) return;
+    const b = e.target.closest?.('p,li,h1,h2,h3,h4,figcaption,td,th,blockquote');
+    if (!b || !page_.contains(b) || b.matches('.refs')) return;
+    e.preventDefault();
+    const r = document.createRange(), under = b.matches('li') && [...b.children].find(x => x.matches('ul,ol'));
+    r.selectNodeContents(b);
+    if (under) r.setEndBefore(under);
+    const s = getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+  });
+  // A press on a picture chooses it, so that the next key is about the picture and not about the place where the cursor was.
+  page_.addEventListener('click', e => { const i = e.detail === 1 && !e.shiftKey && pic_(e); if (i && page_.isContentEditable) choose_one(i); });
+  // A box for a figure or table whose picture or table is gone goes too, unless it still has words.
+  const hollow_ = () => { for (const f of page_.querySelectorAll('figure')) { if (f.querySelector('img,table,.eq,.raw')) continue; const words = f.querySelector('figcaption'), t = f.textContent.replace(words?.querySelector('.num')?.textContent || '', '').replace(/[\u200b\u2060]/g, '').trim(); if (t) continue; const p = el('p'), here = f.contains(getSelection().anchorNode) || getSelection().anchorNode === page_; p.innerHTML = '<br>'; f.replaceWith(p); if (here) getSelection().collapse(p, 0); } };
   page_.addEventListener('beforeinput', e => {
     lax_();
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
@@ -3282,6 +3430,11 @@ const Papers = (() => {
         p.scrollIntoView({ block: 'nearest' });
         return touched();
       }
+    }
+    // At the start of the text below a figure Backspace goes to the end of its caption. The text does not become part of the caption.
+    if (/^delete.*Backward$/.test(e.inputType) && !e.isComposing && getSelection().isCollapsed) {
+      const s = getSelection(), b = blockAt(), f = b?.parentElement === page_ && b.matches('p,h2,h3,h4') && b.previousElementSibling, cap = f?.matches?.('figure') && f.querySelector('figcaption'), r = cap && document.createRange();
+      if (r) { r.selectNodeContents(b); r.setEnd(s.anchorNode, s.anchorOffset); if (!r.toString().replace(/[\u200b\u2060]/g, '') && !r.cloneContents().querySelector('img,.eq,.cite,.raw')) { e.preventDefault(); past.pop(); if (!b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.cite,.raw')) { mark(true); b.remove(); touched(); } s.selectAllChildren(cap); s.collapseToEnd(); return; } }
     }
     if (!e.isComposing && !composing) {
       if (/^delete/.test(e.inputType)) { const back = !/Forward/.test(e.inputType), q = break_on() || /^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && break_by(back); if (q) { e.preventDefault(); drop_break(q, back); return touched(); } }
@@ -3322,7 +3475,7 @@ const Papers = (() => {
     if (moved && n.isConnected) s.collapse(n, Math.min(o, n.nodeType === 3 ? n.length : n.childNodes.length));
   }
   exec_('defaultParagraphSeparator', false, 'p');
-  page_.addEventListener('input', e => { neat(e.inputType); ends_here(); touched(); });
+  page_.addEventListener('input', e => { neat(e.inputType); if (/^delete/.test(e.inputType) && !doc.track) hollow_(); ends_here(); touched(); });
   // Tab gives a paragraph the first-line indent of the journal's file, or half an inch where the file has none. Shift and Tab take it away.
   // It is kept as a format of the paragraph, as Word does, so no spaces stand in the text and the next paragraph has it too.
   function first_line() {
@@ -3902,6 +4055,7 @@ const Papers = (() => {
     if (!doc || !s.rangeCount || !page_.contains(s.anchorNode)) return;
     const b = s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode, h = b.closest('h1,h2,h3,h4,li,figcaption,p');
     $('p-style').textContent = { H1: 'Title', H2: 'Heading 1', H3: 'Heading 2', H4: 'Heading 3', LI: 'List', FIGCAPTION: 'Caption' }[h?.tagName] || 'Text';
+    $('p-size').textContent = size_at(s.anchorNode);
     for (const [id, c] of [['p-b', 'bold'], ['p-i', 'italic'], ['p-sup', 'superscript'], ['p-sub', 'subscript']]) $(id).setAttribute('aria-pressed', document.queryCommandState(c));
   }
   // The number of a caption cannot be written in. A selection that was pulled a little into it is cut down by WebKit to that part of the number
@@ -4300,10 +4454,16 @@ const Papers = (() => {
     lines: () => { const by = every_() ? 0 : doc.sheet?.lines?.by || 1; Object.assign(doc.look, { by, lines: !!by }); lines_(); dirty = true; save(); },
     five: () => { doc.look.by = every_() === 5 ? 1 : 5; doc.look.lines = true; lines_(); dirty = true; save(); },
     marks: () => { marks_ = !marks_; localStorage.marks = marks_ ? 'yes' : 'no'; marks(); },
-    size: () => menu($('p-page-new'), 'Size and spacing', [...[10, 11, 12, 14].map(n => ['s' + n, `${n} pt`]), null, ...[[1, 'Single'], [1.5, 'One and a half'], [2, 'Double']].map(([n, t]) => ['l' + n, `${t} line spacing`])], 's' + doc.look.size, k => { doc.look[k[0] === 's' ? 'size' : 'spacing'] = +k.slice(1); dress(); touched(); }),
   };
-  $('p-page-new').onclick = () => { const by = every_(); menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page'], null, ['lines', by ? 'Hide line numbers' : 'Show line numbers'], ...(by ? [['five', by === 5 ? 'Number every line' : 'Number every fifth line']] : []), ['marks', marks_ ? 'Hide spaces and paragraph marks' : 'Show spaces and paragraph marks'], null, ...(WEB ? [] : [['journal', 'Change the template…', sort_(doc)]]), ...(doc.map ? [] : [['size', 'Size and spacing…', `${doc.look.size} pt`]])], '', k => k === 'size' || k === 'journal' ? setTimeout(PAGE[k]) : PAGE[k]()); };
+  $('p-page-new').onclick = () => { const by = every_(); menu($('p-page-new'), '', [['break', 'Page break', 'What follows starts on a new page (⌘↩)'], ['empty', 'Blank page'], null, ['lines', by ? 'Hide line numbers' : 'Show line numbers'], ...(by ? [['five', by === 5 ? 'Number every line' : 'Number every fifth line']] : []), ['marks', marks_ ? 'Hide spaces and paragraph marks' : 'Show spaces and paragraph marks'], null, ...(WEB ? [] : [['journal', 'Change the template…', sort_(doc)]])], '', k => k === 'journal' ? setTimeout(PAGE[k]) : PAGE[k]()); };
   $('p-font').onclick = () => { const some = chosen_ink(), n = caret?.startContainer, at = some && n ? first_(getComputedStyle(n.nodeType === 3 ? n.parentElement : n).fontFamily) : doc.look.font; menu($('p-font'), some ? 'Font of the selected text' : 'Font of the whole paper', [...FACES.map(([f, t]) => [f, f, t]), ...(FACES.some(([f]) => f === at) ? [] : [[at, at, 'Used now']])], some || !doc.sheet || doc.look.face ? at : '', face_); for (const b of $('menu').querySelectorAll('button')) b.style.fontFamily = `"${b.querySelector('.two').firstChild.data}", sans-serif`; };
+  $('p-size').onmousedown = e => e.preventDefault();
+  $('p-size').onclick = () => {
+    const some = chosen_ink(), at = some && caret ? size_at(caret.startContainer) : doc.look.size, rows = some ? rows_at(chosen_blocks()[0]) : doc.look.even || doc.sheet?.normal.line || doc.look.spacing;
+    menu($('p-size'), some ? 'Size of the selected text' : 'Size of the whole paper', [...[...new Set([...SIZES, at])].sort((a, b) => a - b).map(n => ['s' + n, `${n} pt`]), some ? 'Line spacing of the selected paragraphs' : 'Line spacing of the whole paper', ...ROWS.map(([n, t]) => ['l' + n, t])], 's' + at, k => k[0] === 's' ? sizing_(+k.slice(1)) : rows_of_(+k.slice(1)));
+    const l = [...$('menu').querySelectorAll('button')].slice(-ROWS.length), i = ROWS.findIndex(([n]) => Math.abs(n - rows) < .04);
+    l[i]?.setAttribute('aria-checked', 'true');
+  };
   $('p-align').onmousedown = e => e.preventDefault();
   $('p-align').onclick = () => { const l = new Set(chosen_blocks().map(side_of)); menu($('p-align'), '', SIDES.map(([k, t, key]) => [k, t, keyed(key)]), l.size === 1 ? [...l][0] : '', align_); };
   $('p-list').onclick = () => menu($('p-list'), '', [['ul', 'Bullets'], ['ol', 'Numbers']], '', list_);
@@ -4365,7 +4525,8 @@ const Papers = (() => {
     $(id).onchange = () => { const v = Math.max(1, Math.min(most, Math.round(+$(id).value) || 1)); $(id).value = v; table_do(k, v); };
     $(id).onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $(id).onchange(); } };
   }
-  $('t-more').onclick = () => { const keep_ = at_; menu($('t-more'), '', [['above', 'Insert a row above'], ['below', 'Insert a row below'], ['left', 'Insert a column to the left'], ['right', 'Insert a column to the right'], null, ['lines-all', 'All borders'], ['lines-three', 'Three lines', 'As journals ask for'], ['lines-none', 'No borders'], null, ['even', 'Columns of equal width'], ['full', 'As wide as the text'], ['fit', 'Fit to the words'], ...name_entry(at_), ...(may_move(item_at(at_)) ? [['supp', 'Move to the supplement', 'The text follows with its new number']] : []), ...order_entry(item_at(at_)), null, ['row-', 'Delete this row'], ['col-', 'Delete this column'], ['all', 'Delete the table']], '', k => { at_ = keep_; /_$/.test(k) && k !== 'order_' ? setTimeout(name_do, 0, k, keep_, $('t-more')) : k === 'supp' ? setTimeout(to_supp, 0, keep_) : k === 'order_' ? setTimeout(in_order, 0, item_at(keep_)) : table_do(k); }); };
+  const table_menu = (from, keep_) => menu(from, '', [['above', 'Insert a row above'], ['below', 'Insert a row below'], ['left', 'Insert a column to the left'], ['right', 'Insert a column to the right'], null, ['lines-all', 'All borders'], ['lines-three', 'Three lines', 'As journals ask for'], ['lines-none', 'No borders'], null, ['even', 'Columns of equal width'], ['full', 'As wide as the text'], ['fit', 'Fit to the words'], ...name_entry(at_), ...(may_move(item_at(at_)) ? [['supp', 'Move to the supplement', 'The text follows with its new number']] : []), ...order_entry(item_at(at_)), null, ['row-', 'Delete this row'], ['col-', 'Delete this column'], ['all', 'Delete the table']], '', k => { at_ = keep_; /_$/.test(k) && k !== 'order_' ? setTimeout(name_do, 0, k, keep_, from) : k === 'supp' ? setTimeout(to_supp, 0, keep_) : k === 'order_' ? setTimeout(in_order, 0, item_at(keep_)) : table_do(k); });
+  $('t-more').onclick = () => table_menu($('t-more'), at_);
   $('p-scroll').addEventListener('scroll', () => { $('p-go').hidden = true; if (!$('t-bar').hidden) table_bar(); }, { passive: true });
   // ---- Sizes and lines of a table. The widths are parts of the table and stand in <col>, so that every row has the same edges.
   const parts_ = t => {
@@ -5668,6 +5829,33 @@ const Papers = (() => {
     c.scrollIntoView({ block: 'nearest' });
   }
   const choose_pic = choose_one;
+  // A figure with its caption. The places that name it show a question mark, as after any deletion.
+  function drop_item(x) {
+    const l = x && set_of_(x);
+    if (!l) return;
+    page_.focus({ preventScroll: true });
+    if (doc.track) { for (const b of l) { const r = document.createRange(); r.selectNodeContents(b); getSelection().removeAllRanges(); getSelection().addRange(r); exec_('delete'); } return; }
+    mark(true);
+    let by = l.at(-1).nextElementSibling;
+    l.forEach(b => b.remove());
+    if (!by) page_.append(by = Object.assign(el('p'), { innerHTML: '<br>' }));
+    getSelection().collapse(by, 0);
+    touched();
+    renumber();
+  }
+  // A table has its menu on a right-click too. Over a word the menu of the system stays, for spelling and paste.
+  page_.addEventListener('contextmenu', e => {
+    const c = e.target.closest?.('#p-page td,#p-page th');
+    if (!c || final_ || e.defaultPrevented || pic_(e) || e.target.closest('.eq,.cite') || !getSelection().isCollapsed && getSelection().getRangeAt(0).intersectsNode(c) && getSelection().toString().trim().length > 1 && on_word(e, c)) return;
+    if (on_word(e, c)) return;
+    e.preventDefault();
+    page_.focus({ preventScroll: true });
+    if (!c.contains(getSelection().anchorNode)) getSelection().collapse(c, 0);
+    at_ = c;
+    table_bar();
+    table_menu(pointed_(e), c);
+  });
+  const on_word = (e, c) => { const r = document.createRange(); r.selectNodeContents(c); return [...r.getClientRects()].map(in_window).some(q => q.width > 1 && e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom); };
   page_.addEventListener('contextmenu', e => {
     const q = break_at(e);
     if (q) { e.preventDefault(); choose_one(q); menu(pointed_(e), '', [['gone', 'Delete']], '', () => setTimeout(() => { if (!q.isConnected) return; choose_one(q); mark(true); drop_break(q, false); touched(); })); return; }
@@ -5676,7 +5864,8 @@ const Papers = (() => {
     e.preventDefault();
     choose_pic(i);
     const at = pointed_(e);
-    menu(at, '', [['swap', WEB ? 'Replace the picture…' : 'Replace with a file…', 'Number, caption and width stay'], ...(WEB ? [] : [['drawn', 'Replace with your own figure…', 'One from Write & Draw']]), ...(i.dataset.figure && !WEB ? [['draw', 'Edit the drawing']] : []), ...name_entry(i), ...(may_move(item_at(i)) ? [['supp', 'Move to the supplement', 'The text follows with its new number']] : []), ...order_entry(item_at(i)), null, ['copy_', 'Copy'], ['gone', 'Delete']], '', k => setTimeout(() => {
+    menu(at, '', [['swap', WEB ? 'Replace the picture…' : 'Replace with a file…', 'Number, caption and width stay'], ...(WEB ? [] : [['drawn', 'Replace with your own figure…', 'One from Write & Draw']]), ...(i.dataset.figure && !WEB ? [['draw', 'Edit the drawing']] : []), ...name_entry(i), ...(may_move(item_at(i)) ? [['supp', 'Move to the supplement', 'The text follows with its new number']] : []), ...order_entry(item_at(i)), null, ['copy_', 'Copy'], ...(item_at(i) ? [['both_', 'Delete with its caption'], ['gone', 'Delete the picture only']] : [['gone', 'Delete']])], '', k => setTimeout(() => {
+      if (k === 'both_') return drop_item(item_at(i));
       if (k === 'swap') return swap_pick(i);
       if (k === 'drawn') return swap_drawn(i, at);
       if (k === 'supp') return to_supp(i);
@@ -5743,7 +5932,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { kind_of, names_back, receive: receive_, found: found_, to_supp, refine_again: work_again, wording: { passage: passage_, answer: answer_, paint: progress_ }, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: rename_far, found_again, mend_soon, sights: () => sights_(), close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { kind_of, names_back, receive: receive_, give_back: give_back_, elsewhere: elsewhere_, found: found_, to_supp, refine_again: work_again, wording: { passage: passage_, answer: answer_, paint: progress_ }, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: rename_far, found_again, mend_soon, sights: () => sights_(), close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

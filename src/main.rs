@@ -2,7 +2,7 @@
 mod alerts;
 mod clip;
 mod vault;
-use core_mail::{compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, polish, servers, store::{self, Left, Server, State}};
+use core_mail::{assist::{Assist, Hint, Letter}, compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, polish, servers, store::{self, Left, Server, State}};
 use serde_json::{json, Value};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -100,7 +100,7 @@ fn take_over(dir: &std::path::Path) {
 }
 
 fn password(user: &str) -> Res<String> {
-    vault::get(user).and_then(|p| p.or_else(|| old_password(user)).ok_or_else(|| keyring::Error::NoEntry.to_string())).map_err(|e| format!("The saved password for {user} could not be read: {e}. Remove the account and add it again. Your events, signature and choices for senders stay."))
+    vault::get(user).and_then(|p| p.or_else(|| old_password(user)).ok_or_else(|| keyring::Error::NoEntry.to_string())).map_err(|e| if e.starts_with("macOS did not let") { format!("{e}.") } else { format!("The saved password for {user} could not be read: {e}. Remove the account and add it again. Your events, signature and choices for senders stay.") })
 }
 
 impl App {
@@ -373,6 +373,7 @@ fn find_servers(user: String) -> servers::Found {
 #[tauri::command(async)]
 fn retry(h: AppHandle, acct: String) -> Res<Value> {
     let a = h.state::<App>().account(&acct)?;
+    vault::ask_again();
     *lock(&a.live) = None;
     *lock(&a.nudge.0) = true;
     a.nudge.1.notify_all();
@@ -471,7 +472,7 @@ fn refresh(h: AppHandle, acct: String) -> Res<Value> {
             let known = got.known.union(&was.known).cloned().collect();
             *state = State { events, known, dropped: was.dropped, rules: was.rules, kinds: was.kinds, nick: was.nick, alias: was.alias, signature: was.signature, ..got };
             if same {
-                (state.opened, state.settled, state.removed, state.flags) = (was.opened, was.settled, was.removed, was.flags);
+                (state.opened, state.settled, state.removed, state.flags, state.aside) = (was.opened, was.settled, was.removed, was.flags, was.aside);
             }
             heads_(&acct, state.news(&before, now()))
         })?;
@@ -493,6 +494,8 @@ fn payments(h: AppHandle, acct: String) -> Res<Option<Value>> {
     h.state::<App>().account(&acct)?;
     a.change(|s| {
         for e in found {
+            // What an earlier version read in the same message is replaced.
+            s.events.retain(|x| x.uid != e.uid || x.kind.is_empty() || x.kind == "due");
             core_mail::events::merge(&mut s.events, e);
         }
         s.ledger = newest;
@@ -636,11 +639,20 @@ fn set_account(h: AppHandle, acct: String, nick: String, alias: String, signatur
     Ok(view(&h))
 }
 
+/// Adds an event, or changes one that the person added: `old` is its id.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command(async)]
-fn add_event(h: AppHandle, title: String, start: String, end: Option<String>, place: Option<String>, link: Option<String>, rule: Option<String>, tz: Option<String>) -> Res<Value> {
-    let a = lock(&h.state::<App>().accounts).first().cloned().ok_or("Add an account first.")?;
-    let id = format!("own {} {start} {title}", now());
-    a.change(|s| s.events.push(Event { id, title: message::tidy(&title), start, end, place: place.unwrap_or_default(), link: link.unwrap_or_default(), rule: rule.unwrap_or_default(), tz, ..Default::default() }))?;
+fn add_event(h: AppHandle, title: String, start: String, end: Option<String>, place: Option<String>, link: Option<String>, rule: Option<String>, tz: Option<String>, acct: Option<String>, old: Option<String>) -> Res<Value> {
+    let new = Event { id: format!("own {} {start} {title}", now()), title: message::tidy(&title), start, end, place: place.unwrap_or_default(), link: link.unwrap_or_default(), rule: rule.unwrap_or_default(), tz, ..Default::default() };
+    match old {
+        Some(id) => {
+            let a = h.state::<App>().account(&acct.unwrap_or_default())?;
+            let mut done = false;
+            a.change(|s| if let Some(e) = s.events.iter_mut().find(|e| e.uid == 0 && e.id == id) { *e = Event { id, ..new }; done = true; })?;
+            if !done { return Err("This event is no longer in the calendar.".into()); }
+        }
+        None => lock(&h.state::<App>().accounts).first().cloned().ok_or("Add an account first.")?.change(|s| s.events.push(new))?,
+    }
     Ok(view(&h))
 }
 
@@ -964,13 +976,14 @@ impl Settings {
             None => {
                 let k = match vault::get(ai_entry(name)).and_then(|k| k.or_else(|| (kind == polish::Kind::Other).then(String::new)).ok_or_else(|| keyring::Error::NoEntry.to_string())) {
                     Ok(k) => k,
+                    Err(e) if e.starts_with("macOS did not let") => return Err(format!("{e}.")),
                     Err(e) => return Err(format!("The key could not be read: {e}. Enter it again under Settings.")),
                 };
                 lock(&AI_KEYS).insert(name.into(), k.clone());
                 k
             }
         };
-        Ok(polish::Service { kind, base: if kind == polish::Kind::Other { h.base.clone() } else { kind.base().into() }, model: h.model.clone(), key, mail: false })
+        Ok(polish::Service { kind, base: if kind == polish::Kind::Other { h.base.clone() } else { kind.base().into() }, model: h.model.clone(), key, mail: false, used: Default::default() })
     }
 }
 
@@ -988,7 +1001,7 @@ async fn connect_ai(h: AppHandle, name: String, key: String, base: String, model
     if model.is_empty() {
         return Err("Enter the name of the model.".into());
     }
-    let mut s = polish::Service { kind, base: if other { base.clone() } else { kind.base().into() }, model, key, mail: false };
+    let mut s = polish::Service { kind, base: if other { base.clone() } else { kind.base().into() }, model, key, mail: false, used: Default::default() };
     let all = polish::models(&s).await?;
     // A key that cannot use the usual model gets the first one that it can use.
     if !other && !all.is_empty() && !all.contains(&s.model) {
@@ -1045,10 +1058,174 @@ async fn ai_models(h: AppHandle, name: String) -> Res<Vec<String>> {
 /// Sends the passages to the chosen model and gives them back edited.
 #[tauri::command]
 async fn polish_text(h: AppHandle, items: Vec<String>, mail: Option<bool>) -> Res<Vec<String>> {
+    // The person pressed the button, so macOS may ask again after an earlier no.
+    vault::ask_again();
     let set = Settings::load(&h);
     let mut s = set.service(set.helper())?;
     s.mail = mail == Some(true);
-    polish::polish(&s, &items, set.effort(), |n| { h.emit("refine-again", n).ok(); }).await
+    let out = polish::polish(&s, &items, set.effort(), |n| { h.emit("refine-again", n).ok(); }).await;
+    with_assist(&h, |a| a.book(&month(), &s.model, s.used.all())).ok();
+    out
+}
+
+// ---- A model that reads new mail and makes suggestions. Off unless the person switches it on.
+
+static ASSIST: Mutex<()> = Mutex::new(());
+/// Only one question about mail at a time.
+static READING: AtomicBool = AtomicBool::new(false);
+
+fn month() -> String {
+    chrono::Local::now().format("%Y-%m").to_string()
+}
+
+fn load_assist(h: &AppHandle) -> Assist {
+    let mut a: Assist = store::read(&h.state::<App>().dir.join("assist.json"));
+    a.turn(&month());
+    a
+}
+
+fn with_assist<T>(h: &AppHandle, f: impl FnOnce(&mut Assist) -> T) -> Res<T> {
+    let _held = lock(&ASSIST);
+    let mut a = load_assist(h);
+    let out = f(&mut a);
+    let file = h.state::<App>().dir.join("assist.json");
+    let new = file.with_extension("new");
+    serde_json::to_vec(&a).map_err(|e| e.to_string()).and_then(|raw| std::fs::write(&new, raw).and_then(|_| std::fs::rename(&new, file)).map_err(|e| e.to_string())).map_err(|e| format!("The suggestions could not be saved: {e}"))?;
+    Ok(out)
+}
+
+/// What the window needs to know about it. Suggestions for a message that is gone, or for a day that is over, are left out.
+fn assist_view(h: &AppHandle) -> Value {
+    let (set, mut a) = (Settings::load(h), { let _held = lock(&ASSIST); load_assist(h) });
+    let accounts = lock(&h.state::<App>().accounts).clone();
+    let today = chrono::Local::now().format("%Y-%m-%d").to_string();
+    a.found.retain(|f| {
+        let Some(c) = accounts.iter().find(|c| c.user == f.acct) else { return false };
+        let s = lock(&c.state);
+        let here = s.validity == Some(f.validity) && s.messages.iter().any(|m| m.uid == f.uid && (f.sort != "aside" || !matches!(s.place(m, now()), Place::Aside(_))));
+        here && (f.sort == "aside" || f.start >= today)
+    });
+    let model = set.helpers.get(set.helper()).map(|x| x.model.clone()).unwrap_or_default();
+    json!({ "on": a.on, "ready": !model.is_empty(), "skip": a.skip, "budget": a.budget, "spent": a.spent, "left": a.left(), "model": model, "price": a.price(&model), "listed": core_mail::assist::price(&model), "found": a.found })
+}
+
+#[tauri::command(async)]
+fn assist(h: AppHandle) -> Value {
+    assist_view(&h)
+}
+
+/// The person's choices: on or off, the mailboxes that are not read, the amount for a month, and a price that is not known here.
+#[tauri::command(async)]
+fn set_assist(h: AppHandle, on: Option<bool>, skip: Option<Vec<String>>, budget: Option<f64>, price: Option<(f64, f64)>) -> Res<Value> {
+    let set = Settings::load(&h);
+    let model = set.helpers.get(set.helper()).map(|x| x.model.clone());
+    if on == Some(true) && model.is_none() {
+        return Err("Connect a model under Settings first.".into());
+    }
+    let good = |x: f64| x.is_finite() && (0.0..=100_000.0).contains(&x);
+    if budget.is_some_and(|b| !good(b)) || price.is_some_and(|(a, b)| !good(a) || !good(b)) {
+        return Err("Enter an amount in US dollars.".into());
+    }
+    with_assist(&h, |a| {
+        if let Some(on) = on {
+            if on && !a.on { a.since = now() - core_mail::assist::BACK; }
+            a.on = on;
+        }
+        if let Some(s) = skip {
+            a.found.retain(|f| !s.contains(&f.acct));
+            a.skip = s.into_iter().collect();
+        }
+        if let Some(b) = budget { (a.budget, a.told) = (b, String::new()); }
+        if let (Some(p), Some(m)) = (price, model) { a.prices.insert(m, p); }
+    })?;
+    Ok(assist_view(&h))
+}
+
+/// Reads the next few messages. `more` says that others wait, `low` that little is left of the month's amount, `over` that nothing is.
+#[tauri::command]
+async fn assist_read(h: AppHandle) -> Res<Value> {
+    let a = load_assist(&h);
+    let over = a.left() == Some(0.0);
+    if !a.on || over || READING.swap(true, Ordering::SeqCst) {
+        return Ok(json!({ "more": false, "low": false, "over": a.on && over, "view": assist_view(&h) }));
+    }
+    struct Free;
+    impl Drop for Free { fn drop(&mut self) { READING.store(false, Ordering::SeqCst); } }
+    let _free = Free;
+    let g = h.clone();
+    let (letters, more) = tauri::async_runtime::spawn_blocking(move || next_letters(&g, &a)).await.map_err(|e| e.to_string())?;
+    if letters.is_empty() {
+        return Ok(json!({ "more": false, "low": false, "over": false, "view": assist_view(&h) }));
+    }
+    let set = Settings::load(&h);
+    let s = set.service(set.helper())?;
+    let got = polish::ask(&s, &core_mail::assist::question(&letters, now(), set.zh), "low", |_| ()).await;
+    let low = with_assist(&h, |a| {
+        a.book(&month(), &s.model, s.used.all());
+        if let Ok(v) = &got {
+            // Switched off while the model was reading: nothing is kept.
+            if a.on {
+                let new = core_mail::assist::hints(v, &letters, chrono::Local::now().date_naive());
+                a.add(new.into_iter().filter(|x| !a.skip.contains(&x.acct)).collect());
+            }
+        }
+        // An answer that could not be read was paid too. Asking again each time would only cost more.
+        if got.is_ok() || s.used.all().1 > 0 { letters.iter().for_each(|l| a.note_read(l)); }
+        a.low()
+    })?;
+    got?;
+    Ok(json!({ "more": more, "low": low, "over": false, "view": assist_view(&h) }))
+}
+
+/// The newest messages that were not read yet. Codes, security mail, what is set aside already and mailboxes that the person left out never get here.
+fn next_letters(h: &AppHandle, a: &Assist) -> (Vec<Letter>, bool) {
+    let accounts = lock(&h.state::<App>().accounts).clone();
+    let mut all: Vec<(Arc<Account>, Letter)> = vec![];
+    for c in accounts.iter().filter(|c| !a.skip.contains(&c.user)) {
+        let s = lock(&c.state);
+        let Some(validity) = s.validity else { continue };
+        for r in s.rows(now()) {
+            let private = matches!(r.kind, Kind::Codes | Kind::Security);
+            if private || matches!(r.place, Place::Aside(_)) || r.date < a.since || a.has_read(&c.user, validity, r.uid) || [&s.user, &s.alias].iter().any(|u| u.eq_ignore_ascii_case(r.addr)) {
+                continue;
+            }
+            let may_aside = !matches!(r.kind, Kind::People | Kind::Research) && !matches!(r.place, Place::Reply) && !r.flagged && r.rule != Some(Rule::Show);
+            let days = s.events.iter().filter(|e| e.uid == r.uid).map(|e| e.start.clone()).collect();
+            all.push((c.clone(), Letter { acct: c.user.clone(), validity, uid: r.uid, name: if r.name == r.addr { String::new() } else { r.name.into() }, subject: r.subject.into(), sent: r.date, text: String::new(), may_aside, days }));
+        }
+    }
+    all.sort_by_key(|x| std::cmp::Reverse(x.1.sent));
+    let more = all.len() > core_mail::assist::AT_ONCE;
+    all.truncate(core_mail::assist::AT_ONCE);
+    let out = all.into_iter().filter_map(|(c, mut l)| {
+        let (raw, _) = c.raw(l.uid, None, false).ok()?;
+        l.text = message::text(&raw);
+        Some(l)
+    }).collect();
+    (out, more)
+}
+
+/// Takes suggestions: a date goes into the calendar, a message is set aside. Or refuses them.
+#[tauri::command(async)]
+fn assist_take(h: AppHandle, ids: Vec<String>, yes: bool) -> Res<Value> {
+    let some: Vec<Hint> = with_assist(&h, |a| { let (out, rest) = std::mem::take(&mut a.found).into_iter().partition(|f| ids.contains(&f.id)); a.found = rest; out })?;
+    for f in some.iter().filter(|_| yes) {
+        let Ok(c) = h.state::<App>().account(&f.acct) else { continue };
+        c.change(|s| {
+            if s.validity != Some(f.validity) { return; }
+            if f.sort == "aside" { return s.lay_aside(&[f.uid], true, now()); }
+            let kind = if matches!(f.kind.as_str(), "deadline" | "bill") { "due" } else { "" };
+            s.events.push(Event { id: format!("own {} {}", now(), f.id), title: f.title.clone(), start: f.start.clone(), end: f.end.clone(), place: f.place.clone(), kind: kind.into(), note: f.quote.clone(), ..Default::default() });
+        })?;
+    }
+    Ok(json!({ "assist": assist_view(&h), "view": view(&h) }))
+}
+
+/// Puts a message back that was set aside on its own.
+#[tauri::command(async)]
+fn lay_aside(h: AppHandle, acct: String, uids: Vec<u32>, on: bool) -> Res<Value> {
+    h.state::<App>().account(&acct)?.change(|s| s.lay_aside(&uids, on, now()))?;
+    Ok(view(&h))
 }
 
 /// Switches the icon in the menu bar and the notices on or off.
@@ -1645,7 +1822,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, carry, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_load, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, draft_files, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, carry, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, assist, set_assist, assist_read, assist_take, lay_aside, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_load, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, draft_files, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]

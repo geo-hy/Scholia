@@ -34,8 +34,12 @@ pub fn remove(user: &str) -> Res<()> {
     }
 }
 
+/// The person wants to try again after a no.
+#[cfg(not(target_os = "macos"))]
+pub fn ask_again() {}
+
 #[cfg(target_os = "macos")]
-pub use mac::{get, remove, set};
+pub use mac::{ask_again, get, remove, set};
 
 #[cfg(target_os = "macos")]
 mod mac {
@@ -43,7 +47,7 @@ mod mac {
     use security_framework::item::{ItemClass, ItemSearchOptions, Reference, SearchResult};
     use serde::{Deserialize, Serialize};
     use std::collections::BTreeMap;
-    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
     use std::sync::Mutex;
 
     #[derive(Clone, Default, Serialize, Deserialize)]
@@ -60,10 +64,19 @@ mod mac {
         pub kept: Mutex<Option<(Kept, Option<usize>)>>,
         /// How often macOS said no, and the last reason.
         pub no: (AtomicU64, Mutex<String>),
+        /// Set when the person pressed Deny. The mailboxes try again by themselves, and macOS must not ask each time.
+        pub shut: AtomicBool,
+    }
+
+    pub const DENIED: &str = "macOS did not let Scholia read its passwords. Press Try again, then Allow";
+    /// The codes of macOS for a press on Deny and for a wrong password of the keychain.
+    fn why(e: keyring::Error) -> (String, bool) {
+        let code = match &e { keyring::Error::PlatformFailure(x) | keyring::Error::NoStorageAccess(x) => x.downcast_ref::<security_framework::base::Error>().map(|x| x.code()), _ => None };
+        if matches!(code, Some(-128 | -25293)) { (DENIED.into(), true) } else { (e.to_string(), false) }
     }
 
     const NAMES: [&str; 2] = ["All passwords", "All passwords (2)"];
-    static VAULT: Vault = Vault { service: SERVICE, by: env!("CARGO_PKG_VERSION"), kept: Mutex::new(None), no: (AtomicU64::new(0), Mutex::new(String::new())) };
+    static VAULT: Vault = Vault { service: SERVICE, by: env!("CARGO_PKG_VERSION"), kept: Mutex::new(None), no: (AtomicU64::new(0), Mutex::new(String::new())), shut: AtomicBool::new(false) };
 
     impl Vault {
         fn item(&self, user: &str) -> Res<keyring::Entry> {
@@ -85,12 +98,20 @@ mod mac {
             self.found(user).is_empty()
         }
 
+        fn noted(&self, e: keyring::Error) -> String {
+            let (e, denied) = why(e);
+            if denied {
+                self.shut.store(true, Ordering::SeqCst);
+            }
+            e
+        }
+
         fn read(&self) -> Res<(Kept, Option<usize>)> {
             for (i, name) in NAMES.iter().enumerate() {
                 match self.item(name)?.get_password() {
                     Ok(t) => return Ok((serde_json::from_str(&t).map_err(|e| e.to_string())?, Some(i))),
                     Err(keyring::Error::NoEntry) => {}
-                    Err(e) => return Err(e.to_string()),
+                    Err(e) => return Err(self.noted(e)),
                 }
             }
             Ok(Default::default())
@@ -118,6 +139,9 @@ mod mac {
             let before = self.no.0.load(Ordering::SeqCst);
             let mut held = lock(&self.kept);
             if held.is_none() {
+                if self.shut.load(Ordering::SeqCst) {
+                    return Err(DENIED.into());
+                }
                 // Somebody pressed Deny while this one waited: that answer is for all that waited.
                 if self.no.0.load(Ordering::SeqCst) != before {
                     return Err(lock(&self.no.1).clone());
@@ -149,10 +173,13 @@ mod mac {
                     return Ok(Some(p.clone()));
                 }
                 // Before 0.33.1 each password had an item of its own. It is taken over once.
+                if v.shut.load(Ordering::SeqCst) {
+                    return Err(DENIED.into());
+                }
                 let p = match v.item(user)?.get_password() {
                     Ok(p) => p,
                     Err(keyring::Error::NoEntry) => return Ok(None),
-                    Err(e) => return Err(e.to_string()),
+                    Err(e) => return Err(v.noted(e)),
                 };
                 let mut next = k.clone();
                 next.all.insert(user.into(), p.clone());
@@ -165,6 +192,7 @@ mod mac {
         }
 
         pub fn set(&self, user: &str, password: &str) -> Res<()> {
+            self.shut.store(false, Ordering::SeqCst);
             self.with(|v, k, at| {
                 let mut next = k.clone();
                 next.all.insert(user.into(), password.into());
@@ -188,6 +216,7 @@ mod mac {
         }
     }
 
+    pub fn ask_again() { VAULT.shut.store(false, Ordering::SeqCst) }
     pub fn get(user: &str) -> Res<Option<String>> { VAULT.get(user) }
     pub fn set(user: &str, password: &str) -> Res<()> { VAULT.set(user, password) }
     pub fn remove(user: &str) -> Res<()> { VAULT.remove(user) }
@@ -196,7 +225,18 @@ mod mac {
     mod tests {
         use super::*;
         fn vault(by: &'static str) -> Vault {
-            Vault { service: "Scholia test", by, kept: Mutex::new(None), no: (AtomicU64::new(0), Mutex::new(String::new())) }
+            Vault { service: "Scholia test", by, kept: Mutex::new(None), no: (AtomicU64::new(0), Mutex::new(String::new())), shut: AtomicBool::new(false) }
+        }
+
+        #[test]
+        fn a_no_is_kept_until_the_person_tries_again() {
+            let v = vault("1");
+            let no = |c| keyring::Error::PlatformFailure(Box::new(security_framework::base::Error::from_code(c)));
+            assert_ne!(v.noted(no(-25308)), DENIED);
+            assert!(!v.shut.load(Ordering::SeqCst));
+            assert_eq!(v.noted(no(-128)), DENIED);
+            // Nothing is read, so macOS is not asked.
+            assert_eq!(v.get("a@example.org").unwrap_err(), DENIED);
         }
 
         /// Writes only to items of its own in the keychain, with invented words, and never lets macOS ask.

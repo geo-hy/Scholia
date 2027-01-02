@@ -469,7 +469,7 @@ function inbox(box) {
     if (name) { const h = el('h2', name === 'Needs your reply' ? 'reply' : '', name); h.append(el('span', '', list.length), ...(note ? [el('small', '', note)] : [])); const k = Object.keys(KINDS).find(k => KINDS[k] === name); if (passing(k)) h.oncontextmenu = e => read_menu(e, h, list, 'Mark all as read'); box.append(h); }
     box.append(...list.map(row));
   }
-  if (page === 'inbox') box.prepend(...strays());
+  if (page === 'inbox') box.prepend(...Assist.note(), ...strays());
   if (!all.length) box.append(el('p', 'empty', busy ? 'Reading your mail.' : { all: 'Nothing needs your attention.', unread: 'No unread mail here.', flagged: 'No flagged mail here. Use the flag beside a message to keep it at hand.', files: 'No mail with files here.', invites: 'No invitations here.' }[sieve]));
 }
 function kinds() {
@@ -606,11 +606,12 @@ function stored(box, f, none) {
 }
 const sent = box => stored(box, 'sent', 'Nothing has been sent yet.'), junk = box => stored(box, 'junk', 'No junk mail.');
 // The last 20 messages the person moved out, then the newest mail in the mailbox's own trash.
+async function lay_back(m) { try { view = await invoke('lay_aside', { acct: m.acct, uids: [m.uid], on: false }); draw(); say('The message is back in the inbox.'); } catch (e) { say(String(e), true); } }
 function removed(box) {
   const list = view.removed.filter(mine).map(r => [r, view.rows.find(m => same(m, r))]).filter(x => x[1]);
   box.append(el('h2', '', 'Moved out of the inbox by you'));
   if (!list.length) box.append(el('p', 'empty', 'Nothing yet. Mail you move to Set aside is listed here, up to 20 messages.'));
-  for (const [r, m] of list) box.append(line(m, 'Put back', () => rule(m, r.rule, r.kind)));
+  for (const [r, m] of list) box.append(line(m, 'Put back', () => m.reason === 'You set this message aside' ? lay_back(m) : rule(m, r.rule, r.kind)));
   box.append(el('h2', '', 'Deleted in your mailbox'));
   stored(box, 'trash', 'The trash is empty.');
 }
@@ -694,7 +695,7 @@ function accounts(box) {
   m.id = 'more';
   b.onclick = () => { adding = true; draw(); $('user-in').focus(); };
   m.append(b);
-  box.append(m, ...(view.accounts.length > 1 ? [sends_from()] : []), alerts(), writing(), ...(WEB ? [] : [helper_()]), sharing(), ...(WEB ? [] : [newest()]), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
+  box.append(m, ...(view.accounts.length > 1 ? [sends_from()] : []), alerts(), writing(), ...(WEB ? [] : [helper_(), Assist.settings()]), sharing(), ...(WEB ? [] : [newest()]), el('p', 'rights', `Scholia ${VERSION}. © 2026 Yuan He. Made with Claude (Anthropic). Design review by Antigravity (Google DeepMind).`));
 }
 function newest() {
   const box = el('div'), card = el('div', 'manner newest_'), b = el('button', next_ ? 'go' : 'soft', next_ ? `Update to ${next_.next}` : 'Check for updates');
@@ -785,7 +786,7 @@ async function update_(sure) {
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
 async function set_prefs(what, args) {
-  try { const was = Papers.me(); prefs = await invoke(what, args); Papers.renamed(was); draw(); return true; } catch (e) { say(String(e), true); }
+  try { const was = Papers.me(); prefs = await invoke(what, args); Papers.renamed(was); draw(); if (/_ai$/.test(what)) Assist.renew(); return true; } catch (e) { say(String(e), true); }
 }
 function writing() {
   const f = el('form', 'manner'), l = el('label', '', 'Your name on tracked changes'), n = el('input'), go = el('button', 'go', 'Save'), d = el('div', 'label'), b = el('button', 'soft', 'Change folder'), u = el('button', 'plain', 'Use the usual folder'), r = el('div', 'links');
@@ -832,7 +833,7 @@ function helper_() {
     const to = other ? host_(mine.base) : firm, d = el('div', 'label'), r = el('div', 'links'), x = el('button', 'soft', 'Remove the key'), all = ai_models[name];
     x.type = 'button';
     x.onclick = async () => { if (await ask('Remove the key from this computer?', `Refining with it stops until you enter a key again. The key itself goes on working at ${to}.`, 'Remove')) { delete ai_models[name]; ai_pick = ''; await set_prefs('part_ai', { name }); } };
-    d.append(`${other ? to : title} is connected`, el('span', 'small', `Your key is kept in the system keychain. Only the text you refine is sent to ${to}.`), r);
+    d.append(`${other ? to : title} is connected`, el('span', 'small', Assist.on() ? `Your key is kept in the system keychain. The text you refine and your new mail are sent to ${to}.` : `Your key is kept in the system keychain. Only the text you refine is sent to ${to}.`), r);
     r.append(x);
     let m;
     if (other && !all?.length) {
@@ -1110,6 +1111,7 @@ function chip(e, d) {
 let every = [];
 const last_day = () => iso(plus(firstDay(), WEEKS * 7 - 1));
 function calendar() {
+  Assist.button();
   every = REPEAT.all(view.events.filter(e => mine(e) || !e.uid), last_day()).sort((a, b) => a.start < b.start ? -1 : 1);
   if (!$('c-week').children.length) $('c-week').append(...['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => el('div', 'wd', d)));
   const byDay = new Map(), today = iso(new Date()), start = firstDay(), cells = [];
@@ -1154,21 +1156,28 @@ function middle() { const d = plus(firstDay(), Math.floor(($('c-scroll').scrollT
 function heading() { $('c-title').textContent = middle().toLocaleDateString(LOC(), { month: 'long', year: 'numeric' }); money(); }
 // What came in and went out in the month that is shown, for each currency.
 const money_now = () => money();
+// The dollar that a plain "$" means here, from the time zone of this computer.
+function home_dollar() {
+  const z = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  return /^Australia\//.test(z) ? 'A$' : z === 'Pacific/Auckland' ? 'NZ$' : z === 'Asia/Hong_Kong' ? 'HK$' : z === 'Asia/Singapore' ? 'SG$' : /^(?:Canada\/|America\/(?:Toronto|Montreal|Vancouver|Edmonton|Calgary|Winnipeg|Halifax|Regina|St_Johns|Moncton|Whitehorse|Yellowknife|Iqaluit|Thunder_Bay|Nipigon|Glace_Bay|Goose_Bay|Swift_Current|Dawson|Dawson_Creek|Fort_Nelson|Creston|Inuvik|Rankin_Inlet|Resolute|Cambridge_Bay|Atikokan|Rainy_River|Pangnirtung|Blanc-Sablon)$)/.test(z) ? 'CA$' : 'US$';
+}
 function money() {
   const box = $('c-money'), m = middle(), key = iso(m).slice(0, 7), today = iso(new Date());
   if (!box || box.dataset.of === key) return;
   box.dataset.of = key;
-  const sums = new Map();
+  const sums = new Map(), home = home_dollar();
   for (const e of every) {
     if (!pay(e) || e.about || e.kind === 'ends' || e.start.slice(0, 7) !== key || e.start.slice(0, 10) > today) continue;
     const n = parseFloat((e.amount.match(/[\d,]+(?:\.\d+)?/) || [''])[0].replace(/,/g, ''));
     if (!n) continue;
-    const unit = e.amount.replace(/[\d,.\s]/g, '').replace('￥', '¥').replace('元', '¥'), s = sums.get(unit) || sums.set(unit, [0, 0]).get(unit);
-    s[e.kind === 'in' ? 0 : 1] += n;
+    const sign = e.amount.replace(/[\d,.\s]/g, '').replace('￥', '¥').replace('元', '¥'), unit = sign === '$' ? home : sign, s = sums.get(unit) || sums.set(unit, [0, 0, 0]).get(unit);
+    // A bill that came and is not known to be paid is no money that went out.
+    s[e.kind === 'in' ? 0 : e.kind === 'billed' ? 2 : 1] += n;
   }
-  const show = (n, u) => `${u}${n.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  // Its own dollar is a plain "$" as long as there is no other.
+  const other = [...sums.keys()].some(u => u.endsWith('$') && u !== home), show = (n, u) => `${u === home && !other ? '$' : u}${n.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
   box.hidden = !sums.size;
-  box.replaceChildren(el('h2', '', `Money in ${m.toLocaleDateString(LOC(), { month: 'long' })}`), ...[...sums].map(([u, [a, b]]) => { const k = el('div', 'card sums_'); k.append(el('span', '', 'Came in'), el('b', '', show(a, u)), el('span', '', 'Went out'), el('b', '', show(b, u))); return k; }));
+  box.replaceChildren(el('h2', '', `Money in ${m.toLocaleDateString(LOC(), { month: 'long' })}`), ...[...sums].map(([u, [a, b, c]]) => { const k = el('div', 'card sums_'); k.append(el('span', '', 'Came in'), el('b', '', show(a, u)), el('span', '', 'Went out'), el('b', '', show(b, u))); if (c) k.append(el('span', '', 'Bills that came'), el('b', '', show(c, u))); return k; }));
 }
 // What takes place today and was not marked as seen yet. The number beside Calendar counts it.
 const seen_ = () => new Set(JSON.parse(localStorage.seen_events || '[]'));
@@ -1297,6 +1306,9 @@ async function bubble(at, e) {
   if (link) act(join_name(link), () => join_(link), 'go');
   if (m) act('Open message', () => read(m), link ? 'soft' : 'go');
   if (todays().some(t => t.id === e.id && t.acct === e.acct && t.start === e.start)) act('Mark as seen', () => have_seen([e]));
+  // Only what the person added can be changed. The rest follows the message.
+  const own = !e.uid && !e.kind && view.events.find(x => x.id === e.id && x.acct === e.acct && !x.uid);
+  if (own) act('Change', () => fresh(null, null, own));
   act('Remove', () => gone_event(e));
   const letter_box = el('div', 'letter_box');
   letter_box.tabIndex = 0;
@@ -1437,6 +1449,7 @@ async function refresh() {
   look_in_junk();
   sent_ahead();
   keep_up();
+  Assist.look();
   if (again) { again = false; refresh(); }
 }
 async function rule(m, r, kind = null) {
@@ -2180,6 +2193,7 @@ function month_of(from, day, done) {
 }
 day_field($('c-date'), 'Go to a day');
 day_field($('new-day'), 'Day');
+day_field($('new-to'), 'Last day');
 day_field($('new-until'), 'Until');
 day_field($('i-day'), 'Day');
 // "2pm", "930" and "9.30" are times too.
@@ -2197,21 +2211,65 @@ addEventListener('change', e => {
   if (t === null) { e.stopImmediatePropagation(); e.target.reportValidity(); } else e.target.value = t;
 }, true);
 addEventListener('input', e => { if (e.target.matches?.('.clock')) e.target.setCustomValidity(''); }, true);
-let dated_for = null;
-function fresh(day, g) { dated_for = g || null; $('new-form').reset(); $('new-day').value = day || iso(new Date()); $('new-until').value = ''; often_(); $('new').showModal(); $('new-title').focus(); }
+let dated_for = null, edited_ = null, day_was = '';
+function fresh(day, g, old) {
+  dated_for = g || null;
+  edited_ = null;
+  $('new-form').reset();
+  for (const o of $('new-rule').querySelectorAll('[data-own]')) o.remove();
+  $('new-bad').hidden = true;
+  $('new-until').value = '';
+  $('new-day').value = $('new-to').value = day || iso(new Date());
+  if (old) {
+    const e = here(old), d = e.start.slice(0, 10), timed = e.start.length >= 16, rule = (old.rule || '').replace(/;?UNTIL=[^;]*/i, ''), last = (old.rule || '').match(/UNTIL=(\d{4})(\d\d)(\d\d)/i);
+    $('new-title').value = old.title;
+    $('new-day').value = d;
+    // The end of a whole day is the day after it.
+    $('new-to').value = !e.end ? d : timed ? e.end.slice(0, 10) : iso(plus(new Date(e.end.slice(0, 10) + 'T12:00'), -1));
+    if ($('new-to').value < d) $('new-to').value = d;
+    if (timed) { $('new-start').value = e.start.slice(11, 16); $('new-end').value = (e.end || '').slice(11, 16); }
+    if (rule && ![...$('new-rule').options].some(o => o.value === rule)) { const o = el('option', '', REPEAT.said(old)); o.value = rule; o.dataset.own = ''; $('new-rule').append(o); }
+    $('new-rule').value = rule;
+    if (last) $('new-until').value = last.slice(1).join('-');
+    edited_ = { old, was: when_() };
+  }
+  day_was = $('new-day').value;
+  $('new-head').textContent = old ? 'Change the event' : 'New event';
+  $('new-go').textContent = old ? 'Save' : 'Add';
+  often_();
+  $('new').showModal();
+  $('new-title').focus();
+}
 const often_ = () => { $('new-last').hidden = !$('new-rule').value; };
+const when_ = () => ['day', 'start', 'to', 'end', 'rule', 'until'].map(k => $('new-' + k).value).join(' ');
+$('new-day').addEventListener('change', () => { const d = $('new-day').value; if ($('new-to').value < d || $('new-to').value === day_was) $('new-to').value = d; day_was = d; });
 $('new-rule').onchange = often_;
 $('new-end').addEventListener('input', () => $('new-end').setCustomValidity(''));
 $('c-add').onclick = () => fresh(picked);
 $('new-no').onclick = () => $('new').close();
 $('new-form').onsubmit = async ev => {
-  const d = $('new-day').value, a = clock_($('new-start').value) || '', b = clock_($('new-end').value) || '', r = $('new-rule').value, last = $('new-until').value;
-  const wrong = (f, t) => { ev.preventDefault(); f.setCustomValidity(t); f.reportValidity(); };
+  // The form stays open until the event is kept, so that nothing typed is lost.
+  ev.preventDefault();
+  const d = $('new-day').value, a = clock_($('new-start').value) || '', b = clock_($('new-end').value) || '', r = $('new-rule').value, last = $('new-until').value, to = $('new-to').value || d, bad = $('new-bad');
+  const wrong = (f, t) => { f.setCustomValidity(t); f.reportValidity(); }, no = t => { bad.textContent = t; bad.hidden = false; };
+  bad.hidden = true;
   if (b && !a) return wrong($('new-start'), 'Write when it starts, too.');
-  if (b && b <= a) return wrong($('new-end'), 'The end has to be after the start.');
-  if (r && last && last < d) { ev.preventDefault(); return say('The last day is before the first one.', true); }
-  try { await DATES.add(dated_for, { title: $('new-title').value, start: a ? `${d}T${a}` : d, end: a && b > a ? `${d}T${b}` : null, rule: r ? r + (last ? `;UNTIL=${last.replace(/-/g, '')}` : '') : null });
-    picked = d; } catch (y) { say(String(y), true); }
+  if (to < d) return no('The last day is before the first one.');
+  if (a && !b && to > d) return wrong($('new-end'), 'Write when it ends, too.');
+  if (b && b === a && to === d) return wrong($('new-end'), 'The end has to be after the start.');
+  if (r && last && last < d) return no('The last day is before the first one.');
+  const next = x => iso(plus(new Date(x + 'T12:00'), 1));
+  // 22:00 to 01:30 ends on the next day.
+  const e = { title: $('new-title').value, start: a ? `${d}T${a}` : d, end: a ? b ? `${to === d && b < a ? next(d) : to}T${b}` : null : to > d ? next(to) : null, rule: r ? r + (last ? `;UNTIL=${last.replace(/-/g, '')}` : '') : null };
+  $('new-go').disabled = true;
+  try {
+    if (edited_) {
+      const o = edited_.old, same_ = edited_.was === when_();
+      view = await invoke('add_event', { ...e, ...(same_ ? { start: o.start, end: o.end || null, tz: o.tz || null, rule: o.rule || null } : {}), place: o.place || null, link: o.link || null, acct: o.acct, old: o.id });
+    } else await DATES.add(dated_for, e);
+  } catch (y) { return no(String(y)); } finally { $('new-go').disabled = false; }
+  $('new').close();
+  picked = d;
   draw();
   if (page === 'calendar') toDay(d, 'auto');
 };
@@ -2300,6 +2358,7 @@ $('sign-in').onsubmit = async e => {
   draw();
   await listen('update-part', e => { if (part_ !== null) { part_ = e.payload; new_line(); } });
   await listen('newer', e => { if (part_ !== null) return; const was = next_?.next; next_ = e.payload; looked_new = Date.now(); new_line(); if (page === 'accounts' && next_.next !== was) draw(); new_card(); });
+  Assist.begin();
   setTimeout(() => look_new(), 3000);
   addEventListener('focus', () => { if (Date.now() - looked_new > 300e3) look_new(); });
   await listen('pressed', pressed);

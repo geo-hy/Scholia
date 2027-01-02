@@ -823,8 +823,13 @@ Page break ⇒ 分页符
 Blank page ⇒ 空白页
 Page breaks, line numbers and layout ⇒ 分页、行号与版式
 What follows starts on a new page (⌘↩) ⇒ 后面的内容从新的一页开始（⌘↩）
-Size and spacing ⇒ 字号与行距
-Size and spacing… ⇒ 字号与行距…
+Size and line spacing ⇒ 字号与行距
+Size and line spacing of the selected text, or of the whole paper ⇒ 所选文字或全文的字号与行距
+Size of the selected text ⇒ 所选文字的字号
+Size of the whole paper ⇒ 全文字号
+Line spacing of the selected paragraphs ⇒ 所选段落的行距
+Line spacing of the whole paper ⇒ 全文行距
+1.15 ⇒ 1.15 倍行距
 Single ⇒ 单倍行距
 One and a half ⇒ 1.5 倍行距
 Double ⇒ 双倍行距
@@ -1757,7 +1762,7 @@ The last day is before the first one. ⇒ 截止日期早于第一天。
 All of them are taken off this calendar. ⇒ 所有场次都会从日历中移除。
 It is taken off this calendar. ⇒ 将从日历中移除。
 {} today ⇒ 今天 {} 项
-Set all aside ⇒ 全部收起
+Move aside ⇒ 收起
 Mail from {} goes to Set aside from now on. ⇒ 今后 {} 的邮件会自动收起。
 Mail from {} is no longer hidden. ⇒ 不再隐藏 {} 的邮件。
 Move to the supplement ⇒ 移到补充材料
@@ -1777,4 +1782,61 @@ Number it with the line above ⇒ 用上面一行作表注并编号
 Describe the table. ⇒ 说明这张表。
 A reference has its number again. ⇒ 1 处引用已接回编号。
 {} references have their numbers again. ⇒ {} 处引用已接回编号。
+AI for your mail ⇒ AI 读邮件
+Let AI read new mail ⇒ 让 AI 阅读新邮件
+It suggests dates for your calendar and messages to set aside. Nothing happens until you agree. ⇒ 它会建议哪些日期加入日历、哪些邮件可以收起。您同意之后才会执行。
+Connect a model above first. ⇒ 请先在上方连接一个模型。
+Let AI read new mail? ⇒ 让 AI 阅读新邮件？
+The text of new messages, and of those from the last 14 days, is sent to {} with your own key and on your own credit, together with the sender’s name. Sign-in codes, security mail and what is already set aside are never sent. With a free key the service may use the text to improve its products, so a paid key is better for mail. ⇒ 新邮件和最近 14 天邮件的正文会连同发件人姓名发送给 {}，使用您自己的密钥和额度。验证码、安全类邮件和已收起的邮件不会发送。使用免费密钥时，该服务可能会用这些文字改进产品，因此读邮件建议使用付费密钥。
+Switch on ⇒ 开启
+Mailboxes that it may read ⇒ 允许阅读的邮箱
+Amount for a month, in US dollars ⇒ 每月额度（美元）
+No limit ⇒ 不限
+About {} of {} used this month. Scholia works this out from its own use, AI refine included. At 10% left it tells you, and at 0 it stops reading mail. ⇒ 本月约已用 {} / {}。由 Scholia 按自身用量估算，包括 AI 润色。剩余 10% 时会提醒您，用完后停止阅读邮件。
+About {} used this month. With an amount, Scholia tells you when 10% is left. ⇒ 本月约已用 {}。设置额度后，剩余 10% 时会提醒您。
+Price of {} for a million tokens, in US dollars ⇒ {} 每百万 token 的价格（美元）
+Text read ⇒ 输入
+Text written ⇒ 输出
+It is on the price list of the service. Without it the use cannot be worked out. ⇒ 可在该服务的价目表中查到。没有价格就无法估算用量。
+Reading new mail… ⇒ 正在阅读新邮件…
+This month’s amount is used up. Reading goes on next month, or when you raise it. ⇒ 本月额度已用完。下个月会继续阅读，您也可以提高额度。
+Less than 10% of this month’s AI amount is left: about {} of {}. ⇒ 本月 AI 额度剩余不到 10%：约剩 {} / {}。
+AI suggests {} date for your calendar. ⇒ AI 建议将 {} 个日期加入日历。
+AI suggests {} dates for your calendar. ⇒ AI 建议将 {} 个日期加入日历。
+AI suggests {} message to set aside. ⇒ AI 建议收起 {} 封邮件。
+AI suggests {} messages to set aside. ⇒ AI 建议收起 {} 封邮件。
+AI suggests {} date for your calendar and {} message to set aside. ⇒ AI 建议将 {} 个日期加入日历，并收起 {} 封邮件。
+AI suggests {} date for your calendar and {} messages to set aside. ⇒ AI 建议将 {} 个日期加入日历，并收起 {} 封邮件。
+AI suggests {} dates for your calendar and {} message to set aside. ⇒ AI 建议将 {} 个日期加入日历，并收起 {} 封邮件。
+AI suggests {} dates for your calendar and {} messages to set aside. ⇒ AI 建议将 {} 个日期加入日历，并收起 {} 封邮件。
+Look at them ⇒ 查看
+{} suggestion ⇒ {} 条建议
+{} suggestions ⇒ {} 条建议
+Dates that AI found in your mail ⇒ AI 在邮件中找到的日期
+Suggestions from your mail ⇒ 来自邮件的建议
+For your calendar ⇒ 加入日历
+To set aside ⇒ 收起邮件
+Add all ⇒ 全部添加
+Set all aside ⇒ 全部收起
+No ⇒ 不用
+Bill ⇒ 账单
+Trip ⇒ 行程
+Added to your calendar. ⇒ 已加入日历。
+{} dates were added to your calendar. ⇒ 已将 {} 个日期加入日历。
+The message was set aside. It is under Recently removed. ⇒ 邮件已收起，可在“最近移除”中找到。
+{} messages were set aside. They are under Recently removed. ⇒ 已收起 {} 封邮件，可在“最近移除”中找到。
+The message is back in the inbox. ⇒ 邮件已放回收件箱。
+You set this message aside ⇒ 您收起了这封邮件
+Your key is kept in the system keychain. The text you refine and your new mail are sent to {}. ⇒ 您的密钥保存在系统钥匙串中。您要润色的文字和新邮件会发送给 {}。
+Enter an amount in US dollars. ⇒ 请输入美元金额。
+macOS did not let Scholia read its passwords. Press Try again, then Allow. ⇒ macOS 没有让 Scholia 读取密码。请点“重试”，再点“允许”。
+Change the event ⇒ 修改日程
+Last day ⇒ 结束日期
+Write when it ends, too. ⇒ 请填写结束时间。
+Bills that came ⇒ 收到的账单
+Delete with its caption ⇒ 连同图注一起删除
+Delete the picture only ⇒ 只删除图片
+The copy in the supplement was changed after the move, so it stays there. ⇒ 补充材料中的那份在移动后被修改过，因此保留在那里。
+This paper was also changed in another tab. What you wrote here is kept as a paper of its own: {} ⇒ 这篇论文在另一个标签页中也被修改过。您在这里写的内容已另存为一篇：{}
+This event is no longer in the calendar. ⇒ 日历中已没有这个日程。
 `;

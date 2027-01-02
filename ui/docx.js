@@ -620,8 +620,8 @@ const DOCX = (() => {
     function ppr_(e, made) {
       let p = e.dataset.ppr;
       if (!p) return made ? `<w:pPr>${made}</w:pPr>` : '';
-      // A paragraph that has only an indent or an alignment of its own keeps the style of its sort.
-      if (made && /^<w:pPr>(<w:ind [^>]*\/>)?(<w:jc [^>]*\/>)?<\/w:pPr>$/.test(p)) return p.replace('<w:pPr>', `<w:pPr>${made}`);
+      // A paragraph that has only a spacing, an indent or an alignment of its own keeps the style of its sort.
+      if (made && /^<w:pPr>(<w:spacing [^>]*\/>)?(<w:ind [^>]*\/>)?(<w:jc [^>]*\/>)?<\/w:pPr>$/.test(p)) return p.replace('<w:pPr>', `<w:pPr>${made}`);
       // A paragraph that was split in two must not repeat a section break.
       if (/<w:sectPr/.test(p)) { if (seen.has(p)) p = p.replace(/<w:sectPr[\s\S]*<\/w:sectPr>/, ''); seen.add(p); }
       return p;
@@ -647,7 +647,7 @@ const DOCX = (() => {
     const block = e => /^(P|DIV|H\d|UL|OL|TABLE|FIGURE|BLOCKQUOTE|SECTION|PRE)$/.test(e.tagName);
     function blocks(node, depth = 0) {
       let out = '', loose = null;
-      const flush = () => { if (loose) { const s = inline(loose); const j = /^T[DH]$/.test(node.tagName) && { left: 'left', center: 'center', right: 'right', justify: 'both' }[node.style.textAlign]; if (s) out += `<w:p>${j ? `<w:pPr><w:jc w:val="${j}"/></w:pPr>` : ''}${s}</w:p>`; loose = null; } };
+      const flush = () => { if (loose) { const s = inline(loose); const j = /^T[DH]$/.test(node.tagName) && { left: 'left', center: 'center', right: 'right', justify: 'both' }[node.style.textAlign], h = /^T[DH]$/.test(node.tagName) && parseFloat(node.style.lineHeight) / 1.17; if (s) out += `<w:p>${j || h ? `<w:pPr>${h ? `<w:spacing w:line="${Math.round(h * 240)}" w:lineRule="auto"/>` : ''}${j ? `<w:jc w:val="${j}"/>` : ''}</w:pPr>` : ''}${s}</w:p>`; loose = null; } };
       for (const c of node.childNodes) {
         if (c.nodeType === 3 ? c.data.trim() : c.nodeType === 1 && !block(c)) { (loose ||= document.createElement('p')).append(c.cloneNode(true)); continue; }
         if (c.nodeType !== 1) continue;
@@ -773,6 +773,27 @@ const DOCX = (() => {
       for (const n of [main, sheet_, near('footnotes.xml'), near('endnotes.xml')]) if (files.has(n)) files.set(n, pack64(put(text(files.get(n)))));
       if (files.has(sheet_)) files.set(sheet_, pack64(text(files.get(sheet_)).replace(/<w:rPrDefault>\s*<w:rPr>(?!\s*<w:rFonts)|<w:rPrDefault\s*\/>/, x => /\/>$/.test(x) ? `<w:rPrDefault><w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/></w:rPr></w:rPrDefault>` : `<w:rPrDefault><w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:cs="${f}"/>`)));
     }
+    // Another size or line spacing for the whole paper goes into the styles. What has its own in the text was changed there.
+    if (o.shift || o.even) {
+      const at = near('styles.xml');
+      if (files.has(at)) {
+        let s = text(files.get(at));
+        if (o.shift) {
+          const bare = !/<w:sz\s/.test(s.match(/<w:rPrDefault>[\s\S]*?<\/w:rPrDefault>/)?.[0] || '');
+          s = s.replace(/<w:(sz|szCs)(\s+w:val=")(\d+)"/g, (m, k, v, n) => `<w:${k}${v}${Math.max(2, +n + o.shift * 2)}"`);
+          // Without a size in the file, Word takes 10 points.
+          if (bare) { const z = `<w:sz w:val="${20 + o.shift * 2}"/>`; s = /<w:rPrDefault>\s*<w:rPr>/.test(s) ? s.replace(/(<w:rPrDefault>\s*<w:rPr>[\s\S]*?)(?=<w:(?:szCs|highlight|u|effect|bdr|shd|fitText|vertAlign|rtl|cs|em|lang|eastAsianLayout|specVanish|oMath)[\s/>]|<\/w:rPr>)/, `$1${z}`) : s.replace(/<w:rPrDefault\s*\/>|<w:rPrDefault>\s*(?:<w:rPr\s*\/>)?\s*<\/w:rPrDefault>/, '').replace(/<w:docDefaults\s*\/>/, '<w:docDefaults></w:docDefaults>').replace('<w:docDefaults>', `<w:docDefaults><w:rPrDefault><w:rPr>${z}</w:rPr></w:rPrDefault>`); }
+        }
+        if (o.even) {
+          const line = ` w:line="${Math.round(o.even * 240)}" w:lineRule="auto"`;
+          s = s.replace(/<w:spacing(?=[\s/>])[^>]*>/g, x => x.replace(/\s+w:(line|lineRule)="[^"]*"/g, ''));
+          const has = s.match(/<w:pPrDefault>[\s\S]*?<\/w:pPrDefault>|<w:pPrDefault\s*\/>/)?.[0] || '', body = has.match(/<w:pPr>([\s\S]*)<\/w:pPr>/)?.[1] || '';
+          const cut = body.search(/<w:(ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|outlineLvl)(?=[\s/>])/), own = /<w:spacing(?=[\s/>])/.test(body) ? body.replace(/<w:spacing(?=[\s/>])/, `<w:spacing${line}`) : `${cut < 0 ? body : body.slice(0, cut)}<w:spacing${line}/>${cut < 0 ? '' : body.slice(cut)}`, put = `<w:pPrDefault><w:pPr>${own}</w:pPr></w:pPrDefault>`;
+          s = has ? s.replace(has, () => put) : s.replace('</w:docDefaults>', () => put + '</w:docDefaults>');
+        }
+        files.set(at, pack64(s));
+      }
+    }
     return [...files].sort((a, b) => (b[0] === '[Content_Types].xml') - (a[0] === '[Content_Types].xml')).map(([name, data]) => ({ name, data }));
   }
 
@@ -787,12 +808,14 @@ const DOCX = (() => {
       + st('Bibliography', 'Bibliography', false, '<w:ind w:left="480" w:hanging="480"/>', '') + st('ListParagraph', 'List Paragraph', false, '<w:ind w:left="720"/><w:contextualSpacing/>', '') + '</w:styles>';
     const size = o.page === 'letter' ? 'w:w="12240" w:h="15840"' : 'w:w="11906" w:h="16838"';
     const files = {
-      '[Content_Types].xml': `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>`,
+      '[Content_Types].xml': `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/></Types>`,
       '_rels/.rels': `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`,
-      'word/_rels/document.xml.rels': `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${R}/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="${R}/footer" Target="footer1.xml"/></Relationships>`,
+      'word/_rels/document.xml.rels': `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${R}/numbering" Target="numbering.xml"/><Relationship Id="rId3" Type="${R}/footer" Target="footer1.xml"/><Relationship Id="rId4" Type="${R}/settings" Target="settings.xml"/></Relationships>`,
       'word/styles.xml': styles,
       'word/numbering.xml': `${HEAD}<w:numbering ${NS}><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="multilevel"/>${[1, 2, 3].map(n => `<w:lvl w:ilvl="${n - 1}"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:pStyle w:val="Heading${n}"/><w:lvlText w:val="${[1, 2, 3].slice(0, n).map(i => '%' + i).join('.')}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="0" w:firstLine="0"/></w:pPr></w:lvl>`).join('')}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`,
       'word/footer1.xml': `${HEAD}<w:ftr ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`,
+      // Without this Word takes the file for one of 2007 and sets justified lines in the old way.
+      'word/settings.xml': `${HEAD}<w:settings ${NS}><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`,
       'word/document.xml': `${HEAD}<w:document ${NS}><w:body><w:sectPr><w:footerReference w:type="default" r:id="rId3"/><w:pgSz ${size}/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/>${o.lines ? '<w:lnNumType w:countBy=\"' + (o.by || 1) + '\" w:restart="continuous"/>' : ''}</w:sectPr></w:body></w:document>`,
     };
     return Object.entries(files).map(([name, s]) => ({ name, data: pack64(s) }));
@@ -825,7 +848,8 @@ const WORDLOOK = (() => {
     for (const id in raw) out[id] = of(id);
     const w = body.match(/<w:pgSz\s[^>]*?w:w="(\d+)"/)?.[1] / 15, l = body.match(/<w:pgMar\s[^>]*?w:left="(\d+)"/)?.[1] / 15, r = body.match(/<w:pgMar\s[^>]*?w:right="(\d+)"/)?.[1] / 15;
     const ln = body.match(/<w:lnNumType\b[^>]*>/g)?.at(-1), by = +ln?.match(/countBy="(\d+)"/)?.[1] || 0, gap = +ln?.match(/distance="(\d+)"/)?.[1] / 15 || 24;
-    return { lines: by ? { by, gap } : null, styles: out, normal: out[normal] || first, page: w > 300 && w < 1600 && l + r < w - 150 ? [w, l, r].map(Math.round) : null };
+    const mode = +get('word/settings.xml').match(/<w:compatSetting\b[^>]*compatibilityMode[^>]*>/)?.[0].match(/w:val="(\d+)"/)?.[1] || 12;
+    return { mode, lines: by ? { by, gap } : null, styles: out, normal: out[normal] || first, page: w > 300 && w < 1600 && l + r < w - 150 ? [w, l, r].map(Math.round) : null };
   }
   function dress(page, sheet) {
     const n = sheet.normal, face = f => `"${f.replace(/["\\]/g, '')}", "Times New Roman", "Songti SC", serif`;

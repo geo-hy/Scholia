@@ -12,6 +12,10 @@ const Leaf = (() => {
     for (let i = 0; i < b.length; i++) if (b[i] > 127) { const at = i; while (b[i + 1] > 127) i++; runs++; if (i === at) alone++; }
     const ja = as('shift_jis', true), high = (ja.match(/[^\x00-\x7f]/g) || []).length, kana = (ja.match(/[\u3041-\u30fe]/g) || []).length;
     if (kana && kana >= high * .1) return ja;
+    // Chinese files keep to the upper half of the first byte. Japanese signs begin in the lower one.
+    let pairs = 0, low = 0;
+    for (let i = 0; i < b.length; i++) if (b[i] > 127) { pairs++; if (b[i] < 160) low++; i++; }
+    if (ja && low > pairs * .3 && (kana || alone <= runs / 2)) return ja;
     return alone > runs / 2 ? as('windows-1252') : as('gb18030', true) || as('windows-1252');
   }
   const words = d => { const b = bytes(d), u = b[0] === 255 && b[1] === 254 ? 'utf-16le' : b[0] === 254 && b[1] === 255 ? 'utf-16be' : 'utf-8'; try { return new TextDecoder(u, { fatal: true }).decode(b); } catch { return older(b); } };

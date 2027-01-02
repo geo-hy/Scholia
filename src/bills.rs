@@ -17,33 +17,61 @@ pub fn likely(subject: &str) -> bool {
 }
 
 /// Words in the subject of mail about a transfer.
-pub const MOVES: &[&str] = &["transfer", "sent you", "you sent", "deposited"];
+pub const MOVES: &[&str] = &["transfer", "sent you", "you sent", "you've sent", "sent a payment", "deposited"];
 
 pub fn moves(subject: &str) -> bool {
-    let s = subject.to_lowercase();
+    let s = subject.to_lowercase().replace('’', "'");
     MOVES.iter().chain(&["you've received", "you received", "转账", "汇款", "到账"]).any(|w| s.contains(w))
 }
 
-const MONEY: &str = r"(?:(?:CA|US|C|A|HK)?[$€£¥￥]\s?\d[\d,]*(?:\.\d{2})?|(?:CAD|USD|EUR|GBP|CNY|RMB)\s?\d[\d,]*(?:\.\d{2})?|\d[\d,]*(?:\.\d{1,2})?\s?元)";
+const MONEY: &str = r"(?:(?:CA|US|AU|NZ|HK|SG|C|A)?\s?[$€£¥￥]\s?\d[\d,]*(?:\.\d{2})?(?:\s?(?:CAD|USD|AUD|NZD|HKD|SGD|EUR|GBP|CNY|RMB|JPY)\b)?|(?:CAD|USD|AUD|NZD|HKD|SGD|EUR|GBP|CNY|RMB|JPY)\s?\d[\d,]*(?:\.\d{2})?|\d[\d,]*(?:\.\d{2})?\s?(?:CAD|USD|AUD|NZD|HKD|SGD|EUR|GBP|CNY|RMB|JPY)\b|\d[\d,]*(?:\.\d{1,2})?\s?元)";
 static CASH: LazyLock<Regex> = LazyLock::new(|| Regex::new(MONEY).unwrap());
-static TOTAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i:total|amount due|balance due|payment of|合计|总额|金额)[^$€£¥￥\d]{{0,20}}({MONEY})")).unwrap());
+static TOTAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i:total|amount due|balance due|payment of|合计|总额|金额)[^$€£¥￥\d]{{0,20}}?({MONEY})")).unwrap());
 static DAY: LazyLock<String> = LazyLock::new(|| format!(r"((?i:{DATE})|20\d\d-\d\d-\d\d|(?:20\d\d\s?年\s?)?\d{{1,2}}\s?月\s?\d{{1,2}}\s?日)"));
 static ENDS: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i:expires?|ends?|(?:cancelled|canceled))\s+(?i:on\s+)?{0}|将?于\s*{0}\s*(?:结束|到期|取消)", *DAY)).unwrap());
 static RENEWS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(r"(?i:renews?|renewed|renewal|re-?bill(?:ed)?)(?i:\s+automatically)?\s+(?i:on\s+)?{0}|(?i:renewal price)\s.{{0,30}}?(?i:starting)\s+{0}|(?i:next\s+(?:billing|payment|charge|renewal|invoice))(?i:\s+date)?(?i:\s+is|\s+will be)?(?i:\s+on)?:?\s*{0}|(?:下次|下一次)(?:扣款|扣费|续订|续费|付款)(?:日期|时间)?(?:为|是)?[:：]?\s*{0}|将?[于在]\s*{0}\s*(?:自动)?(?:续订|续费|扣款|扣费)", *DAY)).unwrap()
 });
-static DUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i:payment date|due date|payment due|due on|due by|due)(?i:\s+is)?:?\s*{0}|(?i:withdraw|charge|debit)[^.]{{0,90}}?\b(?i:on|on or after)\s+{0}|(?:还款日|到期还款日|缴费截止)(?:期)?(?:为|是)?[:：]?\s*{0}", *DAY)).unwrap());
+static DUE: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?i:please pay|payable|pay|payment)\b(?:[^.]|\.\d){{0,50}}?\b(?i:by|before|no later than)\s+{0}|(?i:payment date|due date|payment due|due on|due by|due)(?i:\s+is)?:?\s*{0}|(?i:withdraw|charge|debit)[^.]{{0,90}}?\b(?i:on|on or after)\s+{0}|(?:还款日|到期还款日|缴费截止)(?:期)?(?:为|是)?[:：]?\s*{0}", *DAY)).unwrap());
 static ITEM: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?:@\S+|Expiring|{MONEY})\s+(.{{3,90}}?)\s+\((?i:annual|yearly|monthly|weekly|\d+ (?:months?|years?))\)\s+(?:Renews|Expires)")).unwrap());
 static APP: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\bApp\s+(.{2,60}?)\s+Subscription\s+.{2,60}?\s+Content Provider").unwrap());
 static HEAD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"Subscription Confirmed\s+(.{2,60}?)\s+Dear").unwrap());
 static QUOTED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"“([^”]{2,40})”").unwrap());
 
 const WHO: &str = r"(.{2,70}?)";
-static CAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?:(?i:received)(?i:\s+a (?:payment|transfer) of)?\s+(?P<a>{MONEY})\s+(?i:from)\s+(?P<w>{WHO})(?:\s+(?i:and|has|is|on|via)\b|[.!,]?\s*$|[.!]\s)|(?P<w2>{WHO})\s+(?i:sent you)\s+(?P<a2>{MONEY})|(?:到账|收到|转入)[^¥￥$\d]{{0,20}}(?P<a3>{MONEY}))")).unwrap());
-static WENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?:(?i:your)\s+(?P<a>{MONEY})\s+(?i:transfer|payment)\s+(?i:to)\s+(?P<w>{WHO})\s+(?i:has|was|is)\b|(?i:you sent|you've sent|transfer of)\s+(?P<a2>{MONEY})\s+(?i:to)\s+(?P<w2>{WHO})(?:\s+(?i:has|was|is|on|via)\b|[.!,]?\s*$|[.!]\s)|(?:转出|汇出)[^¥￥$\d]{{0,20}}(?P<a3>{MONEY}))")).unwrap());
+static CAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?:(?i:received)(?i:\s+a (?:payment|transfer) of)?\s+(?P<a>{MONEY})\s+(?i:from)\s+(?P<w>{WHO})(?:\s+(?i:and|has|is|on|via)\b|[.!,]?\s*$|[.!]\s)|(?P<w2>{WHO})\s+(?i:sent you)\s+(?P<a2>{MONEY})|(?:到账|收到|转入)[^¥￥$\d]{{0,20}}?(?P<a3>{MONEY}))")).unwrap());
+static WENT: LazyLock<Regex> = LazyLock::new(|| Regex::new(&format!(r"(?:(?i:your)\s+(?P<a>{MONEY})\s+(?i:transfer|payment)\s+(?i:to)\s+(?P<w>{WHO})\s+(?i:has|was|is)\b|(?i:you sent|you['’]ve sent|you have sent|transfer of)\s+(?i:an? (?:payment|transfer) of\s+)?(?P<a2>{MONEY})(?:\s*\([A-Z]{{3}}\))?\s+(?i:to)\s+(?P<w2>{WHO})(?:\s+(?i:has|was|is|on|via)\b|[.!,]?\s*$|[.!]\s)|(?:转出|汇出)[^¥￥$\d]{{0,20}}?(?P<a3>{MONEY}))")).unwrap());
 static NO_MOVE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:request(?:s|ed|ing)?|remind(?:er|s)?|cancel+ed|expire[sd]?|expiring|declined|failed|returned)\b|退回|失败|取消").unwrap());
 /// A bill that is ready, in words that a problem statement or a book on invoices does not use.
 static BILLED: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:bill|invoice|e-?bill|e?statement)\b.{0,40}\b(?:is|are|now)\s+(?:now\s+)?(?:ready|available|here)\b|(?:电子)?账单").unwrap());
+
+/// Words that say the money has gone already. "Not yet paid" and "to be paid" do not.
+static PAID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:paid|receipt|thank(?:s| you) for your (?:\w+ )?(?:payment|purchase|order|subscription)|payment (?:confirmation|(?:was |is |has been )?(?:received|successful|complete|confirmed|processed|accepted))|(?:was|were|been|have) charged)\b|已支付|已付|支付成功|付款成功|缴费成功|扣款成功|收据").unwrap());
+static NOT_PAID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\b(?:not|be|yet|until|if|when|once|unless|already|amount|total)\s+(?:been\s+)?paid\b(?:\s*[:：]?\s*[$€£¥￥]?\s?0(?:\.00)?\b)?").unwrap());
+fn has_paid(subject: &str, text: &str) -> bool {
+    // "Amount paid $20.00" is a payment, and "Amount paid $0.00" is none.
+    let text = NOT_PAID.replace_all(text, |c: &regex::Captures| { let w = c[0].to_lowercase(); if (w.starts_with("amount") || w.starts_with("total") || w.starts_with("already")) && !w.ends_with('0') { "paid" } else { "" } }.to_string());
+    PAID.is_match(subject) || PAID.is_match(&text)
+}
+
+/// One way to write each currency: "CAD 3.99", "C$3.99" and "$3.99 CAD" are "CA$3.99". A plain "$" stays, as only the person knows which one it is.
+fn cash(s: &str) -> String {
+    let (number, rest): (String, String) = s.chars().filter(|c| !c.is_whitespace()).partition(|c| c.is_ascii_digit() || matches!(c, ',' | '.'));
+    let has = |w: &str| rest.contains(w);
+    let sign = if has("HK") { "HK$" } else if has("NZ") { "NZ$" } else if has("SG") { "SG$" } else if has("AU") || rest == "A$" { "A$" } else if has("US") { "US$" } else if has("CA") || rest == "C$" { "CA$" } else if has("EUR") || has("€") { "€" } else if has("GBP") || has("£") { "£" } else if has("JPY") { "JP¥" } else if has("CNY") || has("RMB") || has("元") || has("¥") || has("￥") { "¥" } else { "$" };
+    format!("{sign}{}", number.trim_matches([',', '.']))
+}
+
+/// The name in front of "sent you", without a greeting and what was said before it.
+static HELLO: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^(?i:hi|hello|dear|hey)\b[^,:!]{0,60}[,:!]\s*").unwrap());
+static BEFORE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?:[!?:]|[a-z]{3}\.)\s+").unwrap());
+static SENDER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(.{2,70}?)\s+(?i:sent you)\b").unwrap());
+fn person(s: &str) -> String {
+    let s = BEFORE.split(s).last().unwrap_or("").trim_start_matches("Interac e-Transfer").trim();
+    let s = HELLO.replace(s, "");
+    let s = s.trim();
+    [" has", " have", " just"].iter().find_map(|w| s.strip_suffix(w)).unwrap_or(s).trim().to_string()
+}
 
 /// Money that came or went, as the notice of the bank says it. The subject has it all with most banks.
 fn moved(subject: &str, text: &str, name: &str, sent: i64, day: NaiveDate) -> Option<Event> {
@@ -54,10 +82,12 @@ fn moved(subject: &str, text: &str, name: &str, sent: i64, day: NaiveDate) -> Op
     let read = |r: &Regex, kind: &str| {
         [subject, &start].iter().find_map(|t| r.captures(t)).map(|c| {
             let part = |l: &[&str]| l.iter().find_map(|n| c.name(n)).map(|m| m.as_str().trim().to_string());
-            let who = part(&["w", "w2"]).map(|w| w.rsplit(": ").next().unwrap_or("").trim_start_matches("Interac e-Transfer").trim().to_string()).filter(|w| !w.is_empty());
+            let who = part(&["w", "w2"]).map(|w| person(&w)).filter(|w| !w.is_empty());
+            // "Ann Lee sent you money": the subject has the name without words around it.
+            let who = if kind == "in" { SENDER.captures(subject).map(|c| person(&c[1])).filter(|w| !w.is_empty()).or(who) } else { who };
             let low = subject.to_lowercase();
             let done = ["deposit", "accept", "complete", "到账"].iter().any(|w| low.contains(w));
-            Event { id: format!("money {kind} {sent}"), kind: kind.into(), title: who.unwrap_or_else(|| name.to_string()), start: day.to_string(), amount: part(&["a", "a2", "a3"]).unwrap_or_default(), every: if kind == "out" && !done { "sent".into() } else { String::new() }, ..Default::default() }
+            Event { id: format!("money {kind} {sent}"), kind: kind.into(), title: who.unwrap_or_else(|| name.to_string()), start: day.to_string(), amount: part(&["a", "a2", "a3"]).map(|a| cash(&a)).unwrap_or_default(), every: if kind == "out" && !done { "sent".into() } else { String::new() }, ..Default::default() }
         })
     };
     read(&WENT, "out").or_else(|| read(&CAME, "in"))
@@ -93,12 +123,17 @@ fn every(text: &str) -> &'static str {
     }
 }
 
+/// The day a message came, on the clock of this computer.
+fn day_of(sent: i64) -> Option<NaiveDate> {
+    Some(chrono::DateTime::from_timestamp(sent, 0)?.with_timezone(&chrono::Local).date_naive())
+}
+
 /// What a message says about a payment. `name` is the sender's name.
 pub fn find(raw: &[u8], name: &str, addr: &str, sent: i64) -> Option<Event> {
     let m = MessageParser::default().parse(raw)?;
     let text = plain(&m);
     let subject = m.subject().unwrap_or("");
-    let day = chrono::DateTime::from_timestamp(sent, 0)?.date_naive();
+    let day = day_of(sent)?;
     if let Some(e) = moved(subject, &text, name, sent, day) {
         return Some(e);
     }
@@ -114,7 +149,7 @@ pub fn find(raw: &[u8], name: &str, addr: &str, sent: i64) -> Option<Event> {
             ((-45..=800).contains(&(d - day).num_days())).then(|| (d, whole.start(), whole.end()))
         })
     };
-    let total = || TOTAL.captures(&text).map(|c| c[1].to_string());
+    let total = || TOTAL.captures(&text).map(|c| cash(&c[1]));
     let what = ITEM.captures(&text).or_else(|| APP.captures(&text)).or_else(|| HEAD.captures(&text)).or_else(|| QUOTED.captures(subject)).map(|c| c[1].to_string()).unwrap_or_else(|| {
         // An address in place of a name: the part before ".com" says more.
         let host = name.rsplit_once('@').map(|(_, h)| h.split('.').rev().nth(1).unwrap_or(h));
@@ -131,11 +166,13 @@ pub fn find(raw: &[u8], name: &str, addr: &str, sent: i64) -> Option<Event> {
         let low = text.to_lowercase().replace("subscriptions and purchases", "");
         let regular = ["subscription", "monthly", "membership", "订阅", "会员", "包月"].iter().any(|w| low.contains(w)) && !low.contains("in-app purchase");
         let amount = total().filter(|_| !low.contains("refund"));
-        if !regular || amount.is_none() {
+        // An invoice that does not say that it was paid is one to pay.
+        let open = { let s = subject.to_lowercase(); ["invoice", "bill", "payment", "statement", "发票", "账单"].iter().any(|w| s.contains(w)) && !has_paid(subject, &text) };
+        if !regular || amount.is_none() || open {
             // Any other receipt, and a bill that names no day, are kept on the day they came.
             let s = subject.to_lowercase();
             let receipt = ["receipt", "payment", "invoice", "bill", "收据", "发票", "缴费", "扣款"].iter().any(|w| s.contains(w)) && !BILLED.is_match(subject);
-            let kind = if receipt && amount.is_some() { "spent" } else if BILLED.is_match(subject) { "billed" } else { return None };
+            let kind = if receipt && amount.is_some() { if open { "billed" } else { "spent" } } else if BILLED.is_match(subject) { "billed" } else { return None };
             return Some(Event { id: format!("money {kind} {sent}"), kind: kind.into(), title: what, start: day.to_string(), amount: amount.unwrap_or_default(), ..Default::default() });
         }
         let amount = amount?;
@@ -143,7 +180,7 @@ pub fn find(raw: &[u8], name: &str, addr: &str, sent: i64) -> Option<Event> {
     };
     let near = || {
         let after = &text[b..around(&text, a, b).len() + (around(&text, a, b).as_ptr() as usize - text.as_ptr() as usize)];
-        CASH.find(&text[a..b]).or_else(|| CASH.find(after)).or_else(|| CASH.find_iter(&text[..a]).last()).map(|m| m.as_str().to_string())
+        CASH.find(&text[a..b]).or_else(|| CASH.find(after)).or_else(|| CASH.find_iter(&text[..a]).last()).map(|m| cash(m.as_str()))
     };
     let amount = if kind == "bill" { total().or_else(near) } else { near() }.unwrap_or_default();
     // The same sender and day: a later notice replaces an earlier one, such as "expires" after "renews".
@@ -266,6 +303,26 @@ mod tests {
         let all = [&a, &b, &c];
         assert_eq!(all.map(|x| told_twice(x, &all)), [true, false, false]);
         assert!(expect(&all, "2026-12-15".parse().unwrap()).is_empty());
+    }
+
+    #[test]
+    fn tells_open_bills_from_paid_ones_and_keeps_the_currency() {
+        let t = |s: &str, b: &str| read(s, b, SENT).map(|e| (e.kind, e.title, e.start, e.amount));
+        let is = |k: &str, w: &str, d: &str, a: &str| Some((k.to_string(), w.to_string(), d.to_string(), a.to_string()));
+        assert_eq!(t("Invoice 12", "Total: US$2,500.00. Please pay by 2027-02-20."), is("bill", "Sender", "2027-02-20", "US$2,500.00"));
+        assert_eq!(t("Invoice 12", "Please pay $50.00 by February 20, 2027. Total $50.00"), is("bill", "Sender", "2027-02-20", "$50.00"));
+        let day = day_of(SENT).unwrap().to_string();
+        assert_eq!(t("Invoice 12", "Total: CAD 80.00. Amount paid: $0.00"), is("billed", "Sender", &day, "CA$80.00"));
+        assert_eq!(t("Invoice 12", "Total: $80.00 USD. Amount paid: $80.00"), is("spent", "Sender", &day, "US$80.00"));
+        assert_eq!(t("Payment reminder", "Total €12.00 has not been paid"), is("billed", "Sender", &day, "€12.00"));
+        assert_eq!(t("Receipt", "Total CA$3.99"), is("spent", "Sender", &day, "CA$3.99"));
+        assert_eq!(t("Interac e-Transfer: ANN LEE sent you money.", "Hi Sam, ANN LEE has sent you $50.00 (CAD)."), is("in", "ANN LEE", &day, "$50.00"));
+        assert_eq!(t("You've sent a payment", "Hello, Sam. You sent $20.00 USD to Kim Roe. Transaction 1"), is("out", "Kim Roe", &day, "US$20.00"));
+        assert_eq!(t("You sent a payment", "Hello Sam, You sent a payment of $20.00 USD to Kim Roe on 2 May"), is("out", "Kim Roe", &day, "US$20.00"));
+        assert_eq!(t("You sent 100.00 EUR to Kim Roe", ""), is("out", "Kim Roe", &day, "€100.00"));
+        // 1 February 2027, 01:30 in London, is still January in Toronto.
+        let at = 1_801_445_400;
+        assert_eq!(day_of(at).unwrap(), chrono::DateTime::from_timestamp(at, 0).unwrap().with_timezone(&chrono::Local).date_naive());
     }
 
     #[test]

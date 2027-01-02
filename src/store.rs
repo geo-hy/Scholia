@@ -40,6 +40,8 @@ pub struct State {
     pub opened: HashSet<u32>,
     /// Messages the person marked as needing no reply.
     pub settled: HashSet<u32>,
+    /// Single messages that the person set aside. Others from the same sender stay.
+    pub aside: HashSet<u32>,
     /// Flags set or taken off in this app. They win over those in the mailbox.
     pub flags: BTreeMap<u32, bool>,
     /// What the person moved out of the inbox, newest first, so that it can be put back.
@@ -58,7 +60,8 @@ pub struct State {
     pub synced: i64,
     /// Which version of the first-lines code made the excerpts.
     pub excerpts: u32,
-    /// Bills, receipts and transfers were read up to this message.
+    /// Bills, receipts and transfers were read up to this message. It has the name of the version that began to read them in a new way, so that they are read again once.
+    #[serde(rename = "ledger34")]
     pub ledger: u32,
 }
 
@@ -183,7 +186,8 @@ impl State {
         let addr = m.addr.to_lowercase();
         let known = self.knows(&addr);
         let m = Msg { answered: m.answered || self.settled.contains(&m.uid) || self.answered.contains(&m.id), ..m.clone() };
-        place(&m, self.rules.get(&addr).copied(), known, now)
+        let to = place(&m, self.rules.get(&addr).copied(), known, now);
+        if self.aside.contains(&m.uid) && !matches!(to, Place::Aside(_)) { Place::Aside("You set this message aside") } else { to }
     }
 
     fn knows(&self, addr: &str) -> bool {
@@ -238,6 +242,7 @@ impl State {
             self.removed.truncate(20);
         } else {
             let back: HashSet<u32> = mine.iter().map(|m| m.uid).collect();
+            self.aside.retain(|u| !back.contains(u));
             self.removed.retain(|r| !back.contains(&r.uid));
         }
         match rule {
@@ -248,6 +253,24 @@ impl State {
             Some(k) => self.kinds.insert(addr, k),
             None => self.kinds.remove(&addr),
         };
+    }
+
+    /// Sets single messages aside, or puts them back.
+    pub fn lay_aside(&mut self, uids: &[u32], on: bool, now: i64) {
+        for &uid in uids {
+            if !on {
+                self.aside.remove(&uid);
+                self.removed.retain(|r| r.uid != uid);
+                continue;
+            }
+            let Some(m) = self.messages.iter().find(|m| m.uid == uid) else { continue };
+            let addr = m.addr.to_lowercase();
+            if !matches!(self.place(m, now), Place::Aside(_)) {
+                self.removed.insert(0, Removed { uid, at: now, rule: self.rules.get(&addr).copied(), kind: self.kinds.get(&addr).copied() });
+            }
+            self.aside.insert(uid);
+        }
+        self.removed.truncate(20);
     }
 
     /// Unread messages that are worth a number on the app icon.
@@ -282,6 +305,19 @@ mod tests {
         assert!(uids(&new, &new, 1_000_100).is_empty() && uids(&new, &st(vec![]), 1_000_100).is_empty());
         assert!(uids(&new, &was, 1_000_000 + 3 * 86400).is_empty());
         assert!(uids(&new, &State { validity: Some(4), ..was.clone() }, 1_000_100).is_empty());
+    }
+
+    #[test]
+    fn sets_one_message_aside_and_back() {
+        let m = |uid| Msg { uid, addr: "ann@x.org".into(), unread: true, ..Default::default() };
+        let mut s = State { messages: vec![m(1), m(2)], ..Default::default() };
+        s.lay_aside(&[1, 9], true, 5);
+        assert!(s.unread(5) == 1 && s.removed.len() == 1 && s.aside.len() == 1);
+        s.lay_aside(&[1], false, 5);
+        assert!(s.unread(5) == 2 && s.removed.is_empty());
+        s.lay_aside(&[1], true, 5);
+        s.choose("ann@x.org", Some(Rule::Show), None, 5);
+        assert!(s.unread(5) == 2 && s.aside.is_empty());
     }
 
     #[test]

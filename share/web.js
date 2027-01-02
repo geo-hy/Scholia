@@ -54,6 +54,9 @@ if (location.pathname === '/write' && location.hash.length > 30) history.replace
     return `${name} in your downloads`;
   }
   const FEW = ['id', 'title', 'changed', 'template', 'kind', 'group', 'label', 'folder', 'main', 'shared', 'gone'];
+  // Which state of each paper this tab knows, and the word to the other tabs that a paper was saved.
+  const seen = new Map(), tell = new BroadcastChannel('scholia');
+  tell.onmessage = e => { try { Papers.elsewhere(e.data); } catch {} };
   const DO = {
     list: () => { const p = prefs(); return { accounts: [{ user: 'web@browser.local', name: p.author || 'Your name', nick: '', alias: '', live: true, signature: '' }], rows: [], removed: [], events: [], drafts: [], known: [], unread: 0 }; },
     settings: () => prefs(),
@@ -61,8 +64,17 @@ if (location.pathname === '/write' && location.hash.length > 30) history.replace
     set_folders: a => prefs({ folders: a.folders }),
     set_size: a => prefs({ size: a.size }),
     papers_list: async a => (await run('readonly', s => s.getAll(IDBKeyRange.bound(`${a.kind}/`, `${a.kind}/\uffff`)))).map(d => Object.fromEntries(FEW.map(k => [k, d[k] ?? null]))).sort((x, y) => y.changed - x.changed),
-    paper_load: a => get(a.kind, a.id),
-    paper_save: a => put(a.kind, a.doc),
+    paper_load: async a => { const d = await get(a.kind, a.id); if (a.kind === 'papers') seen.set(`papers/${a.id}`, d.rev || ''); return d; },
+    // A paper that another tab saved in the meantime is not written over. What is shared is put together by the server.
+    paper_save: async a => {
+      if (a.kind !== 'papers') return put(a.kind, a.doc);
+      const k = `papers/${a.doc.id}`, rev = crypto.randomUUID();
+      let taken = false;
+      await run('readwrite', s => { const q = s.get(k); q.onsuccess = () => { if (!a.doc.shared && q.result?.rev && seen.has(k) && seen.get(k) !== q.result.rev) { taken = true; return; } s.put({ ...a.doc, rev }, k); }; return q; });
+      if (taken) throw { taken: true, toString: () => 'This paper was changed in another tab.' };
+      seen.set(k, rev);
+      tell.postMessage(a.doc.id);
+    },
     paper_set: async a => put('papers', { ...await get('papers', a.id), [a.key]: a.value.trim() }),
     paper_drop: async a => { const d = await get(a.kind, a.id); if (a.kind === 'papers') await put('removed', { ...d, gone: Math.floor(Date.now() / 1000) }); return del(a.kind, a.id); },
     paper_restore: async a => { const d = await get('removed', a.id); delete d.gone; await put('papers', d); return del('removed', a.id); },

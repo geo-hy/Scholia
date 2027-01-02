@@ -122,6 +122,11 @@ pub fn plain(m: &mail_parser::Message) -> String {
     tidy(&decode(&m.body_text(0).unwrap_or_default())).split(' ').filter(|w| !w.contains("://")).collect::<Vec<_>>().join(" ").replace(['*', '|'], "")
 }
 
+/// The text of a message for a model to read.
+pub fn text(raw: &[u8]) -> String {
+    MessageParser::default().parse(raw).map(|m| plain(&m)).unwrap_or_default()
+}
+
 /// The names, addresses and subject of a message in small letters, each address as `<address>`.
 pub fn words(raw: &[u8]) -> String {
     let Some(m) = MessageParser::default().parse(raw) else { return String::new() };

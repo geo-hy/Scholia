@@ -1,3 +1,4 @@
+pub mod assist;
 pub mod bills;
 pub mod compose;
 pub mod deadlines;

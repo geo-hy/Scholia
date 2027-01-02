@@ -2,6 +2,28 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.34.0: Font size and line spacing, and AI that reads new mail when you allow it
+
+- Write has a button for the font size beside the font. It changes the selected text, or the whole paper when nothing is selected, and headings and captions keep their distance to the text. The same menu sets the line spacing. Word files are written with the same sizes and spacing.
+- Titles, headings, captions and margins look the same in all journal templates, as in the Word file that Scholia writes.
+- Justified lines are broken as Word does since 2013: the spaces may become a little narrower when one more word fits, so that a paragraph is often a line shorter. Word files made by Scholia now say that they are of this kind.
+- The Outline of a supplement lists every figure and table below its heading. A press goes there.
+- New under Settings, and off until you switch it on: an AI service reads new mail, and at first that of the last 14 days, and suggests dates for the calendar and mail to set aside, each with a reason. Nothing is added or moved before you accept it, and nothing is deleted. Sign-in codes and security mail are never sent. It uses the service and the key of AI refine, in the mailboxes that you choose.
+- You set how much AI may use in a month. Scholia estimates what was used, tells you when a tenth is left, and stops reading mail when nothing is.
+
+Corrected after a check of the whole app:
+
+- Ordinary numbers in the text, such as 1,500 or 2.5, and figure numbers of other people's papers no longer change when figures get new numbers.
+- Delete a picture together with its caption with a right-click, or only the picture. Backspace below a figure no longer joins the text to the caption, and no empty frame stays behind.
+- One press selects a picture, three presses select the whole paragraph with its equations and citations, and a right-click in a table has a menu, also in the browser.
+- New numbers in a supplement reach the paper with every save, also when Scholia is closed right after. Undo of "Move to the supplement" takes the figure back out of the supplement.
+- "Figs. 1 and 2" becomes "Fig. 1 and Extended Data Fig. 1" when one of them changes its kind.
+- Calendar: events can go past midnight or over several days, your own events can be changed, and the form stays open when something could not be saved. Monthly events on the 31st take the last day of a short month, and "every weekday" no longer begins on a weekend.
+- Money in the calendar: the day is that of your time zone, currencies are told apart, unpaid bills are listed on their own and not as money that went out, and PayPal and Wise mail is read better. Earlier mail is read again once.
+- Mac: after Deny, macOS asks for the passwords again only when you press Try again.
+- In the browser, a paper that is open in two tabs is no longer written over. On a phone, the hints of a new paper no longer run into each other.
+- Older Japanese text files can be read. Enter in a menu of a drawing no longer opens the text box.
+
 ## 2027-01-01, version 0.33.2: References that find their figure again, and page breaks of their own
 
 - A page break is selected with a press on it or in the margin beside it, and deleted on its own, also with a right-click.
