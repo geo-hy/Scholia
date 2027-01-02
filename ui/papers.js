@@ -1537,7 +1537,7 @@ const Papers = (() => {
   }
   // A new figure among numbers that do not simply count up gets the one after the figure before it. Those that follow without a gap move on by one.
   function seat_(cur, i, moved) {
-    const used = new Set(cur.map(x => x.n)), want = (cur[i - 1]?.n || 0) + 1;
+    const used = new Set(cur.map(x => x.n)), want = (cur[i - 1]?.n || base_(NUMBERS.key(cur[i]))) + 1;
     let z = i + 1;
     if (used.has(want)) {
       while (z < cur.length && cur[z].n === want + z - i - 1) z++;
@@ -1549,16 +1549,16 @@ const Papers = (() => {
   }
   // All figures of a kind, or all tables, are numbered as they stand in the paper. The places that name them follow.
   const series_row = x => x ? known_.filter(y => NUMBERS.key(y) === NUMBERS.key(x)) : [];
-  const uneven = x => !final_ && series_row(x).some((y, i) => y.n !== i + 1);
-  const order_entry = x => uneven(x) ? [['order_', 'Number in order', `1 to ${series_row(x).length}, and the text follows`]] : [];
+  const uneven = x => !final_ && series_row(x).some((y, i) => y.n !== i + 1 + base_(NUMBERS.key(y)));
+  const order_entry = x => uneven(x) ? [['order_', 'Number in order', `${1 + base_(NUMBERS.key(x))} to ${series_row(x).length + base_(NUMBERS.key(x))}, and the text follows`]] : [];
   function in_order(x) {
     mark(true);
-    const to = new Map(), seen = new Set();
+    const to = new Map(), seen = new Set(), up = base_(NUMBERS.key(x)) + 1;
     series_row(x).forEach((y, i) => {
       // Of two with the same number, the text means the first.
-      if (!seen.has(y.n) && y.n !== i + 1) to.set(`${NUMBERS.key(y)}|${y.n}`, i + 1);
+      if (!seen.has(y.n) && y.n !== i + up) to.set(`${NUMBERS.key(y)}|${y.n}`, i + up);
       seen.add(y.n);
-      if (y.n !== i + 1) NUMBERS.set(y, i + 1);
+      if (y.n !== i + up) NUMBERS.set(y, i + up);
     });
     tidy();
     NUMBERS.rename(page_, to, facts);
@@ -1567,7 +1567,22 @@ const Papers = (() => {
     renumber(true);
     panel();
   }
+  // Extended Data is one row: what stands in a supplement goes on after what the paper itself has.
+  let mains_ = [], mains_of = null;
+  function base_(k) {
+    const [kind, s] = k.split('|');
+    if (s !== 'E' || !doc.main) return 0;
+    if (BESIDE) try { mains_ = parent.Papers.doc?.id === doc.main ? parent.Papers.items() : mains_; } catch { /* the paper is being opened */ }
+    return Math.max(0, ...mains_.filter(x => x.kind === kind && x.series === 'E').map(x => x.n || 0));
+  }
+  function know_main() {
+    if (mains_of === doc.id) return;
+    const id = mains_of = doc.id;
+    mains_ = [];
+    if (doc.main && !BESIDE) peek(doc.main).then(({ box }) => { if (doc?.id === id) mains_ = NUMBERS.items(box).map(x => ({ kind: x.kind, series: x.series, n: x.n })); }).catch(() => {});
+  }
   function renumber(first) {
+    know_main();
     fresh_();
     own_words();
     let now_ = NUMBERS.items(page_, facts);
@@ -1580,9 +1595,9 @@ const Papers = (() => {
     if (!first && known_.some(x => x.el.isConnected && !x.el.closest('del') && x.el.textContent.trim() && !now_.some(y => y.el === x.el))) return marks_of();
     for (const x of now_) if (x.series === null) { const l = known_.filter(y => y.kind === x.kind && y.form); x.series = !doc.main && l.some(y => !y.series) ? '' : l.find(y => !NUMBERS.custom(y.series))?.series ?? ''; }
     for (const k of keys) {
-      const cur = now_.filter(x => NUMBERS.key(x) === k), was = known_.filter(x => NUMBERS.key(x) === k), old = new Map();
+      const cur = now_.filter(x => NUMBERS.key(x) === k), was = known_.filter(x => NUMBERS.key(x) === k), old = new Map(), up = base_(k) + 1;
       // Numbers that do not simply count up were chosen by somebody and stay.
-      const plain = was.every((x, i) => x.n === i + 1);
+      const plain = was.every((x, i) => x.n === (was[0].n === up ? up : 1) + i);
       if (first || !plain) { cur.forEach((x, i) => { if (!x.n) seat_(cur, i, first ? null : (n, to_) => to.set(`${k}|${n}`, to_)); }); continue; }
       const free = y => !old.has(y) && !was.some(z => z.el === y.el), put = (y, x) => y && old.set(y, x);
       for (const x of was) put(cur.find(y => y.el === x.el) || cur.find(y => free(y) && body_(y) === body_(x)), x);
@@ -1596,10 +1611,10 @@ const Papers = (() => {
         i = j;
       }
       for (const x of was) if (![...old.values()].includes(x)) { to.set(`${k}|${x.n}`, 0); missing.push({ ...x }); }
-      cur.forEach((x, i) => { const o = old.get(x); if (o && o.n !== i + 1) to.set(`${k}|${o.n}`, i + 1); });
+      cur.forEach((x, i) => { const o = old.get(x); if (o && o.n !== i + up) to.set(`${k}|${o.n}`, i + up); });
       // A number typed by hand into a caption that was there before is the person's choice.
       if (cur.some(x => { const o = old.get(x); return o && x.n && x.n !== o.n; })) continue;
-      cur.forEach((x, i) => { if (x.n !== i + 1) NUMBERS.set(x, i + 1); });
+      cur.forEach((x, i) => { if (x.n !== i + up) NUMBERS.set(x, i + up); });
     }
     if (!first) {
       // Names of a figure that was taken out show a question mark. When it is put in again, for example further down, they get its new number.
@@ -1628,7 +1643,7 @@ const Papers = (() => {
         // A supplement tells the paper it belongs to, and the other way round.
         if (doc.main || BESIDE) told_numbers(to, nos);
       }
-      if (BESIDE) for (const [no, x] of again) parent.Papers.found_again(no, whole_name(x));
+      if (BESIDE) for (const [no, x] of again) parent.Papers.found_again(no, item_of_(x));
       // A figure that is new here can be one that the text has missed for longer.
       if (now_.some(x => x.kind !== 'eq' && !known_.some(k => k.el === x.el && NUMBERS.key(k) === NUMBERS.key(x)))) { mend_soon(); if (BESIDE) parent.Papers.mend_soon(); }
     }
@@ -1803,16 +1818,18 @@ const Papers = (() => {
   // The supplement gives its figures other numbers. Names of one that is gone show a question mark, and their places are kept for when it has a number again.
   let away_ = [];
   function rename_far(to, nos) {
+    to = theirs_(to, page_);
     const gone = [...to].filter(([, n]) => !n).map(([k]) => k);
     if (gone.length) { const l = NUMBERS.names(page_, facts); for (const k of gone) { const places = l.filter(r => !r.gone && `${r.kind}|${r.series || ''}|${r.n}` === k).map(r => r.range.cloneRange()); if (places.length && nos?.has(k)) away_.push({ no: nos.get(k), id: doc.id, places }); } }
     if (NUMBERS.rename(page_, to, facts)) touched();
   }
-  function found_again(no, name) {
+  const item_of_ = x => ({ kind: x.kind, series: series_of(x), n: x.n }), tie_ = s => s.replace(' ', '\u00a0');
+  function found_again(no, x) {
     const i = away_.findIndex(x => x.no === no && x.id === doc.id);
     if (i < 0) return;
     fresh_();
     let n = 0;
-    for (const g of away_[i].places) { const c = g.startContainer, e = c.isConnected && (c.nodeType === 3 ? c.parentElement : c).closest('p,li,h2,h3,h4,figcaption,td'), m = e && (fresh_(), NUMBERS.names(page_, facts)).find(r => r.el === e && !r.n && r.range.compareBoundaryPoints(Range.START_TO_START, g) === 0); if (m) { put_whole(m, name); fresh_(); n++; } }
+    for (const g of away_[i].places) { const c = g.startContainer, e = c.isConnected && (c.nodeType === 3 ? c.parentElement : c).closest('p,li,h2,h3,h4,figcaption,td'), m = e && (fresh_(), NUMBERS.names(page_, facts)).find(r => r.el === e && !r.n && r.range.compareBoundaryPoints(Range.START_TO_START, g) === 0); if (m) { put_whole(m, tie_(ref_text(x))); fresh_(); n++; } }
     away_.splice(i, 1);
     if (n) { touched(); marks_of(); }
   }
@@ -1938,48 +1955,81 @@ const Papers = (() => {
     if (!getSelection().isCollapsed) return;
     const r = find_name(e.clientX, e.clientY);
     if (!r) return;
-    // A name that lost its number can be given one again.
-    if (!r.n) {
-      const at = pointed_(e), own = known_.filter(x => x.kind === r.kind && x.n), id = x => `${series_of(x)}|${x.n}`, far = (await supp_items()).filter(x => x.kind === r.kind && !own.some(y => id(y) === id(x)));
-      // Those of the same series come first, then the others.
-      const mine = x => (x.series || '') === (r.series || '') || doc.main && series_of(x) === r.series, all = [...own, ...far], a = all.filter(mine), z = all.filter(x => !mine(x)), l = [...a, ...z];
-      return put_go(e, l.length ? 'Choose the number…' : 'This number is missing', l.length ? () => menu(at, 'Refer to', [...a.map((x, i) => [String(i), ref_text(x), short_rest(x)]), ...(a.length && z.length ? [null] : []), ...z.map((x, i) => [String(i + a.length), ref_text(x), short_rest(x)])], '', i => {
-        const m = r.el.isConnected && (fresh_(), NUMBERS.names(page_, facts)).find(x => x.el === r.el && !x.n && x.a === r.a);
-        if (!m) return;
-        mark(true);
-        mine(l[+i]) ? put_name(m, l[+i].n) : put_whole(m, l[+i]);
-        touched();
-        renumber();
-      }) : null);
-    }
+    // Each name can be given another figure, and one that lost its number gets one again.
+    const at = pointed_(e), list = await refs_to(r), other = list.length > (r.n ? 1 : 0) && (() => point_to(r, at, list));
+    if (!r.n) return put_go(e, list.length ? 'Choose the number…' : 'This number is missing', other || null);
     const mine_ = own_item(r);
     if (!mine_ && r.series && doc.supp?.length) {
       const hit = await in_supp(r);
-      if (hit && beside_id) { if (beside_id !== hit) await beside(hit); if (doc.id !== hit) front_(true); return (doc.id === hit ? window : frame_())?.Papers?.leap(r.kind, r.n, r.series); }
-      if (hit) return put_go(e, `Open ${say_name(r)} beside`, async () => { await beside(hit); (doc.id === hit ? window : frame_())?.Papers?.leap(r.kind, r.n, r.series); });
+      if (hit && beside_id) { if (beside_id !== hit) await beside(hit); if (doc.id !== hit) front_(true); (doc.id === hit ? window : frame_())?.Papers?.leap(r.kind, r.n, r.series); return other && put_go(e, 'Refer to another…', other); }
+      if (hit) return put_go(e, `Open ${say_name(r)} beside`, async () => { await beside(hit); (doc.id === hit ? window : frame_())?.Papers?.leap(r.kind, r.n, r.series); }, other);
     }
-    if (mine_) return put_go(e, `Go to ${say_name(r)}`, () => jump(mine_));
-    put_go(e, r.series === 'S' && !doc.supp?.length ? 'Add the supplement…' : `${say_name(r)} is not in ${r.series === 'S' ? 'the supplement' : r.series && doc.supp?.length ? 'this paper or its supplement' : 'this paper'}`, r.series === 'S' && !doc.supp?.length ? () => $('p-supp').click() : null);
+    if (mine_) return put_go(e, `Go to ${say_name(r)}`, () => jump(mine_), other);
+    put_go(e, r.series === 'S' && !doc.supp?.length ? 'Add the supplement…' : `${say_name(r)} is not in ${r.series === 'S' ? 'the supplement' : r.series && doc.supp?.length ? 'this paper or its supplement' : 'this paper'}`, r.series === 'S' && !doc.supp?.length ? () => $('p-supp').click() : null, other);
   }
-  function put_go(e, text, f) {
-    const b = $('p-go'), box = $('p-body').getBoundingClientRect();
+  // All that a name can stand for. Those of the same series come first, then the others, each by number.
+  async function refs_to(r) {
+    const own = known_.filter(x => x.kind === r.kind && x.n), id = x => `${doc.main ? series_of(x) : x.series || ''}|${x.n}`, far = (await supp_items()).filter(x => x.kind === r.kind && !own.some(y => id(y) === id(x)));
+    const rank = x => r.n ? 0 : same_row(x, r) ? 0 : 1, at = x => ['', 'E', 'S'].indexOf(x.series || '') + 1 || 9;
+    return [...own, ...far].sort((x, y) => rank(x) - rank(y) || at(x) - at(y) || (x.series || '').localeCompare(y.series || '') || x.n - y.n);
+  }
+  const same_row = (x, r) => (x.series || '') === (r.series || '') || !!doc.main && series_of(x) === r.series;
+  function point_to(r, at, l) {
+    const now_ = r.n ? l.findIndex(x => x.n === r.n && same_row(x, r)) : -1;
+    menu(at, 'Refer to', l.flatMap((x, i) => [...(i && (l[i - 1].series || '') !== (x.series || '') ? [null] : []), [String(i), ref_text(x), short_rest(x)]]), now_ < 0 ? '' : String(now_), i => {
+      const x = l[+i], m = +i !== now_ && r.el.isConnected && (fresh_(), NUMBERS.names(page_, facts)).find(x => x.el === r.el && x.n === r.n && x.a === r.a);
+      if (!m) return;
+      mark(true);
+      // In the same row only the number changes, so that "Figs. 1 and 2" stays one name.
+      if (same_row(x, r)) NUMBERS.put(NUMBERS.read(m.el), m.from, m.to, String(x.n));
+      else { const to = tie_(ref_text(x)); hold_names(y => y.el === m.el && y.a === m.a); give_names(to); }
+      fresh_();
+      touched();
+      renumber();
+      marks_of();
+    });
+  }
+  function put_go(e, text, f, other) {
+    const b = $('p-go'), more = $('p-swap'), box = $('p-body').getBoundingClientRect();
     b.textContent = text;
     b.disabled = !f;
     b.onclick = () => { b.hidden = true; f(); };
     b.hidden = false;
     b.style.left = `${Math.max(8, Math.min(e.clientX - box.left - 20, $('p-scroll').offsetLeft + $('p-scroll').clientWidth - b.offsetWidth - 8))}px`;
-    b.style.top = `${e.clientY - box.top + 14}px`;
+    b.style.top = more.style.top = `${e.clientY - box.top + 14}px`;
+    more.hidden = !other;
+    if (!other) return;
+    more.onclick = () => { b.hidden = true; other(); };
+    const edge = $('p-scroll').offsetLeft + $('p-scroll').clientWidth - 8;
+    b.style.left = `${Math.max(8, Math.min(parseFloat(b.style.left), edge - b.offsetWidth - more.offsetWidth - 6))}px`;
+    more.style.left = `${parseFloat(b.style.left) + b.offsetWidth + 6}px`;
   }
   // ---- Naming a figure, table or equation in the text
   // The name of an item as this paper writes it.
-  function ref_text(x) {
+  // `root` and `look` are those of the main paper, when a supplement writes into it: the paper names things its own way.
+  function ref_text(x, root = page_, look = doc.look) {
     if (NUMBERS.custom(x.series)) return `${x.series} ${x.n}`;
-    const used = NUMBERS.names(page_, facts).filter(r => !r.gone && !NUMBERS.custom(r.series)), k = x.kind;
-    const w = used.find(r => r.kind === k)?.word.replace(/s\.?$/, m => m.length > 1 ? '.' : '').trim().replace(/^(Supplementary|Extended\s+Data)\s+/i, '') || NAMES_[k][/Nature|Science|Copernicus/.test(doc.look.family || '') || k === 'eq' ? 1 : 0];
+    const used = NUMBERS.names(root, root === page_ ? facts : undefined).filter(r => !r.gone && !NUMBERS.custom(r.series)), k = x.kind;
+    // In a supplement the captions show how it is written, as long as nothing in the text does.
+    const seen_ = root === page_ && doc.main && known_.find(y => y.kind === k && y.n && k !== 'eq' && /^\s*supp/i.test(y.el.textContent)), caps = seen_ && seen_.el.textContent.match(/(fig(?:ure)?s?|table?s?)\.?/i)?.[0];
+    const w = ((x.series === 'S' && used.find(r => r.kind === k && /^supp/i.test(r.word)) || used.find(r => r.kind === k))?.word || caps)?.replace(/s\.?$/, m => m.length > 1 ? '.' : '').trim().replace(/^(Supplementary|Extended\s+Data)\s+/i, '') || NAMES_[k][/Nature|Science|Copernicus/.test(look.family || '') || k === 'eq' ? 1 : 0];
     if (k === 'eq') return `${w} (${x.series}${x.n})`;
     if (x.series === 'E') return `Extended Data ${w} ${x.n}`;
-    if (x.series === 'S' && (doc.look.family === 'Nature' || used.some(r => /^Supp/i.test(r.word)))) return `Supplementary ${w} ${x.n}`;
+    if (x.series === 'S' && (look.family === 'Nature' || seen_ || used.some(r => /^Supp/i.test(r.word)))) return `Supplementary ${w} ${x.n}`;
     return `${w} ${x.series || ''}${x.n}`;
+  }
+  // "Figure S7" beside "Supplementary Fig. 1" in one paper. The short ones get the long form, as soon as both are there.
+  const say_short_ = r => `${r.word.trim()} S${r.n}`;
+  function two_ways_() {
+    const l = NUMBERS.names(page_, facts).filter(r => !r.gone && r.n && r.kind !== 'eq' && r.series === 'S'), long = r => /^supp/i.test(r.word);
+    return l.some(long) ? l.filter(r => !long(r) && /^supp/i.test(ref_text(r))) : [];
+  }
+  function one_way_() {
+    const l = two_ways_();
+    if (!l.length) return;
+    mark(true);
+    for (const x of new Map(l.map(r => [`${r.kind}|${r.n}`, item_of_(r)])).values()) { const to = tie_(ref_text(x)); fresh_(); hold_names(r => r.kind === x.kind && r.n === x.n && r.series === 'S' && !/^supp/i.test(r.word)); give_names(to); }
+    fresh_(); touched(); marks_of(); panel();
   }
   // Several at once: "equations (1)–(3)", "Figs. 1, 2 and 5". Those of other series follow with their own name.
   function refs_text(l) {
@@ -2052,7 +2102,7 @@ const Papers = (() => {
     const it = num && captioned_(num), first = doc.main ? 'S' : '', now_ = num ? (num.dataset.series ?? it?.series) || first : null;
     const own = [...own_words()].filter(([, k]) => k === kind).map(([w]) => w);
     // Each kind is shown with the name that the next one would get.
-    const line = s => { const n = known_.filter(x => x.kind === kind && (!it || x !== it) && (doc.main ? series_of(x) === s : (x.series || '') === s)).length; return label_(kind, n + 1, s).replace(/\s*[|.:]?\s*$/, ''); };
+    const line = s => { const n = known_.filter(x => x.kind === kind && (!it || x !== it) && (doc.main ? series_of(x) === s : (x.series || '') === s)).length + base_(`${kind}|${s}`); return label_(kind, n + 1, s).replace(/\s*[|.:]?\s*$/, ''); };
     const name = s => ({ '': 'Main text', E: 'Extended Data', S: 'Supplementary' })[s] || s;
     menu(from, kind === 'tab' ? 'Kind of table' : 'Kind of figure', [...[...new Set([first, 'E', 'S'])].map(s => ['=' + s, name(s), line(s)]), ...own.map(s => ['=' + s, s, line(s)]), null, ['+', 'Another name…', kind === 'tab' ? 'Such as Appendix Table' : 'Such as Scheme or Appendix Fig.'], ...(num && may_move(item_at(num)) ? [['>', 'Move to the supplement', 'The text follows with its new number']] : []), ...(num ? order_entry(it) : [])], now_ === null ? '' : '=' + now_, k => k === 'order_' ? setTimeout(in_order, 0, captioned_(num)) : k === '>' ? setTimeout(to_supp, 0, num) : k === '+' ? setTimeout(own_name, 0, kind, pick) : setTimeout(pick, 0, k.slice(1)));
   }
@@ -2108,14 +2158,19 @@ const Papers = (() => {
     const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     for (let n; (n = w.nextNode());) if (n.data.includes(sign)) n.data = n.data.replaceAll(sign, t);
   }
-  // A press on a number that is written in the text of a caption.
+  // A number that is written in the text of a caption, under the pointer.
+  function label_at(e) {
+    const c = e.target.closest?.('p,h2,h3,h4,figcaption'), x = c && !final_ && captioned_(c);
+    if (!x || x.own || !x.to || c.closest('del')) return null;
+    const r = NUMBERS.range(NUMBERS.read(c), 0, x.to);
+    return [...r.getClientRects()].map(in_window).some(q => e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom) ? { c, x, r } : null;
+  }
+  // A press on it offers the other kinds.
   function typed_label(e) {
-    const c = e.target.closest?.('p,h2,h3,h4,figcaption'), x = c && !final_ && e.detail === 1 && getSelection().isCollapsed && captioned_(c);
-    if (!x || x.own || !x.to || c.closest('del')) return false;
-    const r = NUMBERS.range(NUMBERS.read(c), 0, x.to), on = [...r.getClientRects()].map(in_window).find(q => e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom);
-    if (!on) return false;
-    const at = { getBoundingClientRect: () => in_window(r.getBoundingClientRect()), closest: () => null, focus: () => page_.focus({ preventScroll: true }), dataset: {} };
-    series_menu(at, x.kind, c, s => change_series(c, s));
+    const l = e.detail === 1 && getSelection().isCollapsed && label_at(e);
+    if (!l) return false;
+    const at = { getBoundingClientRect: () => in_window(l.r.getBoundingClientRect()), closest: () => null, focus: () => page_.focus({ preventScroll: true }), dataset: {} };
+    series_menu(at, l.x.kind, l.c, s => change_series(l.c, s));
     return true;
   }
   // A figure moves to another series. The places in the text that name it follow.
@@ -2136,7 +2191,7 @@ const Papers = (() => {
     renumber();
     const y = captioned_(num);
     give_names(y ? ref_text(y).replace(' ', '\u00a0') : '?');
-    if (far) told_kind(null, y ? ref_text({ ...y, series: series_of(y) }).replace(' ', '\u00a0') : '?');
+    if (far) told_kind(null, y && item_of_(y));
     touched();
     renumber();
   }
@@ -2164,31 +2219,35 @@ const Papers = (() => {
     if (BESIDE) parent.Papers.rename(far, nos); else moved_.push(far);
   }
   // A figure of the supplement gets another kind. Its names in the paper are held while the numbers change, and then get the new one.
-  const told_kind = (x, name) => { const f = (root, of) => x ? hold_names(r => r.kind === x.kind && r.n === x.n && r.series === x.series, root, of) : (give_names(name, root), 0); if (BESIDE) parent.Papers.kind_of(x, name); else moved_.push(f); };
+  // What the paper itself has under a name does not belong to the supplement: these names stay as they are.
+  const owned_ = root => new Set((root === page_ ? NUMBERS.items(page_, facts) : NUMBERS.items(root)).filter(x => x.n).map(x => `${NUMBERS.key(x)}|${x.n}`));
+  const theirs_ = (to, root) => { const own = owned_(root); return new Map([...to].filter(([k]) => !own.has(k))); };
+  const of_supp = (x, root) => { const own = owned_(root).has(`${x.kind}|${x.series}|${x.n}`); return r => !own && r.kind === x.kind && r.n === x.n && r.series === x.series; };
+  const told_kind = (x, y) => { const f = (root, look) => x ? hold_names(of_supp(x, root), root, undefined) : (give_names(y ? tie_(ref_text(y, root, look)) : '?', root), 0); if (BESIDE) parent.Papers.kind_of(x, y); else moved_.push(f); };
   // Undo in a supplement takes the names in the paper back too.
   function told_back(was, now_) {
     const l = [];
-    for (const x of was) { const same = now_.filter(y => x.rest && y.kind === x.kind && y.rest === x.rest); if (x.n && x.kind !== 'eq' && same.length === 1 && (same[0].n !== x.n || series_of(same[0]) !== series_of(x))) l.push({ kind: x.kind, series: series_of(x), n: x.n, name: ref_text({ ...same[0], series: series_of(same[0]) }).replace(' ', '\u00a0') }); }
+    for (const x of was) { const same = now_.filter(y => x.rest && y.kind === x.kind && y.rest === x.rest); if (x.n && x.kind !== 'eq' && same.length === 1 && (same[0].n !== x.n || series_of(same[0]) !== series_of(x))) l.push({ kind: x.kind, series: series_of(x), n: x.n, to: item_of_(same[0]) }); }
     if (!l.length) return;
-    if (BESIDE) parent.Papers.names_back(l); else moved_.push(root => back_names(l, root));
+    if (BESIDE) parent.Papers.names_back(l); else moved_.push((root, look) => back_names(l, root, undefined, look));
   }
-  function back_names(l, root, of) {
+  function back_names(l, root, of, look) {
     let n = 0;
     const sign = i => String.fromCharCode(0xE010 + i);
-    l.forEach((x, i) => { n += hold_names(r => r.kind === x.kind && r.n === x.n && r.series === x.series, root, of, sign(i)); if (root === page_) fresh_(); else root.innerHTML = root.innerHTML; });
-    l.forEach((x, i) => give_names(x.name, root, sign(i)));
+    l.forEach((x, i) => { n += hold_names(of_supp(x, root), root, of, sign(i)); if (root === page_) fresh_(); else root.innerHTML = root.innerHTML; });
+    l.forEach((x, i) => give_names(tie_(ref_text(x.to, root, look)), root, sign(i)));
     return n;
   }
   function names_back(l) { mark(true); if (back_names(l, page_, facts)) { fresh_(); touched(); marks_of(); } else past.pop(); }
-  function kind_of(x, name) {
-    if (x) { mark(true); hold_names(r => r.kind === x.kind && r.n === x.n && r.series === x.series); fresh_(); }
-    else { give_names(name); fresh_(); touched(); marks_of(); }
+  function kind_of(x, y) {
+    if (x) { mark(true); hold_names(of_supp(x, page_)); fresh_(); }
+    else { give_names(y ? tie_(ref_text(y)) : '?'); fresh_(); touched(); marks_of(); }
   }
   async function pass_on() {
     if (!moved_.length) return;
     const l = moved_, id = doc.main;
     moved_ = [];
-    try { const { d, box } = await peek(id); let n = 0; for (const to of l) { const k = typeof to === 'function' ? to(box) : NUMBERS.rename(box, to); n += k; box.innerHTML = box.innerHTML; } if (n) { d.html = box.innerHTML; d.changed = now(); await put_paper(d); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
+    try { const { d, box } = await peek(id); let n = 0; for (const to of l) { const k = typeof to === 'function' ? to(box, d.look) : NUMBERS.rename(box, theirs_(to, box)); n += k; box.innerHTML = box.innerHTML; } if (n) { d.html = box.innerHTML; d.changed = now(); await put_paper(d); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
   }
   async function bind_(id) {
     if (id === doc.id) return;
@@ -4320,7 +4379,7 @@ const Papers = (() => {
     timer = setInterval(roll, 30);
     addEventListener('mousemove', go); addEventListener('mouseup', end); addEventListener('blur', end); addEventListener('mousedown', end, true); box.addEventListener('scroll', reach, { passive: true });
   });
-  page_.addEventListener('pointermove', e => { if (!e.buttons) page_.classList.toggle('margin_', beside_line(e)); });
+  page_.addEventListener('pointermove', e => { if (e.buttons) return; page_.classList.toggle('margin_', beside_line(e)); page_.classList.toggle('label_', !!label_at(e)); });
   PRESS.steady(page_, { skip: e => beside_line(e) || !!pic_(e) || !e.shiftKey && !!break_at(e) });
   // ---- The format of one piece of text for another.
   let brush_ = null, brushing = 0;
@@ -5031,6 +5090,8 @@ const Papers = (() => {
       const missing = [...new Set(NUMBERS.names(page_, facts).filter(r => !r.gone && !own_item(r) && !(!doc.main && (r.series === 'S' || r.series && doc.supp?.length))).map(say_name))], named_in = new Set(NUMBERS.names(page_, facts).filter(r => !r.gone).map(r => `${r.kind}|${doc.main ? '' : r.series}|${r.n}`)), quiet = known_.filter(x => x.kind !== 'eq' && x.n && !named_in.has(`${x.kind}|${doc.main ? '' : x.series || ''}|${x.n}`)).map(say_name);
       if (Object.keys(doc.refs || {}).length && page_.querySelector('.cite') && !page_.querySelector('.refs')) { box.append(el('h2', '', 'No reference list'), el('p', 'small', 'The text cites works, but they are not listed at the end.')); const b = el('button', 'soft', 'Add the reference list'); b.onclick = () => { mark(true); const l = el('div', 'refs'); l.contentEditable = 'false'; page_.append(l, Object.assign(el('p'), { innerHTML: '<br>' })); format(); panel(); touched(); l.scrollIntoView({ block: 'start' }); }; box.append(b); }
       if (missing.length) { box.append(el('h2', '', 'Named, but not in the paper')); for (const t of missing) box.append(el('p', 'todo', t)); }
+      const two = two_ways_();
+      if (two.length) { const b = el('button', 'soft', 'Use one way'); b.title = two.map(r => `${say_short_(r)} → ${ref_text(r)}`).join('\n'); b.onclick = one_way_; box.append(el('h2', '', 'Written in two ways'), ...[...new Set(two.map(r => `${say_short_(r)} → ${ref_text(r)}`))].map(s => el('p', 'todo', s)), b); }
       if (quiet.length) { box.append(el('h2', '', 'Not named in the text')); for (const t of quiet) box.append(el('p', 'todo', t)); }
       if (c.empty.length) { box.append(el('h2', '', 'Still empty')); for (const e of new Set(c.empty)) box.append(el('p', 'todo', e)); }
       if (!WEB && !final_ && doc.look.csl) { const b = el('button', 'plain', 'Change the template…'); b.onclick = change_; box.append(b); }

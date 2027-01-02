@@ -1839,4 +1839,7 @@ Delete the picture only ⇒ 只删除图片
 The copy in the supplement was changed after the move, so it stays there. ⇒ 补充材料中的那份在移动后被修改过，因此保留在那里。
 This paper was also changed in another tab. What you wrote here is kept as a paper of its own: {} ⇒ 这篇论文在另一个标签页中也被修改过。您在这里写的内容已另存为一篇：{}
 This event is no longer in the calendar. ⇒ 日历中已没有这个日程。
+Written in two ways ⇒ 写法不统一
+Use one way ⇒ 统一写法
+Refer to another… ⇒ 改为引用其他…
 `;

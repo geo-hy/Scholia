@@ -2,6 +2,15 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.34.1: Every reference can be given another figure, and the list "Refer to" is complete
+
+- A press on any reference to a figure, table or equation now also offers "Refer to another…". Choose from the list, and the text follows. Undo takes it back.
+- A figure in the supplement that becomes Extended Data is numbered after those of the paper. Before, both could be Extended Data Fig. 1, and references to the figure of the paper were changed together with those to the supplement.
+- The list that a "?" opens has all figures and tables again. Those of the supplement that had the number of a figure in the paper were left out. They stand in order now: figures of the paper, Extended Data, Supplementary, with those of the same kind first.
+- When a figure in the supplement changes its kind, the paper names it in its own way, such as "Supplementary Fig. 7". Before, "Figure S7" could appear.
+- Checks shows names that are written in two ways in one paper. "Use one way" gives them all the same form.
+- The pointer is a hand on the number of every caption that can be pressed, also in text that came from Word.
+
 ## 2027-01-01, version 0.34.0: Font size and line spacing, and AI that reads new mail when you allow it
 
 - Write has a button for the font size beside the font. It changes the selected text, or the whole paper when nothing is selected, and headings and captions keep their distance to the text. The same menu sets the line spacing. Word files are written with the same sizes and spacing.
