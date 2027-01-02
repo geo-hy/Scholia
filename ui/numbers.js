@@ -81,6 +81,8 @@ const NUMBERS = (() => {
   const GOES_ON = /^\s*(?:$|[.,;:)\]!?–—|]|-\s|and\b|or\b|&|to\b|with\b|for\b|from\b|in\b(?!\s*[.,;)])|of\b|on\b|at\b|by\b|as\b|but\b|while\b|where(?:as)?\b|which\b|that\b|because\b|when\b|if\b|then\b|also\b|both\b|all\b|here\b|above\b|below\b|respectively\b|together\b|clearly\b|further\b|(?:is|are|was|were|has|have|had|can|could|may|might|will|would|should|do|does|did|cannot)\b|(?:show|present|illustrat|summari[sz]|list|giv|compar|suggest|indicat|demonstrat|reveal|display|depict|provid|confirm|support|highlight|describ|report|contain|plot|compil|explain|emphasi[sz]|impl|point|us|cover|includ|represent|visuali[sz]|document|detail|make|mak|help|tell|allow|refer|correspond|differ|share|look|agree)(?:e|es|s|ed|ing|n|y|ies|ied)?\b)/i;
   // "In Fig. 1, 2 were excluded": after a comma alone, the word that follows must go on with the list.
   const LISTED = /^\s*(?:$|[.,;:)\]!?–—|&-]|and\b|or\b|to\b)/i;
+  // "Fig. 1 and 2 to 4 m": a range of numbers is one of figures only when the sentence goes on behind its end.
+  const goes_on = (s, rule) => { const m = s.match(/^\s*(?:to\s+|[–-]\s?)\d+(?:\.\d+)?/); return m ? !/\.\d/.test(m[0]) && GOES_ON.test(s.slice(m[0].length)) : rule.test(s); };
   const MONTHS = '(?:January|February|March|April|May|June|July|August|September|October|November|December|Winter|Spring|Summer|Autumn|Fall)\\b';
   // A figure of another paper keeps its number: "Fig. 2 of Smith et al.", "(Smith et al., 2020, Fig. 2)", "their Fig. 2", and the same with a citation from Zotero.
   const THEIRS = new RegExp(`^\\s*,?\\s*(?:of|in|from)\\s+(?:refs?\\b\\.?|references?\\b|(?!${MONTHS})\\p{Lu}[\\p{L}'’-]+(?:\\s+(?:and|&|\\p{Lu}[\\p{L}'’-]+)){0,3}(?:\\s+et\\s+al\\b|,?\\s*\\(?(?:19|20)\\d\\d[a-z]?\\b))`, 'u');
@@ -101,7 +103,7 @@ const NUMBERS = (() => {
       for (;;) {
         const x = t.text.slice(i).match(ONE);
         if (!x || (mine ? x[2] : KIND(m[2]) === 'eq' && x[4])) break;
-        if (!first && !x[2] && !x[4] && !(KIND(m[2]) === 'eq' && x[1]) && !(many && !done && /and|&|[–-]|to/.test(and)) && !(/^\s*,\s*$/.test(and) ? LISTED : GOES_ON).test(t.text.slice(i + x[0].length))) break;
+        if (!first && !x[2] && !x[4] && !(KIND(m[2]) === 'eq' && x[1]) && !(many && !done && /and|&|[–-]|to/.test(and)) && !goes_on(t.text.slice(i + x[0].length), /^\s*,\s*$/.test(and) ? LISTED : GOES_ON)) break;
         if (/and|&/.test(and)) done = true;
         const from = i + x[1].length + x[2].length, long = x[0].length - (x[5] && !x[1] ? 1 : 0); // The bracket around "(Table 1)" is not part of the name.
         // The name of the first one belongs to it, so that all of it can be pressed.

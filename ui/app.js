@@ -491,7 +491,7 @@ function kinds() {
 $('fold').onclick = () => { localStorage.folded = localStorage.folded === 'yes' ? 'no' : 'yes'; kinds(); draw(); };
 async function go(p) {
   if (p !== 'accounts') ai_back = null;
-  if (Figures.doc) await Figures.shut();
+  if (Figures.doc && await Figures.shut() === false) return;
   if (Papers.doc && await Papers.leave() === false) return;
   page = p;
   sieve = 'all';
@@ -772,7 +772,7 @@ async function update_(sure) {
   }
   // What is open is put away as if another page were opened, so nothing that was written is lost.
   if (note && await keep() === false) return;
-  if (Figures.doc) await Figures.shut();
+  if (Figures.doc && await Figures.shut() === false) return;
   if (Papers.doc && await Papers.leave() === false) return;
   draw();
   part_ = 0;
@@ -1514,7 +1514,7 @@ function addresses_(label, text, known) {
 // Messages opened in this session stay at hand.
 const letters = new Map();
 async function read(m) {
-  if (Figures.doc) await Figures.shut();
+  if (Figures.doc && await Figures.shut() === false) return;
   if (Papers.doc && await Papers.leave() === false) return;
   if (note) keep();
   note = null;
@@ -1545,7 +1545,8 @@ async function read(m) {
     letters.set(place_, { message: got.message });
     if (letters.size > 30) letters.delete(letters.keys().next().value);
   };
-  let shown = '';
+  let shown = '', rest_ = null;
+  const whole_ = () => rest_ ||= ask(true).catch(e => { rest_ = null; throw e; });
   // `more` says that only the first part of a long message is here yet.
   const show = (f, more) => {
     $('r-to').textContent = date_;
@@ -1555,7 +1556,7 @@ async function read(m) {
     for (const [label, l] of [['to', f.to], ['cc', f.cc]]) addresses_(label, l, f.people || []);
     $('r-book').lastFull = f;
     to_book(m, f);
-    if (m.folder !== 'junk' && m.folder !== 'trash') $('r-tools').prepend(...answers(m, f), ...(m.folder ? [] : [el('i', 'rule')]));
+    if (m.folder !== 'junk' && m.folder !== 'trash') $('r-tools').prepend(...answers(m, f, more && whole_), ...(m.folder ? [] : [el('i', 'rule')]));
     if ($('r-tools').querySelector('.fold_,.pickone')) $('r-tools').append(more_tools());
     // The HTML was cleaned in Rust, and the page's policy blocks scripts and remote files.
     const sheet = `<style>:host{font-size:15px;line-height:1.6;color:#26292B}a{color:#4F5E64}table{max-width:100%}pre{white-space:pre-wrap}blockquote{margin:12px 0;padding-left:14px;border-left:2px solid #DDD8D0;color:#4A4843}img{max-width:100%}img[height]{height:auto}</style>`;
@@ -1566,6 +1567,7 @@ async function read(m) {
     $('r-blocked').hidden = !quiet || !/<img[^>]+src=/.test(f.html);
     const met = new Set();
     f.files.forEach((x, i) => {
+      if (x.inside) return;
       const save_ = () => invoke('save_file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i }).then(p => say(`Saved in Downloads as ${p}.`)).catch(e => say(String(e), true));
       if (x.invites?.length) {
         // The same invitation often comes twice, in the text and as a file.
@@ -1607,7 +1609,7 @@ async function read(m) {
     if (open !== m) return draw();
     show(got.message, got.more);
     if (!got.more) return;
-    const all = await ask(true);
+    const all = await whole_();
     stay(all);
     if (open === m) show(all.message); else draw();
   } catch (e) {
@@ -1620,10 +1622,11 @@ function close() { if (note) keep(); note = null; open = null; adding = false; d
 
 // ---- Writing
 const own = a => view.accounts.some(x => x.user.toLowerCase() === a.toLowerCase() || (x.alias && x.alias === a.toLowerCase()));
-const split = s => s.split(',').map(x => x.trim()).filter(Boolean);
+const split = s => s.split(/[,;，；、\n]/).map(x => x.trim()).filter(Boolean);
 // An answer goes out from the address the message came to.
 const reached = (m, f) => { const a = account(m.acct).alias, all = [...split(f.to), ...split(f.cc)].map(x => x.toLowerCase()); return m.folder === 'sent' || !all.includes(m.acct.toLowerCase()) || all.includes(a) ? a || '' : ''; };
-function answers(m, f) {
+let forwarding = null;
+function answers(m, f, whole) {
   const from = m.acct, base = m.subject.replace(/^((re|fwd?|aw|回复|答复|转发)\s*[:：]\s*)+/i, '');
   const to = m.folder === 'sent' ? f.to : f.answer, rest = [...split(f.to), ...split(f.cc)].filter(a => !own(a) && !split(to).includes(a));
   const who = m.folder === 'sent' ? m.acct : m.name;
@@ -1632,20 +1635,31 @@ function answers(m, f) {
   const make = (t, go) => { const b = el('button', 'soft', t); b.onclick = () => go(b); return b; };
   const out = [make('Reply', () => write(back))];
   out[0].className = 'go';
-  if (rest.length && m.folder !== 'sent') out.push(make('Reply all', () => write({ ...back, cc: rest.join(', ') })));
+  if (rest.length) out.push(make('Reply all', () => write({ ...back, cc: rest.join(', ') })));
   out.push(make('Forward', async b => {
+    if (forwarding === m) return;
     b.disabled = true;
+    forwarding = m;
     try {
-      const files = [];
-      for (let i = 0; i < f.files.length; i++) files.push(await invoke('file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i }));
+      // Only the first part of a long message may be here yet, without all of its files.
+      if (whole) f = (await whole()).message;
+      const files = [], left_out = [];
+      let all_ = 0;
+      for (let i = 0; i < f.files.length; i++) {
+        if (f.files[i].inside) continue;
+        if (all_ + f.files[i].size > 18e6) { left_out.push(f.files[i].name); continue; }
+        all_ += f.files[i].size;
+        files.push(await invoke('file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i }));
+      }
+      if (open !== m || note) return;
+      if (left_out.length) say(`${left_out.join(', ')} was not added: files of more than 18 MB together do not fit in one message.`, true);
       write({ acct: from, subject: 'Fwd: ' + base, body: `\n\n\nForwarded message\nFrom: ${who}${m.folder ? '' : ` <${m.addr}>`}\nDate: ${new Date(m.date * 1000).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })}\nSubject: ${m.subject}\nTo: ${f.to}\n\n${f.text}`, files });
-    } catch (e) { say(String(e), true); }
-    b.disabled = false;
+    } catch (e) { say(String(e), true); } finally { forwarding = null; b.disabled = false; }
   }));
   out.at(-1).classList.add('fold_');
   return out;
 }
-let saving, sending = false;
+let saving, sending = null;
 const account = user => view.accounts.find(a => a.user === user) || {};
 const signature = user => account(user).signature || '';
 const senders = () => view.accounts.flatMap(a => [...(a.alias ? [[a.user + ' ' + a.alias, a.user, a.alias]] : []), [a.user + ' ', a.user, '']]);
@@ -1659,8 +1673,9 @@ function signed(body, was, now) {
   return body.slice(0, body.length - tail.length) + '\n\n' + now + tail;
 }
 function write(d = {}) {
-  if (Figures.doc) { Figures.shut().then(() => write(d)); return; }
+  if (Figures.doc) { Figures.shut().then(left => left !== false && write(d)); return; }
   if (Papers.doc) { Papers.leave().then(left => left !== false && write(d)); return; }
+  if (sending && d.id === sending.id) return say('This message is being sent.');
   if (note) keep();
   note = { id: crypto.randomUUID(), acct: only || usual_(), to: '', cc: '', bcc: '', subject: '', body: '', reply_uid: null, reply_id: '', ...d, files: d.files || [] };
   if (!view.accounts.some(a => a.user === note.acct)) note.acct = usual_();
@@ -1668,7 +1683,7 @@ function write(d = {}) {
   if (note.from && note.from !== account(note.acct).alias) note.from = '';
   if (d.id && view.drafts.some(x => x.id === d.id)) fetch_files(note);
   if (!d.id) {
-    note.html = `${lines_of('')}${sig_of(note.acct)}${lines_of(note.body.replace(/^\n\n/, ''))}`;
+    note.html = `${lines_of(note.start || '')}${sig_of(note.acct)}${lines_of(note.body.replace(/^\n\n/, ''))}`;
   }
   $('w-from').textContent = sender(note.acct, note.from);
   for (const k of ['to', 'cc', 'bcc', 'subject']) $('w-' + k).value = note[k];
@@ -1709,7 +1724,7 @@ async function keep_files(n) {
 // Saves the draft in this app. Gives false when that did not work.
 async function keep() {
   clearTimeout(saving);
-  if (sending || !note) return;
+  if (!note || sending === note) return;
   const n = note, d = { ...gather(), files: [], coming: null };
   if (blank({ ...d, files: n.files }) && !n.kept || (!n.touched && !view.drafts.some(x => x.id === d.id))) return;
   try {
@@ -2060,7 +2075,7 @@ $('write').oninput = e => {
 };
 // People for the address that is being typed.
 function suggest(i) {
-  const at = i.value.lastIndexOf(',') + 1, start = i.value.slice(0, at), q = i.value.slice(at).trim();
+  const at = i.value.search(/[^,;，；、]*$/), start = i.value.slice(0, at), q = i.value.slice(at).trim();
   offer(i, q ? lookup(q, split(start).map(a => a.toLowerCase())) : [], p => { i.value = start + (start ? ' ' : '') + p.addr + ', '; i.dispatchEvent(new Event('input', { bubbles: true })); });
 }
 // Return in an address field must not send the message.
@@ -2070,18 +2085,23 @@ $('write').onsubmit = async e => {
   if (sending) return;
   const d = gather();
   if (!d.subject.trim() && !await ask('Send without a subject?', 'The message has no subject yet.', 'Send')) return;
+  await d.coming;
+  if (d.lost && !await ask('Send without the files of this draft?', 'They could not be read. Cancel to add them again.', 'Send without them')) return;
+  if (sending || note !== d) return;
   clearTimeout(saving);
-  sending = true;
+  sending = gather();
   $('w-send').disabled = $('w-drop').disabled = $('w-back').disabled = true;
   $('w-send').textContent = 'Sending';
+  let failed = false;
   try {
-    await d.coming;
     const got = await invoke('send', { draft: d });
     view = got.view;
     if (note === d) { note = null; open = null; }
     say(got.note || 'Sent.', !!got.note);
-  } catch (x) { say(String(x), true); }
-  sending = false;
+  } catch (x) { failed = true; say(note === d ? String(x) : `The message was not sent. It was put in Drafts. ${x}`, true); }
+  sending = null;
+  // The words of a message that did not go out are kept, also when the page was left meanwhile.
+  if (failed) { if (note === d) { d.touched = true; await keep(); } else try { view = await invoke('save_draft', { draft: { ...d, files: [], coming: null } }); await keep_files(d); } catch (x) { note || write({ ...d, files: d.files }); say(String(x), true); } }
   $('w-send').disabled = $('w-drop').disabled = $('w-back').disabled = false;
   $('w-send').textContent = 'Send';
   draw();
@@ -2095,13 +2115,13 @@ letter.addEventListener('click', e => {
 });
 function follow(url) {
   if (/^mailto:/i.test(url)) {
-    const u = new URL(url);
-    let to = u.pathname;
-    try { to = decodeURIComponent(to); } catch {}
-    write({ acct: open?.acct, to, subject: u.searchParams.get('subject') || '' });
+    // A plus sign stands for itself here (RFC 6068).
+    const [path, ask_ = ''] = url.slice(7).split('#')[0].split(/\?(.*)/s), say_ = s => { try { return decodeURIComponent(s); } catch { return s; } }, got = {};
+    for (const x of ask_.split('&')) { const [, k, v] = x.match(/^([^=]+)=(.*)$/s) || [], n = k && say_(k).toLowerCase(); if (n) got[n] = got[n] ? got[n] + (n === 'body' ? '\n' : ', ') + say_(v) : say_(v); }
+    write({ acct: open?.acct, to: [say_(path), got.to].filter(Boolean).join(', '), cc: got.cc || '', bcc: got.bcc || '', subject: (got.subject || '').replace(/[\r\n]+/g, ' '), start: (got.body || '').replace(/\r\n?/g, '\n') });
   } else if (/^https?:/i.test(url)) invoke('open_link', { url }).catch(x => say(String(x), true));
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape' && open && !note) close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && open && !note && !document.querySelector('dialog[open],:popover-open')) close(); });
 document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { group = null; $('find').value = wanted = ''; go(b.dataset.go); });
 $('back').onclick = close;
 $('c-prev').onclick = () => turn(-1);

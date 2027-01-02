@@ -383,15 +383,15 @@ const Figures = (() => {
     sel = new Set([...sel].filter(id => d.items.some(o => o.id === id)));
     changed();
   }
-  let stored = false;
+  let stored = false, failed_ = '';
   function save() {
     clearTimeout(timer);
     if (!d || !dirty) return saving_;
-    dirty = false; stored = true; since_ = 0;
+    dirty = false; stored = true; since_ = 0; failed_ = '';
     const doc = copy(d);
     // Words that are still being written are saved as well.
     if (writing) { const o = doc.items.find(o => o.id === writing.o.id), p = read_words(writing.e); if (o) if (plain(p).trim()) o.p = p; else delete o.p; }
-    return saving_ = saving_.then(() => invoke('paper_save', { kind: 'drawings', doc })).then(() => { if (d?.id === doc.id) saved_(q('saved'), dirty ? 'Saving…' : 'Saved', now()); }, e => { if (d?.id === doc.id) { dirty = true; saved_(q('saved'), 'Not saved'); } say(`The figure could not be saved: ${e}`, true); });
+    return saving_ = saving_.then(() => invoke('paper_save', { kind: 'drawings', doc })).then(() => { if (d?.id === doc.id) saved_(q('saved'), dirty ? 'Saving…' : 'Saved', now()); }, e => { if (d?.id === doc.id) { dirty = true; failed_ = String(e?.message || e); saved_(q('saved'), 'Not saved'); } say(`The figure could not be saved: ${e}`, true); });
   }
 
   let asked = 0;
@@ -732,6 +732,7 @@ const Figures = (() => {
       if (ctrl && MAC_) return;
     }
     let moved = false, live = null, done = null;
+    const was_ = state_(), had_ = [new Set(sel), [...past], [...ahead]];
     // Twice on anything, or once on a text that is chosen already, opens its words.
     const twice = tool === 'pick' && !more && !t.dataset.port && !t.dataset.end && !t.dataset.size && (e.timeStamp - press_.t < 500 && Math.hypot(e.clientX - press_.x, e.clientY - press_.y) < 6 || one()?.t === 'text' && one().id === id);
     press_ = tool === 'pick' && !twice ? { t: e.timeStamp, x: e.clientX, y: e.clientY } : { t: -1e9, x: 0, y: 0 };
@@ -803,8 +804,11 @@ const Figures = (() => {
     }
     try { desk.setPointerCapture(e.pointerId); } catch {}
     const go = e => { const [x, y] = at_(e); if (!moved && Math.hypot(x - x0, y - y0) * scale() < 3) return; live(x, y, e); moved = true; paint(); };
-    const up = u => { desk.removeEventListener('pointermove', go); desk.removeEventListener('pointerup', up); desk.removeEventListener('pointercancel', up); done(); if (twice && !moved && u.type === 'pointerup') open_words(e); };
-    desk.addEventListener('pointermove', go); desk.addEventListener('pointerup', up); desk.addEventListener('pointercancel', up);
+    const off = () => { desk.removeEventListener('pointermove', go); desk.removeEventListener('pointerup', up); desk.removeEventListener('pointercancel', up); document.removeEventListener('keydown', esc, true); };
+    // Escape while the button is held: everything is as it was before the press.
+    const esc = k => { if (k.key !== 'Escape') return; k.preventDefault(); k.stopImmediatePropagation(); off(); if (!d) return; [d.items, d.styles, d.w, d.h, d.page, d.size, d.lw] = again_(was_); [sel, past, ahead] = had_; hover = band = null; guides = []; tool = 'pick'; paint(); side(); };
+    const up = u => { off(); done(); if (twice && !moved && u.type === 'pointerup') open_words(e); };
+    desk.addEventListener('pointermove', go); desk.addEventListener('pointerup', up); desk.addEventListener('pointercancel', up); document.addEventListener('keydown', esc, true);
     paint();
   };
   const MAC_ = /Mac/.test(navigator.platform);
@@ -893,7 +897,9 @@ const Figures = (() => {
     });
   }
   let late = 0;
-  const take = () => { clip = copy(chosen()); mine = null; if (!WEB) invoke('copied', { look: false }).then(c => { mine = c.count; }, () => {}); };
+  // A line that is copied without the shapes it holds on to remembers where its ends are.
+  const loose_ends = l => { const in_ = new Set(l.map(o => o.id)); for (const o of l) if (o.t === 'line') { const p = ends(d, o); for (const [k, at] of [['a', p.p], ['b', p.q]]) if (o[k].id && !in_.has(o[k].id)) Object.assign(o[k], { x: at[0], y: at[1] }); } return l; };
+  const take = () => { clip = loose_ends(copy(chosen())); mine = null; if (!WEB) invoke('copied', { look: false }).then(c => { mine = c.count; }, () => {}); };
   // The last copy counts: shapes from here, shapes from PowerPoint, or a picture.
   let mine = null;
   async function paste_any(f) {
@@ -921,8 +927,8 @@ const Figures = (() => {
     if (!clip.length) return;
     act(() => {
       const ids = new Map(clip.map(o => [o.id, uid()])), gs = new Map(), fresh = copy(clip);
-      for (const o of fresh) { o.id = ids.get(o.id); if (o.g) { if (!gs.has(o.g)) gs.set(o.g, uid()); o.g = gs.get(o.g); } if (o.t === 'line') for (const k of 'ab') { const e = o[k]; if (e.id) { if (ids.has(e.id)) e.id = ids.get(e.id); else if (!d.items.some(x => x.id === e.id)) o[k] = { x: d.w / 2, y: d.h / 2 }; } } shift(o, by, by); }
-      d.items.push(...fresh); sel = new Set(fresh.map(o => o.id)); clip = copy(fresh);
+      for (const o of fresh) { o.id = ids.get(o.id); if (o.g) { if (!gs.has(o.g)) gs.set(o.g, uid()); o.g = gs.get(o.g); } if (o.t === 'line') for (const k of 'ab') { const e = o[k]; if (e.id) { if (ids.has(e.id)) e.id = ids.get(e.id); else if (!d.items.some(x => x.id === e.id)) o[k] = { x: e.x ?? d.w / 2, y: e.y ?? d.h / 2 }; else { delete e.x; delete e.y; } } } shift(o, by, by); }
+      d.items.push(...fresh); sel = new Set(fresh.map(o => o.id)); clip = loose_ends(copy(fresh));
     });
   }
   async function picture(f) {
@@ -1045,6 +1051,12 @@ const Figures = (() => {
     if (!d) return;
     if (writing) finish();
     await save();
+    // What is not saved yet is not closed without a word.
+    for (let n = 0; d && dirty && n < 50; n++) {
+      if (failed_) { const yes = await ask('The last changes are not saved', `${failed_} Without them the figure closes as it was saved before.`, 'Try again', 'Close anyway'); if (!yes) return false; if (yes !== true) { clearTimeout(timer); dirty = false; break; } }
+      await save();
+    }
+    if (!d) return;
     const x = d;
     // What was changed here is changed in the paper too.
     if (!put_ && Papers.doc && Papers.drawn_in(x.id) && Papers.drawn_in(x.id) !== String(x.rev)) try { await Papers.put_drawn(await for_paper(x)); } catch (e) { say(String(e.message || e), true); }
@@ -1057,7 +1069,7 @@ const Figures = (() => {
   q('back').onclick = () => shut();
 
   async function open(id, folder) {
-    if (d) await shut();
+    if (d && await shut() === false) return false;
     try {
       d = id ? await invoke('paper_load', { kind: 'drawings', id }) : { id: crypto.randomUUID(), kind: 'figure', title: Tongue.now === 'zh' ? '未命名图' : 'New figure', ...(folder ? { folder } : { temp: true }), changed: now(), page: 'agu-2', w: 190, h: 110, size: 8, lw: 1, styles: {}, items: [] };
     } catch { Papers.drop_tab(id); return say('This figure was drawn on another computer, or it was deleted. It stays in the paper as a picture.', true); }

@@ -4,6 +4,7 @@ mod clip;
 mod vault;
 use core_mail::{assist::{Assist, Hint, Letter}, compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, polish, servers, store::{self, Left, Server, State}};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -1206,28 +1207,34 @@ fn next_letters(h: &AppHandle, a: &Assist) -> (Vec<Letter>, bool) {
         }
     }
     all.sort_by_key(|x| std::cmp::Reverse(x.1.sent));
-    let more = all.len() > core_mail::assist::AT_ONCE;
-    all.truncate(core_mail::assist::AT_ONCE);
-    let out = all.into_iter().filter_map(|(c, mut l)| {
-        let (raw, _) = c.raw(l.uid, None, false).ok()?;
-        l.text = message::text(&raw);
-        Some(l)
-    }).collect();
+    // One that cannot be read does not hold up the older ones. After several in a row the mailbox cannot be reached, and it waits for the next time.
+    let (mut out, mut bad, mut more) = (vec![], HashMap::<String, usize>::new(), false);
+    for (c, mut l) in all {
+        if out.len() == core_mail::assist::AT_ONCE { more = true; break; }
+        if bad.get(&c.user).is_some_and(|n| *n >= 5) { continue; }
+        match c.raw(l.uid, None, false) {
+            Ok((raw, _)) => { bad.remove(&c.user); l.text = message::text(&raw); out.push(l); }
+            Err(_) => *bad.entry(c.user.clone()).or_default() += 1,
+        }
+    }
     (out, more)
 }
 
 /// Takes suggestions: a date goes into the calendar, a message is set aside. Or refuses them.
 #[tauri::command(async)]
 fn assist_take(h: AppHandle, ids: Vec<String>, yes: bool) -> Res<Value> {
-    let some: Vec<Hint> = with_assist(&h, |a| { let (out, rest) = std::mem::take(&mut a.found).into_iter().partition(|f| ids.contains(&f.id)); a.found = rest; out })?;
-    for f in some.iter().filter(|_| yes) {
-        let Ok(c) = h.state::<App>().account(&f.acct) else { continue };
-        c.change(|s| {
-            if s.validity != Some(f.validity) { return; }
-            if f.sort == "aside" { return s.lay_aside(&[f.uid], true, now()); }
-            let kind = if matches!(f.kind.as_str(), "deadline" | "bill") { "due" } else { "" };
-            s.events.push(Event { id: format!("own {} {}", now(), f.id), title: f.title.clone(), start: f.start.clone(), end: f.end.clone(), place: f.place.clone(), kind: kind.into(), note: f.quote.clone(), ..Default::default() });
-        })?;
+    let some: Vec<Hint> = load_assist(&h).found.into_iter().filter(|f| ids.contains(&f.id)).collect();
+    for f in some {
+        if let (true, Ok(c)) = (yes, h.state::<App>().account(&f.acct)) {
+            c.change(|s| {
+                if s.validity != Some(f.validity) { return; }
+                if f.sort == "aside" { return s.lay_aside(&[f.uid], true, now()); }
+                let kind = if matches!(f.kind.as_str(), "deadline" | "bill") { "due" } else { "" };
+                s.events.push(Event { id: format!("own {} {}", now(), f.id), title: f.title.clone(), start: f.start.clone(), end: f.end.clone(), place: f.place.clone(), kind: kind.into(), note: f.quote.clone(), ..Default::default() });
+            })?;
+        }
+        // Only what was done leaves the list, so that nothing is lost when a step fails.
+        with_assist(&h, |a| a.found.retain(|x| x.id != f.id))?;
     }
     Ok(json!({ "assist": assist_view(&h), "view": view(&h) }))
 }

@@ -132,7 +132,7 @@ const Papers = (() => {
     const short = l.filter(b => {
       const r = document.createRange(), q = [], w = b.getBoundingClientRect();
       r.selectNodeContents(b);
-      for (const c of r.getClientRects()) { if (c.height < 2 || !c.width) continue; const e = q.at(-1); if (e && (c.top + c.bottom) / 2 < e[0]) { e[0] = Math.max(e[0], c.bottom); e[1] = Math.max(e[1], c.right); } else q.push([c.bottom, c.right]); }
+      for (const c of r.getClientRects()) { if (c.height < 2 || !c.width) continue; const m = (c.top + c.bottom) / 2, e = q.find(x => m < x[0]); if (e) { e[0] = Math.max(e[0], c.bottom); e[1] = Math.max(e[1], c.right); } else q.push([c.bottom, c.right]); }
       // The right edge is where the other lines end.
       const edge = Math.min(w.right, Math.max(...q.map(x => x[1])));
       return q.length > 1 && q.slice(0, -1).some(x => edge - x[1] > 2) && !spaced_(b);
@@ -174,7 +174,8 @@ const Papers = (() => {
       let a = 0, z = all.length;
       while (a < z) { const m = (a + z) >> 1; if (all[m].getBoundingClientRect().bottom * k < view.top) a = m + 1; else z = m; }
       // Parts of one line are put together: a raised number does not start a line of its own.
-      const rows = r => { const l = []; for (const q of r.getClientRects()) { if (q.height < 2 || !q.width) continue; const c = { top: q.top * k, bottom: q.bottom * k, left: q.left * k, right: q.right * k }, e = l.at(-1); if (e && ((c.top + c.bottom) / 2 < e[1] || c.bottom <= e[1])) { e[0] = Math.min(e[0], c.top); e[1] = Math.max(e[1], c.bottom); e[2] = Math.min(e[2], c.left); e[3] = Math.max(e[3], c.right); } else l.push([c.top, c.bottom, c.left, c.right]); } return l; };
+      // A piece of text with a look of its own over several lines gives its lines first and those of its words after: each goes to the line it stands in.
+      const rows = r => { const l = []; for (const q of r.getClientRects()) { if (q.height < 2 || !q.width) continue; const c = { top: q.top * k, bottom: q.bottom * k, left: q.left * k, right: q.right * k }, in_ = l.findLast(e => Math.min(c.bottom, e[1]) - Math.max(c.top, e[0]) > .35 * (c.bottom - c.top)), e = in_ || l.at(-1); if (e && (in_ || (c.top + c.bottom) / 2 < e[1])) { e[0] = Math.min(e[0], c.top); e[1] = Math.max(e[1], c.bottom); e[2] = Math.min(e[2], c.left); e[3] = Math.max(e[3], c.right); } else l.push([c.top, c.bottom, c.left, c.right]); } return l; };
       const to = n => Math.round(n * px) / px, paint = (x0, y0, x1, y1) => {
         const e = document.createElement('i'), x = to(x0 - at.left), y = to(y0 - at.top);
         e.style.cssText = `left:${x}px;top:${y}px;width:${to(x1 - at.left) - x}px;height:${to(y1 - at.top) - y}px`;
@@ -980,7 +981,7 @@ const Papers = (() => {
 
   // ---- The page
   async function show(d, loose = false) {
-    if (Figures.doc) await Figures.shut();
+    if (Figures.doc && await Figures.shut() === false) return false;
     const main = doc?.main;
     if (doc && doc.id !== d.id && await leave(tabs_.some(t => t.id === doc.id)) === false) return false;
     // The supplement that was just left may have given the paper new numbers.
@@ -1821,7 +1822,11 @@ const Papers = (() => {
     to = theirs_(to, page_);
     const gone = [...to].filter(([, n]) => !n).map(([k]) => k);
     if (gone.length) { leave_(Object.assign(new Map(to), { nos }), page_); const l = NUMBERS.names(page_, facts); for (const k of gone) { const places = l.filter(r => !r.gone && `${r.kind}|${r.series || ''}|${r.n}` === k).map(r => r.range.cloneRange()); if (places.length && nos?.has(k)) away_.push({ no: nos.get(k), id: doc.id, places }); } }
-    if (NUMBERS.rename(page_, to, facts)) touched();
+    if (!NUMBERS.rename(page_, to, facts)) return;
+    // "Figure S7" that gets a new number is written out like the other names of the paper.
+    fresh_();
+    if (two_ways_().length) { long_names_(); marks_of(); }
+    touched();
   }
   const item_of_ = x => ({ kind: x.kind, series: series_of(x), n: x.n }), tie_ = s => s.replace(' ', '\u00a0');
   function found_again(no, x) {
@@ -2024,16 +2029,19 @@ const Papers = (() => {
   }
   // "Figure S7" beside "Supplementary Fig. 1" in one paper. The short ones get the long form, as soon as both are there.
   const say_short_ = r => `${r.word.trim()} S${r.n}`;
-  function two_ways_() {
-    const l = NUMBERS.names(page_, facts).filter(r => !r.gone && r.n && r.kind !== 'eq' && r.series === 'S'), long = r => /^supp/i.test(r.word);
-    return l.some(long) ? l.filter(r => !long(r) && /^supp/i.test(ref_text(r))) : [];
+  function two_ways_(root = page_, look = doc.look) {
+    const l = NUMBERS.names(root, facts_in(root)).filter(r => !r.gone && r.kind !== 'eq' && r.series === 'S'), long = r => /^supp/i.test(r.word);
+    return l.some(long) ? l.filter(r => r.n && !long(r) && /^supp/i.test(ref_text(r, root, look))) : [];
   }
   function one_way_() {
-    const l = two_ways_();
-    if (!l.length) return;
+    if (!two_ways_().length) return;
     mark(true);
-    for (const x of new Map(l.map(r => [`${r.kind}|${r.n}`, item_of_(r)])).values()) { const to = tie_(ref_text(x)); fresh_(); hold_names(r => r.kind === x.kind && r.n === x.n && r.series === 'S' && !/^supp/i.test(r.word)); give_names(to); }
+    long_names_();
     fresh_(); touched(); marks_of(); panel();
+  }
+  function long_names_(root = page_, look = doc.look) {
+    const l = two_ways_(root, look);
+    for (const x of new Map(l.map(r => [`${r.kind}|${r.n}`, item_of_(r)])).values()) { const to = tie_(ref_text(x, root, look)); hold_names(r => r.kind === x.kind && r.n === x.n && r.series === 'S' && !/^supp/i.test(r.word), root, facts_in(root), '\uE0FF'); give_names(to, root, '\uE0FF'); if (root !== page_) root.innerHTML = root.innerHTML; }
   }
   // Several at once: "equations (1)–(3)", "Figs. 1, 2 and 5". Those of other series follow with their own name.
   function refs_text(l) {
@@ -2283,7 +2291,7 @@ const Papers = (() => {
     if (!moved_.length) return;
     const l = moved_, id = doc.main;
     moved_ = [];
-    try { const { d, box } = await peek(id); let n = 0; for (const to of l) { if (typeof to !== 'function') leave_(Object.assign(theirs_(to, box), { nos: to.nos }), box); const k = typeof to === 'function' ? to(box, d.look) : NUMBERS.rename(box, theirs_(to, box)); n += k; box.innerHTML = box.innerHTML; } if (n) { d.html = box.innerHTML; d.changed = now(); await put_paper(d); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
+    try { const { d, box } = await peek(id); let n = 0; for (const to of l) { if (typeof to !== 'function') leave_(Object.assign(theirs_(to, box), { nos: to.nos }), box); const k = typeof to === 'function' ? to(box, d.look) : NUMBERS.rename(box, theirs_(to, box)); n += k; box.innerHTML = box.innerHTML; if (k && typeof to !== 'function') long_names_(box, d.look); } if (n) { d.html = box.innerHTML; d.changed = now(); await put_paper(d); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
   }
   async function bind_(id) {
     if (id === doc.id) return;
@@ -2609,7 +2617,7 @@ const Papers = (() => {
   }
   async function give_(f) {
     const w = wires.get(f.id);
-    if (!w?.up || w.giving) return;
+    if (!w?.up || w.giving || wires.get(f.id)?.full > Date.now()) return;
     w.giving = true;
     try {
       f.have ||= [];
@@ -2618,7 +2626,7 @@ const Papers = (() => {
         if (base) need.add(base);
         for (const id of need) if (!f.have.includes(id)) { const x = await invoke('paper_load', { kind: 'files', id }).catch(() => null); if (x?.data && await w.give(id, x.data)) { f.have.push(id); keep_share(f); } }
       }
-    } catch (e) { say(String(e), true); } finally { w.giving = false; }
+    } catch (e) { if (!(wires.get(f.id)?.full > Date.now())) say(String(e), true); } finally { w.giving = false; }
   }
   // A shared paper is newest in memory, not in its file.
   function newest_(d) {
@@ -2698,6 +2706,8 @@ const Papers = (() => {
       here: (who, x) => { others_.set(who, { ...x, f: f.id, at: Date.now() }); who_(); },
       left: who => { others_.delete(who); who_(); },
       come: () => here_(true),
+      // Somebody looks for a picture that the server does not have any more.
+      lack: async id => { await new Promise(r => setTimeout(r, Math.random() * 3000)); const x = await invoke('paper_load', { kind: 'files', id }).catch(() => null); if (x?.data) await w.give(id, x.data).catch(() => {}); },
       ended: () => { over_(f, 'The person who shared it has stopped sharing.'); },
       no: why => { if (why === 'full') say(`${f.name} is full. Remove pictures you do not need.`, true); else if (why === 'large') say('A paragraph is too large to share.', true); else if (why === 'code' || why === 'most') over_(f, '').then(() => say(why === 'most' ? 'Your code allows no more shares at the same time. Stop one of them first.' : 'The sharing server does not take your code. You can change it under Settings.', true)); else over_(f, why === 'none' ? (f.owner ? 'The sharing server did not accept its code.' : 'It is not there any more.') : 'The link is not right.'); },
       trouble: e => say(`Sharing had a problem: ${e?.message || e}`, true),
@@ -2894,6 +2904,8 @@ const Papers = (() => {
     // A comment that is being written stays as it is.
     if (!$('n-text')) panel();
   }
+  // Why the last try to save did not work.
+  let failed_ = '';
   async function save() {
     clearTimeout(saving_);
     unsaved_at = 0;
@@ -2903,10 +2915,10 @@ const Papers = (() => {
     if (d.shared && shares.has(d.shared)) { const m = pieces_here(); held.set(d.id, m); d.order = [...m].slice(1).map(([b, x]) => [b, x.p]); wires.get(d.shared)?.flush(); }
     d.html = stored_(whole());
     d.changed = now();
-    dirty = false;
+    dirty = false; failed_ = '';
     // Only a safety copy, in case the app closes. It is not in the list of papers.
     if (loose_) { saved_($('p-saved'), 'Not saved', 0); if (changedNow) try { await invoke('paper_save', { kind: 'unsaved', doc: d }); } catch (e) { dirty = true; say(String(e), true); } return; }
-    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d) saved_($('p-saved'), dirty ? 'Saving…' : 'Saved', now()); const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder, main: d.main, shared: d.shared }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) { nav(); strip_tabs(); } if (!BESIDE && doc === d) await pass_on(); } catch (e) { if (e?.taken) return apart_(d); dirty = true; if (doc === d) saved_($('p-saved'), 'Not saved'); say(String(e), true); }
+    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d) saved_($('p-saved'), dirty ? 'Saving…' : 'Saved', now()); const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder, main: d.main, shared: d.shared }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) { nav(); strip_tabs(); } if (!BESIDE && doc === d) await pass_on(); } catch (e) { if (e?.taken) return apart_(d); dirty = true; failed_ = String(e?.message || e); if (doc === d) saved_($('p-saved'), 'Not saved'); say(String(e), true); }
   }
   // In the browser the same paper can be open in two tabs. Nothing is written over what the other one saved: this one goes on as a paper of its own.
   async function apart_(d) {
@@ -2915,7 +2927,7 @@ const Papers = (() => {
     d.label = `${named_(d)} (second tab)`;
     for (const t of tabs_) if (t.id === old) Object.assign(t, { id: d.id, name: d.label });
     if (doc === d) { page_.dataset.of = d.id; dirty = true; }
-    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d) { dirty = false; saved_($('p-saved'), 'Saved', now()); } } catch (e) { return say(String(e), true); }
+    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d) { dirty = false; saved_($('p-saved'), 'Saved', now()); } } catch (e) { failed_ = String(e?.message || e); return say(failed_, true); }
     keep_tabs();
     await lists();
     if (doc === d) dress();
@@ -3009,7 +3021,7 @@ const Papers = (() => {
   async function goto_(t) {
     if (t.figure) return Figures.open(t.id);
     // The paper behind a figure only comes to the front again.
-    if (Figures.doc) { await Figures.shut(); if (doc?.id === t.id) return; }
+    if (Figures.doc) { if (await Figures.shut() === false) return; if (doc?.id === t.id) return; }
     if (t.loose && !list.some(p => p.id === t.id)) { await lists(); if (!waiting_.some(p => p.id === t.id)) { drop_tab(t.id); return say('This document was not saved.', true); } return openWaiting(t.id); }
     if (await openId(t.id) === undefined && doc?.id !== t.id) drop_tab(t.id);
   }
@@ -3018,7 +3030,7 @@ const Papers = (() => {
     const i = tabs_.findIndex(x => x.id === t.id), next = tabs_[i + 1] || tabs_[i - 1];
     if (t.figure) {
       const front = Figures.doc?.id === t.id;
-      if (front) await Figures.shut();
+      if (front && await Figures.shut() === false) return;
       drop_tab(t.id);
       if (front && !doc) return next ? goto_(next) : go('papers');
       return;
@@ -3056,6 +3068,12 @@ const Papers = (() => {
       if (loose_) { clearTimeout(saving_); await invoke('unsaved_drop', { id: doc.id }).catch(e => say(String(e), true)); drop_tab(doc.id); doc = null; loose_ = changedNow = dirty = false; await lists(); return; }
     }
     await save();
+    // What is not saved yet is not closed without a word.
+    for (let n = 0; dirty && doc && n < 50; n++) {
+      if (failed_) { const yes = await ask('The last changes are not saved', `${failed_} Without them the paper closes as it was saved before.`, 'Try again', 'Close anyway'); if (!yes) return false; if (yes !== true) { clearTimeout(saving_); dirty = false; break; } }
+      await save();
+    }
+    if (!doc) return;
     if (changedNow && doc.link) await version(true);
     await pass_on();
     doc = null;
@@ -3533,24 +3551,71 @@ const Papers = (() => {
       if (next && next.matches('p') && empty_(next)) { mark(true); next.remove(); }
       return true;
     }
-    if (doc.track || a === z || !(a && page_.contains(a) || z && page_.contains(z))) return false;
-    const first = blockAt_(r.startContainer), last = blockAt_(r.endContainer);
-    if (!first || !last || first === last) return false;
+    if (doc.track || a && a === z || !page_.contains(r.commonAncestorContainer)) return false;
+    // An end beside a picture, and not in its caption, belongs to the figure.
+    const in_ = n => blockAt_(n) || (n.nodeType === 3 ? n.parentElement : n).closest?.('figure'), fig = b => b.matches('figure'), pictured = b => fig(b) || b.matches('p') && !!b.querySelector('img');
+    const first = in_(r.startContainer), last = in_(r.endContainer);
+    if (!first || !last || first === last || first.contains(last) || last.contains(first) || !(a || z || pictured(first) || pictured(last))) return false;
     mark(true);
-    const from = [r.startContainer, r.startOffset], rest = document.createRange(), box = last.closest('figure');
+    const from = [r.startContainer, r.startOffset], rest = document.createRange(), box = last.closest('figure'), pic = box && box.querySelector('img,table');
     rest.selectNodeContents(last);
     rest.setStart(r.endContainer, r.endOffset);
-    const words = rest.extractContents(), pic = box && box.querySelector('img,table');
-    words.querySelectorAll?.('.num').forEach(x => x.remove());
-    const gone = !pic || r.intersectsNode(pic);
-    // A heading or caption that was reached only in part goes on after the place where the selection began.
+    // A picture that stays keeps its own line.
+    const stays = fig(last) || !z && !!rest.cloneContents().querySelector('img'), words = stays ? null : rest.extractContents();
+    words?.querySelectorAll('.num').forEach(x => x.remove());
+    const gone = !pic || r.intersectsNode(pic), no_ = fig(first) && first.querySelector('figcaption .num')?.cloneNode(true);
     r.deleteContents();
-    if (a) a.append(...words.childNodes); else first.append(...words.childNodes);
-    if (last.isConnected && last !== first) last.remove();
+    // A heading or caption that was reached only in part goes on after the place where the selection began.
+    if (words) {
+      const to = !fig(first) ? first : first.querySelector('figcaption') || first.querySelector('img,table') && first.appendChild(el('figcaption'));
+      // The picture that stays keeps its number.
+      if (to && no_ && !to.querySelector('.num')) to.prepend(no_);
+      if (to) { to.append(...words.childNodes); if (last.isConnected && last !== to) last.remove(); } else last.append(...words.childNodes);
+    }
     for (const f of page_.querySelectorAll('figure')) if (f !== a?.closest('figure') && !f.querySelector('img,table,.eq,.raw') && !f.textContent.replace(/[\u200b\u2060]/g, '').trim()) f.remove();
     if (!gone && box?.isConnected && !box.querySelector('figcaption')) box.append(el('figcaption'));
+    // Right behind the number the cursor would count as inside it, and what is typed there is lost.
+    if (!from[1] && from[0].isConnected && from[0].nodeType === 3 && from[0].previousSibling?.matches?.('.num')) { from[0].insertData(0, '\u200b'); from[1] = 1; }
     if (from[0].isConnected) s.collapse(from[0], Math.min(from[1], from[0].nodeType === 3 ? from[0].length : from[0].childNodes.length));
     renumber();
+    return true;
+  }
+  // The same before something is written or pasted in place of such a selection.
+  const over_captions = () => !getSelection().isCollapsed && caption_edge({ inputType: 'deleteContent' });
+  // The number of a caption is not part of its words: who chooses the whole caption and writes, writes new words behind the number. The number goes when nothing else is chosen.
+  function spare_no() {
+    const s = getSelection();
+    if (!s.rangeCount || s.isCollapsed) return;
+    const r = s.getRangeAt(0), b = blockAt_(r.startContainer), z = blockAt_(r.endContainer), d = document.createRange();
+    if (!b || !page_.contains(b) || z !== b && !(b.matches('figcaption') && z?.matches('figcaption'))) return;
+    const no = b.querySelector('.num');
+    let n, o = 0;
+    if (no) {
+      let top = no;
+      while (top.parentElement !== b && top.parentElement.textContent === no.textContent) top = top.parentElement;
+      n = top.nextSibling;
+      if (n?.nodeType !== 3) { n = top.parentElement; o = [...n.childNodes].indexOf(top) + 1; }
+    } else {
+      if (!/^[\s\u200b\u2060]*\p{L}/u.test(b.textContent) || b.matches('li,td,th')) return;
+      fresh_();
+      const x = captioned_(b);
+      if (!x?.to) return;
+      const t = NUMBERS.read(b), l = NUMBERS.range(t, 0, x.to + (t.text.slice(x.to).match(/^[\s.:|–—]+/)?.[0].length || 0));
+      [n, o] = [l.endContainer, l.endOffset];
+    }
+    d.setStart(n, o); d.collapse(true);
+    if (r.compareBoundaryPoints(Range.START_TO_START, d) >= 0 || r.comparePoint(n, o) !== 0) return;
+    d.setEnd(r.endContainer, r.endOffset);
+    if (!d.toString().replace(/[\u200b\u2060]/g, '').trim() && !d.cloneContents().querySelector('img,.eq,.cite,.raw')) return;
+    s.setBaseAndExtent(n, o, r.endContainer, r.endOffset);
+    if (doc.track || z !== b) return false;
+    // WebKit takes the number along when the words right behind it are replaced, so they are taken out here.
+    mark(true);
+    d.deleteContents();
+    const t = n.nodeType === 3 ? n : document.createTextNode('');
+    if (t !== n) n.insertBefore(t, n.childNodes[o] || null);
+    if (!t.data) t.data = '\u200b';
+    s.collapse(t, t.length);
     return true;
   }
   const blockAt_ = n => { const e = n.nodeType === 3 ? n.parentElement : n; return e.closest?.('figcaption,p,h1,h2,h3,h4,li,td,th'); };
@@ -3559,7 +3624,14 @@ const Papers = (() => {
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
     if (e.inputType === 'historyRedo') { e.preventDefault(); return step(ahead, past); }
     if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && below_pic()) { e.preventDefault(); if (e.inputType === 'insertText' && e.data) exec_('insertText', false, e.data); return touched(); }
+    if (/^(delete|insert(Text|Paragraph|LineBreak)$)/.test(e.inputType) && !e.isComposing && !composing && spare_no() && !/Paragraph|Break/.test(e.inputType)) {
+      e.preventDefault();
+      const s = getSelection(), n = s.anchorNode;
+      if (e.inputType === 'insertText' && e.data) { n.data = n.data.replace(/^\u200b$/, '') + e.data; s.collapse(n, n.length); }
+      return touched();
+    }
     if (/^delete/.test(e.inputType) && !e.isComposing && !composing && caption_edge(e)) { e.preventDefault(); return touched(); }
+    if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && over_captions() && e.inputType === 'insertText') { e.preventDefault(); if (e.data) exec_('insertText', false, e.data); return touched(); }
     mark(!/^insertText|^insertComp|^deleteContentBackward/.test(e.inputType));
     pic_in = /^delete/.test(e.inputType) && getSelection().rangeCount && !!blockAt()?.querySelector('img');
     // Enter in a caption goes on below the figure. A figure has one caption.
@@ -3600,7 +3672,7 @@ const Papers = (() => {
       if (text && typed_(text)) { e.preventDefault(); touched(); }
     }
   });
-  page_.addEventListener('compositionstart', () => { below_pic(); composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) exec_('delete'); intoInk(doc.pen); } });
+  page_.addEventListener('compositionstart', () => { if (!below_pic()) { spare_no(); over_captions(); } composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) exec_('delete'); intoInk(doc.pen); } });
   page_.addEventListener('compositionend', () => { composing = false; ends_here(); });
   // What is written in a place has the look of the template there: no leftovers of other text, and text after a heading is text.
   // A line that was centered for its picture is a normal line when the picture is gone.
@@ -3622,7 +3694,18 @@ const Papers = (() => {
     if (moved && n.isConnected) s.collapse(n, Math.min(o, n.nodeType === 3 ? n.length : n.childNodes.length));
   }
   exec_('defaultParagraphSeparator', false, 'p');
-  page_.addEventListener('input', e => { neat(e.inputType); if (/^delete/.test(e.inputType) && !doc.track) hollow_(); ends_here(); touched(); });
+  // Words that came to stand between the paragraphs, as after a table and a heading were written over together, get a paragraph of their own.
+  function housed_() {
+    for (const n of [...page_.childNodes]) {
+      if (n.nodeType === 3 ? !n.data.trim() : n.nodeType !== 1 || !n.matches('b,i,u,s,em,strong,sub,sup,span,a,font,mark')) continue;
+      if (!n.parentNode || n.parentNode !== page_) continue;
+      const s = getSelection(), keep = page_.contains(s.anchorNode) && [s.anchorNode, s.anchorOffset], p = el('p');
+      n.before(p);
+      for (let x = n, y; x && (x.nodeType === 3 || x.nodeType === 1 && x.matches('b,i,u,s,em,strong,sub,sup,span,a,font,mark,br')); x = y) { y = x.nextSibling; p.append(x); }
+      if (keep && p.contains(keep[0])) s.collapse(...keep);
+    }
+  }
+  page_.addEventListener('input', e => { if (!composing && !e.isComposing) housed_(); neat(e.inputType); if (/^delete/.test(e.inputType) && !doc.track) hollow_(); ends_here(); touched(); });
   // Tab gives a paragraph the first-line indent of the journal's file, or half an inch where the file has none. Shift and Tab take it away.
   // It is kept as a format of the paragraph, as Word does, so no spaces stand in the text and the next paragraph has it too.
   function first_line() {
@@ -4021,6 +4104,7 @@ const Papers = (() => {
     e.preventDefault();
     const pic = [...e.clipboardData.files].find(f => f.type.startsWith('image/'));
     if (pic) { const old = pic_chosen(); return old ? swap_pic(old, pic) : figure(pic); }
+    if (!pic_chosen()) { spare_no(); over_captions(); }
     const html = e.clipboardData.getData('text/html'), plain = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
     // A piece of a paper comes back as it was, with its citations, equations, figures and look.
     const piece = board_().copied_piece, same = piece && html.match(/data-scholia="([\w-]+)"/)?.[1] === piece.token;
@@ -5899,7 +5983,8 @@ const Papers = (() => {
     const s = getSelection();
     if (!s.rangeCount || s.isCollapsed) return null;
     const r = s.getRangeAt(0), all = [...page_.querySelectorAll('img')].filter(i => r.intersectsNode(i)), c = document.createElement('div');
-    if (all.length !== 1) return null;
+    // From one caption to another: the words are chosen, and not only the picture between them.
+    if (all.length !== 1 || [r.startContainer, r.endContainer].some(n => (n.nodeType === 3 ? n.parentElement : n).closest('figcaption'))) return null;
     c.append(r.cloneContents());
     c.querySelectorAll('figcaption').forEach(x => x.remove());
     const cap = all[0].closest('figure')?.querySelector('figcaption')?.textContent || '', rest = c.textContent.replace(/[\u200b\u2060]/g, '').trim();

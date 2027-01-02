@@ -203,6 +203,19 @@ fn after(start: &str, long: &str) -> Option<String> {
     Some((NaiveDate::parse_from_str(start, "%Y-%m-%d").ok()? + chrono::Duration::days((m + 1439) / 1440)).to_string())
 }
 
+/// The words of a calendar file, where a backslash stands before a comma, a semicolon and another backslash, and "\n" is a new line.
+fn spoken(s: &str) -> String {
+    let (mut out, mut all) = (String::new(), s.chars());
+    while let Some(c) = all.next() {
+        match if c == '\\' { all.next() } else { None } {
+            Some('n' | 'N') => out.push(' '),
+            Some(x) => out.push(x),
+            None => out.push(c),
+        }
+    }
+    out
+}
+
 /// A calendar invitation (text/calendar).
 fn in_ics(s: &str) -> Vec<Event> {
     let s = s.replace("\r\n", "\n").replace("\n ", "").replace("\n\t", "");
@@ -211,7 +224,7 @@ fn in_ics(s: &str) -> Vec<Event> {
     for block in s.split("BEGIN:VEVENT").skip(1) {
         let block = block.split("END:VEVENT").next().unwrap_or("");
         let get = |k: &str| block.lines().find_map(|l| l.split_once(':').filter(|(n, _)| n.split(';').next() == Some(k)));
-        let text = |k: &str| get(k).map(|(_, v)| tidy(&v.replace("\\n", " ").replace("\\N", " ").replace("\\,", ",").replace("\\;", ";"))).unwrap_or_default();
+        let text = |k: &str| get(k).map(|(_, v)| tidy(&spoken(v))).unwrap_or_default();
         let time = |name: &str, v: &str| {
             let v = v.trim();
             let d = |a, b| v.get(a..b).filter(|x: &&str| x.bytes().all(|c| c.is_ascii_digit()));
@@ -278,10 +291,10 @@ pub fn find(raw: &[u8], sent: i64) -> Vec<Event> {
     out
 }
 
-/// Adds what a newer or older message says. The fuller entry wins, and a cancellation always does.
+/// Adds what a newer or older message says. The fuller entry wins, and a cancellation does too, unless the meeting was called again after it.
 pub fn merge(all: &mut Vec<Event>, new: Event) {
     match all.iter_mut().find(|e| e.id == new.id) {
-        Some(e) if e.uid == new.uid || new.cancelled || !new.kind.is_empty() && new.uid > e.uid || new.end.is_some() && (e.end.is_none() || new.uid > e.uid) => *e = new,
+        Some(e) if e.uid == new.uid || new.cancelled && (new.uid > e.uid || e.uid == 0 || e.end.is_none()) || !new.kind.is_empty() && new.uid > e.uid || new.end.is_some() && (e.end.is_none() || new.uid > e.uid) => *e = new,
         Some(_) => {}
         None => all.push(new),
     }
@@ -319,6 +332,17 @@ mod tests {
     fn reads_a_booked_ride() {
         let e = find(b"From: no-reply@uber.com\r\nSubject: Reservation confirmed for Thursday, December 24\r\n\r\nPickup is at 11:00am from 1 Example St", 1_798_083_510);
         assert_eq!((e[0].title.as_str(), e[0].start.as_str()), ("Ride pickup", "2026-12-24T11:00"));
+    }
+
+    #[test]
+    fn a_meeting_that_is_called_again_is_on() {
+        let e = |uid, cancelled| Event { id: "m".into(), uid, cancelled, start: "2027-01-05T10:00".into(), end: Some("2027-01-05T11:00".into()), ..Default::default() };
+        for (l, off) in [([e(5, false), e(9, true)], true), ([e(9, true), e(5, false)], true), ([e(5, true), e(9, false)], false), ([e(9, false), e(5, true)], false)] {
+            let mut all = vec![];
+            l.into_iter().for_each(|x| merge(&mut all, x));
+            assert_eq!((all.len(), all[0].cancelled), (1, off));
+        }
+        assert_eq!(spoken(r"Ice\, lakes\; C:\\n\nEnd"), "Ice, lakes; C:\\n End");
     }
 
     #[test]

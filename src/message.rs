@@ -12,6 +12,8 @@ pub struct File {
     pub size: usize,
     /// What a calendar invitation asks for.
     pub invites: Vec<crate::events::Event>,
+    /// A small picture that stands in the text, such as the logo of a signature.
+    pub inside: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -220,6 +222,9 @@ pub fn full(raw: &[u8]) -> Result<Full, String> {
             Some((p.content_id()?.trim_matches(['<', '>']).to_string(), format!("data:image/{};base64,{}", kind.to_lowercase(), STANDARD.encode(p.decoded()))))
         })
         .collect();
+    // Larger pictures in the text stay in the list, as they may be figures that somebody wants to keep.
+    let small = |p: &mail_parser::MessagePart| p.decoded_len() < 50_000 && p.content_type().is_some_and(|t| t.ctype().eq_ignore_ascii_case("image")) && p.content_id().is_some_and(|i| html.contains(&format!("cid:{}", i.trim_matches(['<', '>']))));
+    let inside: Vec<bool> = m.attachments().map(|p| small(&p)).collect();
     let html = clean(&html, inline);
     let text = decode(&m.body_text(0).unwrap_or_default());
     let mut lines: Vec<&str> = vec![];
@@ -243,7 +248,7 @@ pub fn full(raw: &[u8]) -> Result<Full, String> {
                     e.link = crate::events::around(&m);
                 }
             }
-            File { name: called(&p, i), size: p.decoded_len(), invites }
+            File { name: called(&p, i), size: p.decoded_len(), invites, inside: inside[i] }
         }).collect(),
     })
 }
@@ -397,6 +402,9 @@ mod tests {
         let mail = "From: a@x.org\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=b\r\n\r\n--b\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:l@x\"><img src=\"cid:gone\"><img src=\"http://p.example/a.png\">\r\n--b\r\nContent-Type: image/png\r\nContent-ID: <l@x>\r\nContent-Transfer-Encoding: base64\r\n\r\naGVsbG8=\r\n--b--\r\n";
         let h = full(mail.as_bytes()).unwrap().html;
         assert!(h.contains("data:image/png;base64,aGVsbG8=") && h.contains("https://p.example/a.png") && !h.contains("cid:"), "{h}");
+        // The small one is part of the text. One that the text does not show is a file.
+        assert!(full(mail.as_bytes()).unwrap().files.iter().all(|f| f.inside));
+        assert!(full(mail.replace("cid:l@x", "cid:m@x").as_bytes()).unwrap().files.iter().all(|f| !f.inside));
     }
 
     #[test]

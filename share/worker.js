@@ -2,7 +2,7 @@
 // All content is encrypted on the computers of the people who share, so nothing here can read it.
 import { DurableObject } from 'cloudflare:workers';
 
-const MAX = 1_500_000, TOTAL = 300_000_000; // characters in one message and in one folder
+const MAX = 1_500_000, TOTAL = 300_000_000, WORDS = 60_000_000; // characters in one message and in one folder, and what stays free for the text when pictures fill it
 const hash = async s => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, '0')).join('');
 const same = (a, b) => { if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return d === 0; };
 
@@ -46,7 +46,7 @@ export class Room extends DurableObject {
     if (m.t === 'hello') return this.hello(ws, m);
     if (!at?.in) return ws.close(4001, 'Not in this folder');
     if (m.t === 'put') {
-      if (this.ctx.storage.sql.databaseSize > TOTAL) return this.tell(ws, { t: 'no', why: 'full' });
+      if (this.full(TOTAL + WORDS)) return this.tell(ws, { t: 'no', why: 'full' });
       const seq = +(this.get('seq') || 0) + 1;
       this.sql.exec('INSERT INTO log VALUES (?, ?)', seq, String(m.body));
       this.set('seq', seq);
@@ -68,13 +68,21 @@ export class Room extends DurableObject {
       return;
     }
     if (m.t === 'pic') {
-      if (this.ctx.storage.sql.databaseSize > TOTAL) return this.tell(ws, { t: 'no', why: 'full' });
+      if (this.full(TOTAL)) return this.tell(ws, { t: 'no', why: 'full' });
       this.sql.exec('INSERT OR REPLACE INTO pics VALUES (?, ?, ?, ?)', String(m.id), +m.part, +m.parts, String(m.body));
       return this.tell(ws, { t: 'kept', id: m.id, part: m.part });
     }
+    // Which pictures the papers use now. Only a full folder gives up the others. Who still needs one asks for it, and whoever has it sends it again.
+    if (m.t === 'use') {
+      if (!Array.isArray(m.ids) || !this.full(TOTAL)) return;
+      const use = new Set(m.ids.map(String)), old = this.sql.exec('SELECT DISTINCT id FROM pics').toArray().filter(r => !use.has(r.id));
+      for (const { id } of old) this.sql.exec('DELETE FROM pics WHERE id = ?', id);
+      if (old.length) this.tell(ws, { t: 'room' });
+      return;
+    }
     if (m.t === 'want') {
       const all = this.sql.exec('SELECT part, parts FROM pics WHERE id = ? ORDER BY part', String(m.id)).toArray();
-      if (!all.length || all.length < all[0].parts) return this.tell(ws, { t: 'pic', id: m.id, parts: 0 });
+      if (!all.length || all.length < all[0].parts) { this.others({ t: 'lack', id: String(m.id) }, ws); return this.tell(ws, { t: 'pic', id: m.id, parts: 0 }); }
       for (const r of this.sql.exec('SELECT part, parts, body FROM pics WHERE id = ? ORDER BY part', String(m.id))) this.tell(ws, { t: 'pic', id: m.id, part: r.part, parts: r.parts, body: r.body });
       return;
     }
@@ -85,6 +93,8 @@ export class Room extends DurableObject {
       if (by) await this.codes().free(id);
     }
   }
+  // The file of the database may stay large after something was deleted, so then what is in it is counted.
+  full(most) { return this.ctx.storage.sql.databaseSize > most && ['pics', 'log', 'snap'].reduce((n, t) => n + (this.sql.exec(`SELECT SUM(LENGTH(body)) AS n FROM ${t}`).one().n || 0), 0) > most; }
   finish() {
     this.others({ t: 'ended' });
     for (const t of ['log', 'snap', 'pics', 'facts']) this.sql.exec(`DELETE FROM ${t}`);

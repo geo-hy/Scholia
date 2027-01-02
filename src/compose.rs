@@ -98,12 +98,50 @@ fn calendar(i: &Invite, from: &str, guests: &[Mailbox]) -> Result<String, String
 }
 
 fn people(what: &str, s: &str) -> Result<Option<Mailboxes>, String> {
-    let s = s.replace([';', '，', '；', '\n'], ",");
-    let list: Vec<&str> = s.split(',').map(str::trim).filter(|x| !x.is_empty()).collect();
-    if list.is_empty() {
-        return Ok(None);
+    let wrong = || format!("Check the {what} field: one of the addresses is not complete.");
+    // Pieces between commas. Names in quotes and addresses in <> stay whole, and an address in <> ends a piece by itself.
+    let (mut list, mut now, mut quoted, mut inside) = (vec![], String::new(), false, false);
+    for c in s.chars() {
+        match c {
+            '"' => { quoted = !quoted; now.push(c); }
+            '<' if !quoted => { inside = true; now.push(c); }
+            '>' if !quoted => { inside = false; now.push(c); list.push(std::mem::take(&mut now)); }
+            ';' | '；' | '\n' | '\r' if !quoted => { list.push(std::mem::take(&mut now)); list.push(String::new()); inside = false; }
+            ',' | '，' | '、' if !quoted && !inside => list.push(std::mem::take(&mut now)),
+            _ => now.push(c),
+        }
     }
-    list.join(", ").parse().map(Some).map_err(|_| format!("Check the {what} field: one of the addresses is not complete."))
+    if quoted { return Err(wrong()); }
+    list.push(now);
+    let (mut out, mut before): (Vec<Mailbox>, Option<String>) = (vec![], None);
+    let list: Vec<&str> = list.iter().map(|x| x.trim()).collect();
+    for (i, x) in list.iter().enumerate() {
+        if x.is_empty() {
+            // Nothing between two marks. A name that waits for its address did not get one when a semicolon stands here.
+            if before.is_some() && list.get(i + 1).is_some() { return Err(wrong()); }
+            continue;
+        }
+        if let Some((name, addr)) = x.rsplit_once('<') {
+            let name = name.trim().trim_matches(['"', '\'']).trim();
+            // "He, Yuan <a@x.org>", as Outlook writes it.
+            let name = match before.take() { Some(l) if !name.is_empty() => format!("{l}, {name}"), Some(_) => return Err(wrong()), None => name.to_string() };
+            let addr = addr.trim_end_matches('>').trim().trim_start_matches("mailto:").parse().map_err(|_| wrong())?;
+            out.push(Mailbox::new((!name.is_empty()).then_some(name), addr));
+        } else if x.contains('@') {
+            if before.is_some() { return Err(wrong()); }
+            // Addresses with only a space between them.
+            for a in x.split_whitespace() { out.push(Mailbox::new(None, a.trim_matches(['"', '\'']).parse().map_err(|_| wrong())?)); }
+        } else if before.is_none() && x.chars().any(char::is_alphabetic) && x.chars().all(|c| c.is_alphabetic() || " -.'’".contains(c)) {
+            before = Some(x.to_string());
+        } else {
+            return Err(wrong());
+        }
+    }
+    if before.is_some() { return Err(wrong()); }
+    let mut all = Mailboxes::new();
+    let some = !out.is_empty();
+    out.into_iter().for_each(|m| all.push(m));
+    Ok(some.then_some(all))
 }
 
 /// The formatted form of a message. Only plain formatting goes out, whatever was in the editor.
@@ -282,6 +320,23 @@ mod tests {
     fn reaches_the_real_servers() {
         assert!(SmtpTransport::relay("smtp.gmail.com").unwrap().port(465).build().test_connection().unwrap());
         assert!(SmtpTransport::starttls_relay("smtp.mail.me.com").unwrap().port(587).build().test_connection().unwrap());
+    }
+
+    #[test]
+    fn takes_addresses_as_other_programs_write_them() {
+        let go = |s: &str| people("To", s).map(|l| l.map(|l| l.iter().map(|m| (m.name.clone().unwrap_or_default(), m.email.to_string())).collect::<Vec<_>>()).unwrap_or_default());
+        let two = |a: &str, b: &str| Ok(vec![(a.to_string(), "a@x.org".to_string()), (b.to_string(), "b@y.org".to_string())]);
+        for s in ["He, Yuan <a@x.org>; Li, Bo <b@y.org>", "He, Yuan <a@x.org>; Li, Bo <b@y.org>;", "\"He, Yuan\" <a@x.org>, \"Li, Bo\" <b@y.org>", "He, Yuan <a@x.org> Li, Bo <b@y.org>"] {
+            assert_eq!(go(s), two("He, Yuan", "Li, Bo"), "{s}");
+        }
+        for s in ["a@x.org b@y.org", "a@x.org、b@y.org", "a@x.org，b@y.org；", "a@x.org, b@y.org, ", "<a@x.org>; b@y.org", "a@x.org\nb@y.org"] {
+            assert_eq!(go(s), two("", ""), "{s}");
+        }
+        assert_eq!(go("Ann Lee <a@x.org>, b@y.org"), two("Ann Lee", ""));
+        for s in ["ann", "ann, b@y.org", "ann; Bo Li <b@y.org>", "Bo Li <b@y.org>, ann", "ann@, b@y.org", "He, Yuan", "a1, Bo <b@y.org>", "Ann a@x.org", "\"He, Yuan <a@x.org>"] {
+            assert!(go(s).is_err(), "{s}");
+        }
+        assert_eq!(go(" , ;"), Ok(vec![]));
     }
 
     #[test]

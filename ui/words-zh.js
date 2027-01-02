@@ -1843,4 +1843,15 @@ Written in two ways ⇒ 写法不统一
 Use one way ⇒ 统一写法
 Refer to another… ⇒ 改为引用其他…
 Enter the price of this model first. Without it your monthly amount cannot be kept, so no mail is read. ⇒ 请先填写这个模型的价格。没有价格就无法控制每月额度，因此不会读取邮件。
+Open the message ⇒ 打开邮件
+{}↵Press to open the folder. The papers themselves are also kept in the app. ⇒ {}↵点击打开文件夹。文稿本身也保存在应用中。
+The last changes are not saved ⇒ 最后的修改还没有保存
+{} Without them the paper closes as it was saved before. ⇒ {} 如果仍然关闭，文稿会停留在上次保存的内容。
+{} Without them the figure closes as it was saved before. ⇒ {} 如果仍然关闭，图会停留在上次保存的内容。
+Close anyway ⇒ 仍然关闭
+This message is being sent. ⇒ 这封邮件正在发送。
+The message was not sent. It was put in Drafts. {} ⇒ 邮件没有发出，已存入草稿。{}
+Send without the files of this draft? ⇒ 不带附件发送这份草稿？
+They could not be read. Cancel to add them again. ⇒ 附件无法读取。可以取消后重新添加。
+Send without them ⇒ 不带附件发送
 `;

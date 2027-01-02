@@ -11,6 +11,10 @@ const Leaf = (() => {
     let runs = 0, alone = 0;
     for (let i = 0; i < b.length; i++) if (b[i] > 127) { const at = i; while (b[i + 1] > 127) i++; runs++; if (i === at) alone++; }
     // The bytes in twos: the first says which signs they are, the second is below 128 only in Big5 and Japanese.
+    // Half-width kana are one byte each, so they stand in rows of any length. Chinese signs come in twos.
+    let odd = 0, row = 0, top = 0, lows = 0;
+    for (let i = 0; i <= b.length; i++) if (b[i] > 127) { row++; top = Math.max(top, b[i]); lows += b[i] < 160 && b[i] > 128; } else { if (row > 2 && row % 2) odd++; row = 0; }
+    if (odd && top <= 0xdf && !lows) { const half = as('shift_jis', true); if (half) return half; }
     let two = 0, under = 0, often = 0, high_ = 0;
     for (let i = 0; i < b.length; i++) if (b[i] > 127) { two++; high_ += b[i] > 160 && b[i + 1] > 160; under += b[i + 1] >= 64 && b[i + 1] < 127; often += b[i] >= 0xa4 && b[i] <= 0xc6 || b[i] === 0xa1; i++; }
     if (two > 1 && high_ === two) {
@@ -19,7 +23,7 @@ const Leaf = (() => {
       if (han >= 4 && han >= (han + other) * .97 && two / runs <= 6) return ko;
     }
     if (two > 1 && under > two * .15 && often >= two * .8) { const tw = as('big5', true); if (tw) return tw; }
-    const ja = as('shift_jis', true), high = (ja.match(/[^\x00-\x7f]/g) || []).length, kana = (ja.match(/[\u3041-\u30fe]/g) || []).length;
+    const ja = as('shift_jis', true), high = (ja.match(/[^\x00-\x7f]/g) || []).length, kana = (ja.match(lows ? /[\u3041-\u30fe\uff66-\uff9f]/g : /[\u3041-\u30fe]/g) || []).length;
     if (kana && kana >= high * .1) return ja;
     // Chinese files keep to the upper half of the first byte. Japanese signs begin in the lower one.
     let pairs = 0, low = 0;

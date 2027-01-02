@@ -184,6 +184,19 @@ const SHARE = (() => {
       if (m.t === 'ended') { this.over = true; this.on.ended?.(); }
       // One piece that is too large must not hold up all the others. In a parcel of several, each goes alone to find it.
       if (m.t === 'no' && m.why === 'large' && this.sent && this.parcel) { this.sent = null; const first = this.large(); setTimeout(() => this.flush(), 0); if (!first) return; }
+      // Full: what was not taken waits and is sent again later. Pictures that no paper uses any more make room.
+      if (m.t === 'no' && m.why === 'full') {
+        this.sent = null;
+        clearTimeout(this.rest); this.rest = setTimeout(() => { this.flush(); this.on.kept?.(); }, 60000);
+        for (const [k, w] of this.pics) if (k.includes('/')) { this.pics.delete(k); w(true); }
+        const first = !(this.full > Date.now());
+        this.full = Date.now() + 59000;
+        if (first) this.say({ t: 'use', ids: this.used() });
+        if (first && !this.told) { this.told = true; this.on.no?.('full'); }
+        return;
+      }
+      if (m.t === 'room') { this.full = 0; this.flush(); this.on.kept?.(); }
+      if (m.t === 'lack') this.on.lack?.(String(m.id));
       if (m.t === 'no') { if (['key', 'none', 'code', 'most'].includes(m.why)) this.over = true; this.on.no?.(m.why); }
       if (m.t === 'pic') { const w = this.pics.get(m.id); if (w) { if (!m.parts) { this.pics.delete(m.id); return w.no('The picture is not here yet.'); } w.got.push(m.body); if (w.got.length === m.parts) { this.pics.delete(m.id); w.ok((await Promise.all(w.got.map(p => open_(this.keys.aes, p)))).join('')); } } }
       if (m.t === 'kept') this.pics.get(`${m.id}/${m.part}`)?.();
@@ -204,6 +217,13 @@ const SHARE = (() => {
         this.on.show(d, b, { h, p: x.p === was?.p ? is.p : x.p }, by);
       }
       if (changed.length) this.on.shown?.(new Set(changed.map(c => c[0])));
+    }
+    // The pictures and Word files that the papers use now, here and for everyone.
+    used() {
+      const ids = new Set(), look = (b, h) => { if (!h) return; for (const x of h.matchAll(/pic:([\w-]+)/g)) ids.add(x[1]); if (b === '') try { const o = JSON.parse(h); if (o.base) ids.add(o.base); } catch {} };
+      for (const m of this.truth.docs.values()) for (const [b, x] of m) look(b, x.h);
+      for (const d of this.on.papers()) for (const [b, x] of this.on.mine(d) || []) look(b, x.h);
+      return [...ids];
     }
     // True when a piece was found that is too large by itself. It is left out until it changes.
     large() {
@@ -250,7 +270,7 @@ const SHARE = (() => {
     async here(o) { if (this.up) this.say({ t: 'here', body: await lock_(this.keys.aes, o) }); }
     async give(id, data) {
       const n = Math.ceil(data.length / 600_000) || 1;
-      for (let i = 0; i < n; i++) { const body = await lock_(this.keys.aes, data.slice(i * 600_000, (i + 1) * 600_000)); if (!this.say({ t: 'pic', id, part: i, parts: n, body })) return false; await new Promise((ok, no) => { const t = setTimeout(() => no('The picture could not be sent.'), 30000); this.pics.set(`${id}/${i}`, () => { clearTimeout(t); this.pics.delete(`${id}/${i}`); ok(); }); }); }
+      for (let i = 0; i < n; i++) { const body = await lock_(this.keys.aes, data.slice(i * 600_000, (i + 1) * 600_000)); if (!this.say({ t: 'pic', id, part: i, parts: n, body })) return false; await new Promise((ok, no) => { const t = setTimeout(() => no('The picture could not be sent.'), 30000); this.pics.set(`${id}/${i}`, full => { clearTimeout(t); this.pics.delete(`${id}/${i}`); full ? no('The shared folder is full.') : ok(); }); }); }
       return true;
     }
     want(id) { return new Promise((ok, no) => { if (!this.say({ t: 'want', id })) return no('Not connected.'); this.pics.set(id, { ok, no, got: [] }); setTimeout(() => { if (this.pics.delete(id)) no('The picture did not arrive.'); }, 30000); }); }

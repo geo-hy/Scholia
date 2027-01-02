@@ -183,6 +183,7 @@ pub fn sync<T: Read + Write>(s: &mut Session<T>, state: &mut State, now: i64) ->
         state.opened.clear();
         state.settled.clear();
         state.flags.clear();
+        state.aside.clear();
         state.removed.clear();
         state.events.retain(|e| e.uid == 0);
         state.ledger = 0;
@@ -224,7 +225,7 @@ pub fn sync<T: Read + Write>(s: &mut Session<T>, state: &mut State, now: i64) ->
         old.clear();
         state.excerpts = EXCERPTS;
         // Payments are read again too.
-        state.events.retain(|e| e.kind.is_empty());
+        state.events.retain(|e| e.uid == 0 || e.kind.is_empty());
         state.ledger = 0;
     }
     for m in &mut new {
@@ -265,6 +266,7 @@ pub fn sync<T: Read + Write>(s: &mut Session<T>, state: &mut State, now: i64) ->
     state.opened.retain(|u| present.contains(u));
     state.settled.retain(|u| present.contains(u));
     state.flags.retain(|u, _| present.contains(u));
+    state.aside.retain(|u| present.contains(u));
     state.removed.retain(|r| present.contains(&r.uid));
     state.messages = new;
     state.synced = now;

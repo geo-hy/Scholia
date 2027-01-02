@@ -80,10 +80,18 @@ pub enum Kind {
 const RESEARCH: &[&str] = &[
     "manuscript", "your submission", "your abstract", "your proposal", "invitation to review", "review invitation", "reviewer invitation",
     "review request", "request to review", "decision on", "major revision", "minor revision", "proofs of your", "accepted for publication", "article has been accepted", "paper has been accepted", "your proofs", "proofs are ready", "proof is ready", "page proofs", "article proofs",
-    "review is due", "review due", "your review", "overdue review", "revision is due", "revision due", "co-authorship", "coauthorship", "listed as a co-author", "listed as co-author", "contribution to the manuscript", "verify your contribution", "confirm your contribution", "confirm your co-author", "verify your co-author", "录用", "校样", "审稿", "稿件", "投稿", "返修", "査読", "심사",
+    "review is due", "review due", "your review is", "your review of the", "your review of paper", "your review report", "your review assignment", "overdue review", "revision is due", "revision due", "co-authorship", "coauthorship", "listed as a co-author", "listed as co-author", "contribution to the manuscript", "verify your contribution", "confirm your contribution", "confirm your co-author", "verify your co-author", "录用", "校样", "审稿", "稿件", "投稿", "返修", "査読", "심사",
 ];
 /// Wording of mass invitations, which often use the same words as real journal mail.
 const SOLICITING: &[&str] = &["call for", "submit your", "special issue", "publish your", "publish with", "征稿"];
+/// Said of the review of a stay or a purchase, and not of a paper.
+const SHOPPING: &[&str] = &["your stay", "your order", "your purchase", "your visit", "your trip", "your recent", "your experience", "your review matters", "your review is important", "your review helps"];
+/// Systems in which papers are submitted and reviewed. What they send is about a paper.
+const SYSTEMS: &[&str] = &["easychair.", "openreview.net", "hotcrp.", "msr-cmt.", "cmt3.", "softconf.", "confex.", "editorialmanager.", "manuscriptcentral.", "scholarone.", "ejournalsubmission."];
+/// Words that stand for a code to sign in with, and as often for that of a meeting or a booking.
+const LOOSE: &[&str] = &["passcode", "access code", "confirmation code"];
+const MEETING: &[&str] = &["zoom", "webinar", "meeting id", "meeting link", "join the meeting", "join meeting", "seminar", "lecture", "colloquium", "workshop", "webex", "microsoft teams", "dial-in", "dial in", "腾讯会议", "会议号", "讲座"];
+const BOOKING: &[&str] = &["booking", "reservation", "flight", "hotel", "itinerary"];
 const CODE: &[&str] = &["verification code", "security code", "sign-in code", "login code", "one-time code", "one-time pass", "one-time pin", "one-time link", "passcode", "access code", "confirmation code", "authentication code", "verification pin", "verify your email", "verify your device", "verify your identity", "verify your account", "verify your login", "verify your sign", "verify your phone", "verify your new", "confirm your email", "验证码", "校验码", "动态码", "验证您的", "認証コード", "인증번호"];
 /// Said next to a code when the subject does not call it one, as in "Do not share: 1234".
 const SECRET: &[&str] = &["do not share", "don't share", "don’t share", "请勿分享", "请勿泄露", "请勿转发", "切勿分享", "切勿泄露"];
@@ -108,6 +116,7 @@ const SCHOLARLY: &[&str] = &[
 ];
 const ACCOUNT: &[&str] = &[
     "invoice", "payment due", "payment failed", "payment declined", "bill is ready", "your bill", "refund", "important information", "important notice",
+    "statement is ready", "statement is available", "statement is now", "statement available", "statement ready", "your statement", "new statement", "estatement", "e-statement", "account statement", "card statement", "monthly statement", "bank statement", "minimum payment", "payment is due", "payment reminder", "对账单",
     "will expire", "has expired", "e-billing", "账单", "退款", "到期", "福利即将结束",
 ];
 const ASKS: &[&str] = &["?", "？", "could you", "can you", "would you", "let me know", "please", "能否", "可否", "麻烦", "请问", "请你", "请您", "请帮", "请回复", "请确认", "お願い", "부탁"];
@@ -119,8 +128,21 @@ fn has(text: &str, words: &[&str]) -> bool {
     words.iter().any(|w| text.contains(w))
 }
 
+/// The words for a code to sign in with. What a meeting or a booking calls its code is none.
+fn coded(s: &str, all: &str) -> bool {
+    let other = has(all, MEETING) || has(all, BOOKING);
+    CODE.iter().any(|w| s.contains(w) && !(other && LOOSE.contains(w)))
+}
+
+/// A seminar or an online meeting, with what is needed to join it.
+fn meeting(m: &Msg) -> bool {
+    let all = format!("{} {}", m.subject, m.excerpt).to_lowercase();
+    has(&all, MEETING) && has(&all, &["passcode", "password", "meeting id", "webinar id", "zoom.us/", "join zoom", "join the meeting", "join meeting", "会议号"])
+}
+
 /// Four to eight digits that stand alone, also as "123 456" or "G-123456".
-fn digits(s: &str) -> bool {
+/// A year or a day such as 20270115 is no code, unless `any` is asked for.
+fn digits(s: &str, any: bool) -> bool {
     let c: Vec<char> = s.chars().collect();
     let mut i = 0;
     while i < c.len() {
@@ -129,7 +151,9 @@ fn digits(s: &str) -> bool {
         while i < c.len() && (c[i].is_ascii_digit() || (c[i] == ' ' || c[i] == '-') && i - from == 3 && c.get(i + 1).is_some_and(|x| x.is_ascii_digit())) { i += 1; }
         let n = c[from..i].iter().filter(|x| x.is_ascii_digit()).count();
         let price = from > 0 && "$€£¥.,".contains(c[from - 1]) || c.get(i).is_some_and(|x| ".,%".contains(*x)) && c.get(i + 1).is_some_and(|x| x.is_ascii_digit());
-        if (4..=8).contains(&n) && !price { return true; }
+        let text: String = c[from..i].iter().collect();
+        let day = matches!(text.len(), 4 | 6 | 8) && (text.starts_with("19") || text.starts_with("20")) && (text.len() == 4 || text.get(4..6).and_then(|m| m.parse::<u32>().ok()).is_some_and(|m| (1..=12).contains(&m)));
+        if (4..=8).contains(&n) && !price && (any || !day) { return true; }
     }
     false
 }
@@ -138,16 +162,20 @@ fn digits(s: &str) -> bool {
 fn code(m: &Msg, person: bool, known: bool) -> bool {
     if m.reply { return false; }
     let s = m.subject.to_lowercase();
-    if has(&s, CODE) { return !(person && known) || digits(&s); }
-    if !digits(&s) { return false; }
+    let all = format!("{s} {}", m.excerpt.to_lowercase());
+    if coded(&s, &all) { return !(person && known) || digits(&s, false); }
+    if !digits(&s, true) { return false; }
     // "Do not share: 1234" says no more than that. "Please do not share the 2026 draft" does.
     let rest = SECRET.iter().fold(s.clone(), |t, w| t.replace(w, "")).chars().filter(|c| c.is_alphabetic()).count();
-    has(&s, SECRET) && rest <= 8 || has(&m.excerpt.to_lowercase(), CODE) && !person
+    has(&s, SECRET) && rest <= 8 || digits(&s, false) && coded(&m.excerpt.to_lowercase(), &all) && !person
 }
 
 /// Mail about the person's own papers and reviews. Publishers send it from addresses that nobody reads, often with a link to unsubscribe.
 fn research(s: &str, domain: &str) -> bool {
-    !has(s, SOLICITING) && (has(s, RESEARCH) || has(domain, SCHOLARLY) && has(s, JOURNAL))
+    let about = s.contains("review") && has(s, SHOPPING) && !has(domain, SCHOLARLY) && !has(s, &["manuscript", "paper", "submission"]);
+    // The system that holds the paper may name the special issue it is for.
+    if has(domain, SYSTEMS) { return !has(s, &["call for", "征稿"]); }
+    !has(s, SOLICITING) && !about && (has(s, RESEARCH) || has(domain, SCHOLARLY) && has(s, JOURNAL))
 }
 
 fn parcel(s: &str) -> bool {
@@ -250,6 +278,9 @@ pub fn place(m: &Msg, rule: Option<Rule>, known: bool, now: i64) -> Place {
     }
     if m.addr.to_lowercase().starts_with("calendar-notification@") {
         return Aside("Calendar reminder");
+    }
+    if meeting(m) {
+        return inbox();
     }
     if has(&s, TRANSFER) || parcel(&s) && !m.unsubscribe {
         return Notice;
@@ -427,6 +458,43 @@ mod tests {
         assert_eq!(kind(&m("x@parcel.example", "Your package was delivered"), false), Kind::Parcels);
         assert_eq!(kind(&m("x@parcel.example", "Your package is on its way"), false), Kind::Parcels);
         assert_eq!(kind(&m("noreply@code.example", "Please verify your email"), false), Kind::Codes);
+    }
+
+    #[test]
+    fn a_meeting_is_not_a_sign_in() {
+        for (addr, subject, excerpt) in [
+            ("no-reply@zoom.us", "Hydrology seminar, January 2027", "Join Zoom Meeting https://zoom.us/j/1 Meeting ID: 812 3456 7890 Passcode: 482913"),
+            ("seminars@uni.example", "Hydrology seminar 20270115", "Passcode: 482913"),
+            ("noreply@uni.example", "Zoom link and passcode for the lecture", "Meeting ID 812 3456 7890"),
+        ] {
+            for age in [3600, 3 * DAY] {
+                let x = Msg { excerpt: excerpt.into(), date: NOW - age, ..m(addr, subject) };
+                assert!(kind(&x, false) != Kind::Codes && !matches!(go(&x), Aside(_)), "{subject}: {:?} {:?}", kind(&x, false), go(&x));
+            }
+        }
+        assert_eq!(kind(&m("info@hotel.example", "Reservation confirmed: confirmation code 48213"), false), Kind::Travel);
+        for s in ["Your one-time passcode for Zoom", "Code for signing in: 482913"] {
+            assert_eq!(kind(&Msg { excerpt: "Your verification code is below.".into(), ..m("no-reply@zoom.us", s) }, false), Kind::Codes, "{s}");
+        }
+        assert_eq!(kind(&m("noreply@bank.example", "Your passcode is 482913"), false), Kind::Codes);
+    }
+
+    #[test]
+    fn decisions_and_statements_stay() {
+        for (addr, s) in [
+            ("noreply@easychair.org", "ICLR 2027 notification for paper 42"), ("noreply@openreview.net", "[ICLR 2027] Paper 42: Reject"),
+            ("noreply@openreview.net", "[NeurIPS] A comment was posted on your submission"), ("em@editorialmanager.com", "Decision for the special issue Lakes"),
+        ] {
+            assert_eq!((kind(&sub(addr, s), false), go(&sub(addr, s))), (Kind::Research, Notice), "{s}");
+        }
+        assert!(matches!(go(&m("noreply@easychair.org", "Call for papers: ICL 2027")), Aside(_)));
+        for s in ["Your credit card statement is ready", "New eStatement available", "您的信用卡电子对账单"] {
+            assert_eq!((kind(&sub("noreply@bank.example", s), false), go(&sub("noreply@bank.example", s))), (Kind::Bills, Notice), "{s}");
+        }
+        for s in ["Leave your review", "Your review matters", "Review request for your stay in Halifax", "Thank you! Your review is important to us"] {
+            assert!(kind(&sub("noreply@shop.example", s), false) != Kind::Research && matches!(go(&sub("noreply@shop.example", s)), Aside(_)), "{s}");
+        }
+        assert_eq!(kind(&m("noreply@journal.example", "Your review is overdue"), false), Kind::Research);
     }
 
     #[test]
