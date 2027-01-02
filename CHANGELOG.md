@@ -2,6 +2,18 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.33.2: References that find their figure again, and page breaks of their own
+
+- A page break is selected with a press on it or in the margin beside it, and deleted on its own, also with a right-click.
+- Backspace at the start of a heading below a page break takes away only the break. Before, it joined the heading to the text above the break.
+- A press on the number of any caption, also of one that came from a Word file, changes its kind: Supplementary, Extended Data, or a name of your own. A right-click on the picture has it too. The places that name it in the supplement and in the paper follow, and undo takes them back.
+- Tables have all of this too: under More, or with a right-click, a table gets a number and a caption, another kind, or the numbers in order.
+- When a caption is deleted and the figure or table gets a new one, the places that named it find it again, in the supplement and in the paper.
+- References that lost their number earlier are looked up in the earlier states of the paper. They follow the figure or table itself, not its old number. What is not certain keeps its question mark, and a press on it offers all figures or tables to choose from, those of the supplement included.
+- A paper no longer opens at 40% of its size now and then.
+- The form for a new mailbox no longer shows for a moment while the supplement opens.
+- The cursor no longer leaves short black lines in the corner of the page when another paper is opened.
+
 ## 2027-01-01, version 0.33.1: Final view on A4 sheets, levels in lists, and one password prompt
 
 - Final view shows the paper on sheets of A4, or Letter where the template uses it. A heading stays with its text, and no line of a paragraph stands alone.

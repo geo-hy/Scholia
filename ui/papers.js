@@ -65,12 +65,13 @@ const Papers = (() => {
   const near_ = new IntersectionObserver(l => {
     let real = 0;
     // First everything is measured and then everything is written. One after the other would lay out the paper again for each paragraph.
-    const far = [], near = [];
+    const far = [], near = [], at = getSelection().focusNode;
     for (const { target: e, isIntersecting, boundingClientRect: b } of l) {
       if (!looking_ || e.parentNode !== page_) continue;
       if (isIntersecting) { grown_.observe(e); if (e.dataset.far) near.push(e); continue; }
       grown_.unobserve(e);
-      if (e.dataset.far || !b.height || !e.offsetHeight) continue;
+      // The piece with the cursor stays laid out: without that, WebKit draws the cursor in the corner of the page.
+      if (e.dataset.far || !b.height || !e.offsetHeight || e.contains(at)) continue;
       real ||= page_.offsetHeight / (page_.getBoundingClientRect().height || 1);
       far.push([e, `${(e.getBoundingClientRect().height * real - pad_(e)).toFixed(1)}|${/^(UL|OL|DIV|FIGURE|BLOCKQUOTE)$/.test(e.tagName) ? `;margin-top:${reach_(e)}px!important;margin-bottom:${reach_(e, true)}px!important` : ''}`]);
     }
@@ -201,7 +202,7 @@ const Papers = (() => {
           const from = of(mine[0]), last = of(mine.at(-1));
           for (let i = from; i <= last; i++) paint(i === from ? mine[0][2] : left, i ? whole[i - 1][1] : whole[0][0], i === last ? Math.min(mine.at(-1)[3], o.right * k) : right, whole[i][1]);
         }
-        for (const g of all[a].matches('img') ? [all[a]] : all[a].querySelectorAll('img')) if (inside(g) && !g.closest(q_)) { const o = g.getBoundingClientRect(); paint(o.left * k, o.top * k, o.right * k, o.bottom * k); }
+        for (const g of all[a].matches('img') ? [all[a]] : all[a].querySelectorAll('img,.brk')) if (inside(g) && (!g.closest(q_) || g.matches('.brk'))) { const o = g.getBoundingClientRect(); paint(o.left * k, o.top * k, o.right * k, o.bottom * k); }
       }
     }
     if (out.length || box.firstChild) box.replaceChildren(...out);
@@ -1005,6 +1006,10 @@ const Papers = (() => {
     final_ = false;
     asking = null;
     page = 'papers';
+    // The cursor is taken away before the page is emptied. It outlives the focus, and WebKit would draw it in the corner of the page and could leave it there.
+    const typing = document.activeElement === page_;
+    if (page_.contains(getSelection().anchorNode)) getSelection().removeAllRanges();
+    if (typing) page_.blur();
     page_.innerHTML = html;
     DOCX.signs(page_);
     if (joined !== undefined) { const l = now_shared(); [...page_.children].forEach((e, i) => l[i] && bids.set(e, l[i][0])); spot_.set(d.id, new Map(l.map(([b, x]) => [b, x.p]))); for (const i of page_.querySelectorAll('img[src^="pic:"]')) need_(i.getAttribute('src').slice(4)); }
@@ -1030,10 +1035,11 @@ const Papers = (() => {
     shown_state(); who_(); here_(true);
     lazy_(true);
     $('p-scroll').scrollTop = spots_.get(d.id) || 0;
-    if (!spots_.has(d.id)) page_.querySelector('h1')?.textContent.trim() || page_.focus();
+    if (typing || !spots_.has(d.id) && !page_.querySelector('h1')?.textContent.trim()) { page_.offsetHeight; page_.focus({ preventScroll: true }); }
     beside(null);
     if (page_.querySelector('img[data-figure]')) Figures.renew(page_);
     if (healed) { dirty = true; save(); }
+    mend_soon();
     panel();
     if (Object.values(doc.refs).some(r => !r.cite)) fetchRefs().then(() => { format(); panel(); });
     else format();
@@ -1298,7 +1304,7 @@ const Papers = (() => {
   }
   function offer_() {
     const s = getSelection(), b = $('p-say');
-    if (final_ || !doc || asking || !s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode) || !s.toString().trim()) { b.hidden = true; return; }
+    if (final_ || !doc || asking || !s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode) || !s.toString().trim() || break_on()) { b.hidden = true; return; }
     const at = in_window(s.getRangeAt(0).getBoundingClientRect()), box = $('p-body').getBoundingClientRect();
     b.hidden = false;
     b.style.left = `${Math.max(8, Math.min(at.right - box.left - 20, $('p-scroll').clientWidth - b.offsetWidth - 8))}px`;
@@ -1313,6 +1319,8 @@ const Papers = (() => {
   function zoom(to) {
     const box = $('p-scroll'), at = box.scrollTop / (box.scrollHeight || 1);
     if (to !== undefined) { scale = to; localStorage.zoom = to || ''; }
+    // While the paper is not on the screen its room cannot be measured.
+    if (!scale && !small_() && !box.clientWidth) return requestAnimationFrame(() => { if (doc && box.clientWidth) zoom(); });
     const z = scaled();
     if (page_.style.zoom !== String(z)) { page_.style.zoom = $('p-feet').style.zoom = z; if (looking_) unit_set(unit_now()); box.scrollTop = at * box.scrollHeight; }
     $('p-zoom').textContent = `${Math.round(z * 100)}%`;
@@ -1463,7 +1471,9 @@ const Papers = (() => {
     stamp = 0;
     // The numbers come back with the text.
     fresh_();
+    const was_ = known_;
     known_ = NUMBERS.items(page_, facts);
+    if (doc.main || BESIDE) told_back(was_, known_);
     touched();
     if (side === 'changes' || side === 'outline') panel();
   }
@@ -1550,7 +1560,7 @@ const Papers = (() => {
     // The numbers are the same, but the words of a caption may be new. The list of names to refer to shows them.
     if (same_ && !composing) known_ = now_;
     if (same_ || composing) return marks_of();
-    const to = new Map(), keys = new Set([...now_, ...known_].map(x => `${x.kind}|${x.series ?? ''}`));
+    const missing = [], to = new Map(), keys = new Set([...now_, ...known_].map(x => `${x.kind}|${x.series ?? ''}`));
     // A caption that is just being changed by hand is left alone until it reads as one again.
     if (!first && known_.some(x => x.el.isConnected && !x.el.closest('del') && x.el.textContent.trim() && !now_.some(y => y.el === x.el))) return marks_of();
     for (const x of now_) if (x.series === null) { const l = known_.filter(y => y.kind === x.kind && y.form); x.series = !doc.main && l.some(y => !y.series) ? '' : l.find(y => !NUMBERS.custom(y.series))?.series ?? ''; }
@@ -1570,7 +1580,7 @@ const Papers = (() => {
         if (z - a === j - i && cur.slice(a, z).every(free)) for (let k = i; k < j; k++) put(cur[a + k - i], was[k]);
         i = j;
       }
-      for (const x of was) if (![...old.values()].includes(x)) to.set(`${k}|${x.n}`, 0);
+      for (const x of was) if (![...old.values()].includes(x)) { to.set(`${k}|${x.n}`, 0); missing.push({ ...x }); }
       cur.forEach((x, i) => { const o = old.get(x); if (o && o.n !== i + 1) to.set(`${k}|${o.n}`, i + 1); });
       // A number typed by hand into a caption that was there before is the person's choice.
       if (cur.some(x => { const o = old.get(x); return o && x.n && x.n !== o.n; })) continue;
@@ -1578,29 +1588,38 @@ const Papers = (() => {
     }
     if (!first) {
       // Names of a figure that was taken out show a question mark. When it is put in again, for example further down, they get its new number.
-      const missing = known_.filter(x => to.get(`${NUMBERS.key(x)}|${x.n}`) === 0);
-      if (missing.length) { const l = NUMBERS.names(page_, facts); for (const x of missing) lost_.push({ body: body_(x), rest: x.rest, eq: x.kind === 'eq' && `${NUMBERS.key(x)}|${x.n}`, of: known_.filter(y => NUMBERS.key(y) === NUMBERS.key(x)).length, places: l.filter(r => r.kind === x.kind && r.series === (x.series || '') && r.n === x.n && !r.gone).map(r => r.range.cloneRange()) }); }
+      const nos = new Map(), gone_no = x => { const no = Math.random(); nos.set(far_key(`${NUMBERS.key(x)}|${x.n}`), no); return no; };
+      if (missing.length) { const l = NUMBERS.names(page_, facts); for (const x of missing) lost_.push({ no: gone_no(x), key: `${NUMBERS.key(x)}|${x.n}`, thing: thing_.get(x.el), body: body_(x), rest: x.rest, eq: x.kind === 'eq' && `${NUMBERS.key(x)}|${x.n}`, of: known_.filter(y => NUMBERS.key(y) === NUMBERS.key(x)).length, places: l.filter(r => r.kind === x.kind && r.series === (x.series || '') && r.n === x.n && !r.gone).map(r => r.range.cloneRange()) }); }
       if (to.size) NUMBERS.rename(page_, to, facts);
+      const again = [];
       fresh_();
       now_ = NUMBERS.items(page_, facts);
       for (const x of now_) {
-        if (known_.some(k => k.el === x.el)) continue;
-        let i = lost_.findIndex(l => l.rest && l.body === body_(x));
+        if (known_.some(k => k.el === x.el && NUMBERS.key(k) === NUMBERS.key(x))) continue;
+        // The picture or table says which one it is, or else the words of its caption, if only one had these words.
+        const o = lost_.some(l => l.thing) && thing_of(x), alike = lost_.filter(l => l.rest && l.body === body_(x));
+        let i = lost_.findIndex(l => o && l.thing === o && l.body.startsWith(x.kind));
+        if (i < 0 && alike.length === 1) i = lost_.indexOf(alike[0]);
         // An equation that was deleted and written anew in the same place.
         if (i < 0) i = lost_.findIndex(l => l.eq === `${NUMBERS.key(x)}|${x.n}` && l.of === now_.filter(y => NUMBERS.key(y) === NUMBERS.key(x)).length);
         if (i < 0) continue;
-        for (const g of lost_[i].places) { const n = g.startContainer; if (!n.isConnected) continue; const e = (n.nodeType === 3 ? n.parentElement : n).closest('p,li,h2,h3,h4,figcaption,td'); const m = e && NUMBERS.names(page_).find(r => r.el === e && !r.n && r.kind === x.kind && r.range.compareBoundaryPoints(Range.START_TO_START, g) === 0); if (m) put_name(m, x.n); }
+        for (const g of lost_[i].places) { const n = g.startContainer; if (!n.isConnected) continue; const e = (n.nodeType === 3 ? n.parentElement : n).closest('p,li,h2,h3,h4,figcaption,td'); const m = e && (fresh_(), NUMBERS.names(page_, facts)).find(r => r.el === e && !r.n && r.kind === x.kind && r.range.compareBoundaryPoints(Range.START_TO_START, g) === 0); if (m) lost_[i].key.startsWith(`${NUMBERS.key(x)}|`) ? put_name(m, x.n) : put_whole(m, x); }
+        if (x.kind !== 'eq') again.push([lost_[i].no, x]);
         lost_.splice(i, 1);
       }
       if (to.size) {
         dirty = true;
         save_soon();
         // A supplement tells the paper it belongs to, and the other way round.
-        if (doc.main || BESIDE) told_numbers(to);
+        if (doc.main || BESIDE) told_numbers(to, nos);
       }
+      if (BESIDE) for (const [no, x] of again) parent.Papers.found_again(no, whole_name(x));
+      // A figure that is new here can be one that the text has missed for longer.
+      if (now_.some(x => x.kind !== 'eq' && !known_.some(k => k.el === x.el && NUMBERS.key(k) === NUMBERS.key(x)))) { mend_soon(); if (BESIDE) parent.Papers.mend_soon(); }
     }
     fresh_();
     known_ = NUMBERS.items(page_, facts);
+    things_();
     tidy();
     marks_of();
   }
@@ -1750,6 +1769,113 @@ const Papers = (() => {
     }
     if (rows.some(([, b]) => b.classList.contains('can_'))) box.append(el('p', 'small tip_', 'Drag a section to move it among those of its level. Numbers of sections, figures and tables follow, also in the text.'));
   }
+  const whole_name = x => ref_text({ ...x, series: doc.main ? series_of(x) : x.series }).replace(' ', '\u00a0');
+  const put_whole = (m, x) => NUMBERS.put(NUMBERS.read(m.el), m.a, m.z, (typeof x === 'string' ? x : whole_name(x)) + (m.part || ''));
+  // The supplement gives its figures other numbers. Names of one that is gone show a question mark, and their places are kept for when it has a number again.
+  let away_ = [];
+  function rename_far(to, nos) {
+    const gone = [...to].filter(([, n]) => !n).map(([k]) => k);
+    if (gone.length) { const l = NUMBERS.names(page_, facts); for (const k of gone) { const places = l.filter(r => !r.gone && `${r.kind}|${r.series || ''}|${r.n}` === k).map(r => r.range.cloneRange()); if (places.length && nos?.has(k)) away_.push({ no: nos.get(k), id: doc.id, places }); } }
+    if (NUMBERS.rename(page_, to, facts)) touched();
+  }
+  function found_again(no, name) {
+    const i = away_.findIndex(x => x.no === no && x.id === doc.id);
+    if (i < 0) return;
+    fresh_();
+    let n = 0;
+    for (const g of away_[i].places) { const c = g.startContainer, e = c.isConnected && (c.nodeType === 3 ? c.parentElement : c).closest('p,li,h2,h3,h4,figcaption,td'), m = e && (fresh_(), NUMBERS.names(page_, facts)).find(r => r.el === e && !r.n && r.range.compareBoundaryPoints(Range.START_TO_START, g) === 0); if (m) { put_whole(m, name); fresh_(); n++; } }
+    away_.splice(i, 1);
+    if (n) { touched(); marks_of(); }
+  }
+  // ---- Names that lost their number some time ago. Earlier states of the paper say which number stood there, and the states of that time which figure this was: its picture, its table or its words.
+  // The old number alone says nothing, as figures get new numbers. What is not certain keeps its question mark.
+  const facts_in = root => root === page_ ? (fresh_(), facts) : undefined;
+  const bare_text = s => s.replace(/[\u200b\u2060]/g, '').replace(/\s+/g, ' ').trim();
+  function sights_(root = page_) {
+    const all = NUMBERS.items(root, facts_in(root));
+    return all.filter(x => x.kind !== 'eq' && x.n).map(x => { const o = thing_of(x, all, root); return { kind: x.kind, series: x.series || '', n: x.n, words: /^Describe the (figure|table)\.$/.test(bare_text(x.rest)) ? '' : bare_text(x.rest), sign: !o ? '' : o.matches('img') ? stored_(`src="${o.getAttribute('src')}"`) : bare_text(o.textContent) }; });
+  }
+  // A name is known by the words around it. The numbers among these can be others by now.
+  function spots_of(root) {
+    return NUMBERS.names(root, facts_in(root)).filter(r => !r.gone && r.kind !== 'eq').map(r => { const t = NUMBERS.read(r.el).text, flat = s => s.replace(/[\u200b\u2060]/g, '').replace(/\s+/g, ' ').replace(/\d+|\?/g, '#'), a = flat(t.slice(0, r.a)).slice(-50), z = flat(t.slice(r.z)).slice(0, 50); return { ...r, keys: [`${r.kind}<${a}>${z}`, a.length > 24 ? `${r.kind}<${a}` : '', z.length > 24 ? `${r.kind}>${z}` : ''] }; });
+  }
+  const only_ = l => l.length === 1 ? l[0] : null;
+  const one_of = (x, l) => { const s = l.filter(y => y.kind === x.kind), w = x.words && s.filter(y => y.words === x.words) || [], p = x.sign && s.filter(y => y.sign === x.sign) || []; if (w.length > 1 || !w.length) return only_(p.filter(y => !w.length || w.includes(y))); return p.length && !p.includes(w[0]) ? null : w[0]; };
+  const same_one = (x, y) => x.kind === y.kind && !!(x.words && x.words === y.words || x.sign && x.sign === y.sign);
+  const shots_ = new Map();
+  async function shots_of(id) {
+    const out = [];
+    for (const at of await invoke('versions', { id })) {
+      const k = `${id}|${at}`;
+      if (!shots_.has(k)) { try { const box = document.createElement('template').content.ownerDocument.createElement('div'); box.innerHTML = clean((await invoke('version_load', { id, at })).html); shots_.set(k, { at, sights: sights_(box), spots: spots_of(box).map(r => ({ kind: r.kind, series: r.series || '', n: r.n, keys: r.keys })) }); } catch { continue; } await new Promise(ok => setTimeout(ok)); }
+      out.push(shots_.get(k));
+    }
+    return out;
+  }
+  async function sights_in(id) { return beside_id === id && frame_()?.Papers?.sights ? frame_().Papers.sights() : sights_((await peek(id)).box); }
+  // For each name without a number: the figure it means, if all that is known says the same.
+  async function trace_() {
+    const lack = spots_of(page_).filter(r => !r.n), id = doc.id;
+    if (!lack.length) return [];
+    const mine = await shots_of(id), supps = [];
+    for (const s of doc.supp || []) try { supps.push({ shots: await shots_of(s), now: await sights_in(s) }); } catch {}
+    if (doc?.id !== id) return [];
+    const here = [...sights_().map(x => ({ ...x, own: true })), ...supps.flatMap(s => s.now.map(x => ({ ...x, series: x.series || 'S' })))], now_spots = spots_of(page_);
+    const which = (p, shot) => {
+      const own = shot.sights.filter(x => x.kind === p.kind && x.n === p.n && x.series === p.series);
+      if (own.length) return only_(own);
+      const is = x => x.kind === p.kind && x.n === p.n && (x.series || 'S') === p.series, hits = [];
+      for (const s of supps) {
+        // The states of the supplement before and after that of the paper must agree.
+        const i = s.shots.findIndex(x => x.at <= shot.at), was = i < 0 ? null : s.shots[i].sights, then = i > 0 ? s.shots[i - 1].sights : s.now;
+        const l = was?.filter(is) || [], m = then.filter(is);
+        if (l.length > 1) return null;
+        if (!l.length) { if (m.length) return null; continue; }
+        if (m.length ? !(m.length === 1 && same_one(l[0], m[0])) : i <= 0 || then.some(x => same_one(l[0], x))) return null;
+        hits.push(l[0]);
+      }
+      return only_(hits);
+    };
+    const out = [];
+    for (const r of lack) {
+      let first = null, found = null, sure = true;
+      for (const shot of mine) {
+        let p = null;
+        for (let k = 0; k < 3 && !p; k++) if (r.keys[k] && now_spots.filter(x => x.keys[k] === r.keys[k]).length === 1) p = only_(shot.spots.filter(x => x.keys[k] === r.keys[k]));
+        if (!p?.n) continue;
+        first ||= p;
+        const x = which(p, shot);
+        if (!x) continue;
+        if (!found) { if (first.n !== p.n || first.series !== p.series) { sure = false; break; } found = x; } else if (!same_one(found, x)) { sure = false; break; }
+      }
+      const to = sure && found && one_of(found, here);
+      if (to) out.push({ r, to });
+    }
+    return out;
+  }
+  let mend_at = 0, mending = false;
+  const mended_ = new Set();
+  function mend_soon() { clearTimeout(mend_at); if (!WEB) mend_at = setTimeout(mend_, 1500); }
+  async function mend_() {
+    if (mending || !doc || loose_ || final_ || doc.shared || composing) return;
+    mending = true;
+    try {
+      const id = doc.id, l = (await trace_()).filter(x => !mended_.has(`${id}|${x.r.keys[0]}`));
+      if (doc?.id !== id || final_ || composing || !l.length) return;
+      mark(true);
+      let n = 0;
+      for (const { r, to } of l.reverse()) {
+        if (!r.el.isConnected) continue;
+        const m = spots_of(page_).find(x => x.el === r.el && !x.n && x.a === r.a && x.keys[0] === r.keys[0]);
+        if (!m) continue;
+        mended_.add(`${id}|${r.keys[0]}`);
+        (to.series || '') === (m.series || '') || doc.main && (to.series || 'S') === m.series ? put_name(m, to.n) : put_whole(m, to);
+        n++;
+      }
+      fresh_();
+      if (n) { touched(); marks_of(); say(n === 1 ? 'A reference has its number again.' : `${n} references have their numbers again.`); }
+    } catch { /* an earlier state cannot be read: the question marks stay, and can be pressed */ } finally { mending = false; }
+  }
   function put_name(m, n) { const r = document.createRange(), t = NUMBERS.read(m.el); const i = t.text.indexOf('?', m.a); if (i < 0) return; const g = NUMBERS.range(t, i, i + 1); r.setStart(g.startContainer, g.startOffset); g.deleteContents(); r.insertNode(document.createTextNode(String(n))); m.el.normalize(); }
   // The names in the text have a quiet color, and lead to the figure.
   let colored_ = [], coloring_ = 0;
@@ -1785,11 +1911,14 @@ const Papers = (() => {
     if (!r) return;
     // A name that lost its number can be given one again.
     if (!r.n) {
-      const at = pointed_(e), l = known_.filter(x => x.kind === r.kind && x.n && (x.series || '') === r.series);
-      return put_go(e, l.length ? 'Choose the number…' : 'This number is missing', l.length ? () => menu(at, 'Refer to', l.map((x, i) => [String(i), ref_text(x), short_rest(x)]), '', i => {
-        if (!r.el.isConnected) return;
+      const at = pointed_(e), own = known_.filter(x => x.kind === r.kind && x.n), id = x => `${series_of(x)}|${x.n}`, far = (await supp_items()).filter(x => x.kind === r.kind && !own.some(y => id(y) === id(x)));
+      // Those of the same series come first, then the others.
+      const mine = x => (x.series || '') === (r.series || '') || doc.main && series_of(x) === r.series, all = [...own, ...far], a = all.filter(mine), z = all.filter(x => !mine(x)), l = [...a, ...z];
+      return put_go(e, l.length ? 'Choose the number…' : 'This number is missing', l.length ? () => menu(at, 'Refer to', [...a.map((x, i) => [String(i), ref_text(x), short_rest(x)]), ...(a.length && z.length ? [null] : []), ...z.map((x, i) => [String(i + a.length), ref_text(x), short_rest(x)])], '', i => {
+        const m = r.el.isConnected && (fresh_(), NUMBERS.names(page_, facts)).find(x => x.el === r.el && !x.n && x.a === r.a);
+        if (!m) return;
         mark(true);
-        put_name(r, l[+i].n);
+        mine(l[+i]) ? put_name(m, l[+i].n) : put_whole(m, l[+i]);
         touched();
         renumber();
       }) : null);
@@ -1888,13 +2017,15 @@ const Papers = (() => {
     menu($('p-insert'), 'Refer to', kinds.map(([k, one, many]) => [k, `${one}…`, `${of(k).length} ${of(k).length === 1 ? one.toLowerCase() : many}`]), '', k => setTimeout(which, 0, k));
   }
   // ---- Which series a figure or table belongs to: the paper's own, Extended Data, the supplement, or one with a name of the person's own.
+  // The figure or table of a number that Scholia made, or of a caption whose number is written in its text, as in files from Word.
+  const captioned_ = e => known_.find(x => x.own === e || !x.own && x.el === e && x.kind !== 'eq');
   function series_menu(from, kind, num, pick) {
-    const first = doc.main ? 'S' : '', now_ = num ? num.dataset.series ?? known_.find(x => x.own === num)?.series ?? first : null;
+    const it = num && captioned_(num), first = doc.main ? 'S' : '', now_ = num ? (num.dataset.series ?? it?.series) || first : null;
     const own = [...own_words()].filter(([, k]) => k === kind).map(([w]) => w);
     // Each kind is shown with the name that the next one would get.
-    const line = s => { const n = known_.filter(x => x.kind === kind && x.own !== num && (doc.main ? series_of(x) === s : (x.series || '') === s)).length; return label_(kind, n + 1, s).replace(/\s*[|.:]?\s*$/, ''); };
+    const line = s => { const n = known_.filter(x => x.kind === kind && (!it || x !== it) && (doc.main ? series_of(x) === s : (x.series || '') === s)).length; return label_(kind, n + 1, s).replace(/\s*[|.:]?\s*$/, ''); };
     const name = s => ({ '': 'Main text', E: 'Extended Data', S: 'Supplementary' })[s] || s;
-    menu(from, kind === 'tab' ? 'Kind of table' : 'Kind of figure', [...[...new Set([first, 'E', 'S'])].map(s => ['=' + s, name(s), line(s)]), ...own.map(s => ['=' + s, s, line(s)]), null, ['+', 'Another name…', kind === 'tab' ? 'Such as Appendix Table' : 'Such as Scheme or Appendix Fig.'], ...(num && may_move(item_at(num)) ? [['>', 'Move to the supplement', 'The text follows with its new number']] : []), ...(num ? order_entry(known_.find(x => x.own === num)) : [])], now_ === null ? '' : '=' + now_, k => k === 'order_' ? setTimeout(in_order, 0, known_.find(x => x.own === num)) : k === '>' ? setTimeout(to_supp, 0, num) : k === '+' ? setTimeout(own_name, 0, kind, pick) : setTimeout(pick, 0, k.slice(1)));
+    menu(from, kind === 'tab' ? 'Kind of table' : 'Kind of figure', [...[...new Set([first, 'E', 'S'])].map(s => ['=' + s, name(s), line(s)]), ...own.map(s => ['=' + s, s, line(s)]), null, ['+', 'Another name…', kind === 'tab' ? 'Such as Appendix Table' : 'Such as Scheme or Appendix Fig.'], ...(num && may_move(item_at(num)) ? [['>', 'Move to the supplement', 'The text follows with its new number']] : []), ...(num ? order_entry(it) : [])], now_ === null ? '' : '=' + now_, k => k === 'order_' ? setTimeout(in_order, 0, captioned_(num)) : k === '>' ? setTimeout(to_supp, 0, num) : k === '+' ? setTimeout(own_name, 0, kind, pick) : setTimeout(pick, 0, k.slice(1)));
   }
   function own_name(kind, pick) {
     const d = $('seried'), i = $('y-name'), read = () => i.value.replace(/\s+/g, ' ').replace(/\s*\d+\s*[.:|]?$/, '').trim();
@@ -1925,33 +2056,55 @@ const Papers = (() => {
   }
   // While a figure changes its name, the places in the text that name it hold a sign. The next one of a list, as in "Figs. 3 and 4", gets a name of its own.
   const HOLD = '\uE001';
-  function hold_names(is) {
+  function hold_names(is, root = page_, of = facts, sign = HOLD) {
     const by = new Map();
-    for (const r of NUMBERS.names(page_, facts)) if (!r.gone) by.set(r.el, [...(by.get(r.el) || []), r]);
+    for (const r of NUMBERS.names(root, of)) if (!r.gone) by.set(r.el, [...(by.get(r.el) || []), r]);
+    let n = 0;
     for (const [e, l] of by) {
       l.sort((a, b) => a.a - b.a);
       const hit = l.map(is), next = (i, j) => l[j] && l[j].word === l[i].word && l[j].a - l[i].z < 8 && !/fig|tab|eq/i.test(NUMBERS.read(e).text.slice(l[j].a, l[j].from));
       if (!hit.includes(true)) continue;
+      n++;
       for (let i = l.length - 1; i >= 0; i--) {
-        if (hit[i]) NUMBERS.put(NUMBERS.read(e), l[i].a, l[i].z, HOLD + l[i].part);
+        if (hit[i]) NUMBERS.put(NUMBERS.read(e), l[i].a, l[i].z, sign + l[i].part);
         else if (i && hit[i - 1] && next(i - 1, i)) { const t = NUMBERS.read(e).text.slice(l[i].a, l[i].z); NUMBERS.put(NUMBERS.read(e), l[i].a, l[i].z, `${l[i].word.replace(/s(\.?)$/i, '$1')}\u00a0${t}`); }
       }
     }
+    return n;
   }
-  function give_names(t) {
-    const w = document.createTreeWalker(page_, NodeFilter.SHOW_TEXT);
-    for (let n; (n = w.nextNode());) if (n.data.includes(HOLD)) n.data = n.data.replaceAll(HOLD, t);
+  function give_names(t, root = page_, sign = HOLD) {
+    const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n; (n = w.nextNode());) if (n.data.includes(sign)) n.data = n.data.replaceAll(sign, t);
+  }
+  // A press on a number that is written in the text of a caption.
+  function typed_label(e) {
+    const c = e.target.closest?.('p,h2,h3,h4,figcaption'), x = c && !final_ && e.detail === 1 && getSelection().isCollapsed && captioned_(c);
+    if (!x || x.own || !x.to || c.closest('del')) return false;
+    const r = NUMBERS.range(NUMBERS.read(c), 0, x.to), on = [...r.getClientRects()].map(in_window).find(q => e.clientX >= q.left && e.clientX <= q.right && e.clientY >= q.top && e.clientY <= q.bottom);
+    if (!on) return false;
+    const at = { getBoundingClientRect: () => in_window(r.getBoundingClientRect()), closest: () => null, focus: () => page_.focus({ preventScroll: true }), dataset: {} };
+    series_menu(at, x.kind, c, s => change_series(c, s));
+    return true;
   }
   // A figure moves to another series. The places in the text that name it follow.
   function change_series(num, s) {
-    const x = known_.find(x => x.own === num);
+    const x = captioned_(num);
+    if (x && !x.own && (x.series || (doc.main ? 'S' : '')) === s) return;
     mark(true);
+    const far = x?.n && (doc.main || BESIDE) ? { kind: x.kind, series: series_of(x), n: x.n } : null;
     if (x) hold_names(r => r.kind === x.kind && r.n === x.n && own_item(r) === x);
-    num.dataset.series = s;
-    num.textContent = '';
+    if (far) told_kind(far);
+    if (x && !x.own) {
+      // Only the name changes. What stands after the number, and the look of it all, stay.
+      const was = NUMBERS.read(num).text, a = was.length - was.trimStart().length;
+      NUMBERS.put(NUMBERS.read(num), a, x.to, label_(x.kind, 0, s).replace(/\s*[|.:]?\s*$/, ''));
+      if (NUMBERS.custom(s)) own_words();
+      fresh_();
+    } else { num.dataset.series = s; num.textContent = ''; }
     renumber();
-    const y = known_.find(x => x.own === num);
+    const y = captioned_(num);
     give_names(y ? ref_text(y).replace(' ', '\u00a0') : '?');
+    if (far) told_kind(null, y ? ref_text({ ...y, series: series_of(y) }).replace(' ', '\u00a0') : '?');
     touched();
     renumber();
   }
@@ -1973,15 +2126,37 @@ const Papers = (() => {
   async function in_supp(r) { for (const id of doc.supp || []) if ((await items_of(id)).some(x => x.kind === r.kind && x.n === r.n && series_of(x) === series_of(r))) return id; return null; }
   // New numbers in a supplement also change the text of the paper, whether that is open or not.
   let moved_ = [];
-  function told_numbers(to) {
-    const far = new Map([...to].map(([k, n]) => [k.replace(/^(\w+)\|S?\|/, '$1|S|'), n]));
-    if (BESIDE) parent.Papers.rename(far); else moved_.push(far);
+  const far_key = k => k.replace(/^(\w+)\|S?\|/, '$1|S|');
+  function told_numbers(to, nos) {
+    const far = new Map([...to].map(([k, n]) => [far_key(k), n]));
+    if (BESIDE) parent.Papers.rename(far, nos); else moved_.push(far);
+  }
+  // A figure of the supplement gets another kind. Its names in the paper are held while the numbers change, and then get the new one.
+  const told_kind = (x, name) => { const f = (root, of) => x ? hold_names(r => r.kind === x.kind && r.n === x.n && r.series === x.series, root, of) : (give_names(name, root), 0); if (BESIDE) parent.Papers.kind_of(x, name); else moved_.push(f); };
+  // Undo in a supplement takes the names in the paper back too.
+  function told_back(was, now_) {
+    const l = [];
+    for (const x of was) { const same = now_.filter(y => x.rest && y.kind === x.kind && y.rest === x.rest); if (x.n && x.kind !== 'eq' && same.length === 1 && (same[0].n !== x.n || series_of(same[0]) !== series_of(x))) l.push({ kind: x.kind, series: series_of(x), n: x.n, name: ref_text({ ...same[0], series: series_of(same[0]) }).replace(' ', '\u00a0') }); }
+    if (!l.length) return;
+    if (BESIDE) parent.Papers.names_back(l); else moved_.push(root => back_names(l, root));
+  }
+  function back_names(l, root, of) {
+    let n = 0;
+    const sign = i => String.fromCharCode(0xE010 + i);
+    l.forEach((x, i) => { n += hold_names(r => r.kind === x.kind && r.n === x.n && r.series === x.series, root, of, sign(i)); if (root === page_) fresh_(); else root.innerHTML = root.innerHTML; });
+    l.forEach((x, i) => give_names(x.name, root, sign(i)));
+    return n;
+  }
+  function names_back(l) { mark(true); if (back_names(l, page_, facts)) { fresh_(); touched(); marks_of(); } else past.pop(); }
+  function kind_of(x, name) {
+    if (x) { mark(true); hold_names(r => r.kind === x.kind && r.n === x.n && r.series === x.series); fresh_(); }
+    else { give_names(name); fresh_(); touched(); marks_of(); }
   }
   async function pass_on() {
     if (!moved_.length) return;
     const l = moved_, id = doc.main;
     moved_ = [];
-    try { const { d, box } = await peek(id); let n = 0; for (const to of l) n += NUMBERS.rename(box, to); if (n) { d.html = box.innerHTML; d.changed = now(); await put_paper(d); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
+    try { const { d, box } = await peek(id); let n = 0; for (const to of l) { const k = typeof to === 'function' ? to(box) : NUMBERS.rename(box, to); n += k; box.innerHTML = box.innerHTML; } if (n) { d.html = box.innerHTML; d.changed = now(); await put_paper(d); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
   }
   async function bind_(id) {
     if (id === doc.id) return;
@@ -2024,14 +2199,18 @@ const Papers = (() => {
   }
   // ---- A figure or table moves to the supplement. The text of the paper names it by its number there.
   // The blocks that belong to an item: a figure with its caption, or a caption and the picture or table beside it.
-  function set_of_(x) {
-    const f = x.el.closest('figure');
-    if (f) return [f];
-    let c = x.el; while (c.parentElement && c.parentElement !== page_) c = c.parentElement;
-    const is = e => e && !known_.some(y => y !== x && e.contains(y.el)) && (x.kind === 'tab' ? e.matches('table') || e.querySelector('table') : e.querySelector('img')), a = c.previousElementSibling, b = c.nextElementSibling, l = x.kind === 'tab' ? [b, a] : [a, b], o = l.find(is);
-    return is(c) ? [c] : o ? (o === a ? [o, c] : [c, o]) : null;
+  function set_of_(x, all = known_, root = page_) {
+    const f = x.el.closest('figure'), what = x.kind === 'tab' ? 'table' : 'img';
+    // A caption can stand in a box of its own, with the table or picture beside it.
+    if (f && (f.querySelector(what) || f.parentElement !== root)) return [f];
+    let c = x.el; while (c.parentElement && c.parentElement !== root) c = c.parentElement;
+    const is = e => e && !all.some(y => y !== x && e.contains(y.el)) && (e.matches(what) || e.querySelector(what)), a = c.previousElementSibling, b = c.nextElementSibling, l = x.kind === 'tab' ? [b, a] : [a, b], o = l.find(is);
+    return is(c) ? [c] : o ? (o === a ? [o, c] : [c, o]) : f ? [f] : null;
   }
-  const item_at = e => known_.find(x => x.kind !== 'eq' && set_of_(x)?.some(b => b.contains(e)));
+  // The picture or table of each caption, so that a new caption for it is known as the old one's.
+  const thing_ = new WeakMap(), thing_of = (x, all, root) => x.kind === 'eq' ? null : set_of_(x, all, root)?.map(b => b.matches('img,table') ? b : b.querySelector(x.kind === 'tab' ? 'table' : 'img')).find(Boolean) || null;
+  const things_ = () => { for (const x of known_) { const o = thing_of(x); if (o) thing_.set(x.el, o); } };
+  const item_at = e => known_.find(x => x.kind !== 'eq' && set_of_(x)?.some(b => b.contains(e)) && !!NUMBERS.caption(x.el));
   const may_move = x => !!x && !!x.n && !BESIDE && !WEB && !loose_ && !final_ && !doc.main && !doc.shared && !!set_of_(x);
   async function new_supp() {
     const id = crypto.randomUUID();
@@ -3027,6 +3206,61 @@ const Papers = (() => {
     else { const x = document.createRange(); x.selectNodeContents(t); x.collapse(!back); s.collapse(x.startContainer, x.startOffset); }
     return true;
   }
+  // ---- A page break. WebKit joins the paragraphs on both sides when one is deleted, and the text below it takes its look along.
+  const words_in = r => { const c = r.cloneContents(); return !!c.textContent.replace(/[\u200b\u2060\s]/g, '') || !!c.querySelector('img,.eq,.cite,table'); };
+  // The page break that is selected, when nothing else is.
+  function break_on() {
+    const s = getSelection();
+    if (!s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode)) return null;
+    const r = s.getRangeAt(0), on = [...page_.querySelectorAll('.brk')].filter(q => r.intersectsNode(q));
+    if (on.length !== 1) return null;
+    const q = on[0], a = r.cloneRange(), z = r.cloneRange();
+    if (q.contains(r.startContainer) || q.contains(r.endContainer)) { if (q.contains(r.startContainer) && q.contains(r.endContainer)) return q; return null; }
+    a.setEndBefore(q); z.setStartAfter(q);
+    return a.comparePoint(q.parentNode, [...q.parentNode.childNodes].indexOf(q)) || words_in(a) || words_in(z) ? null : q;
+  }
+  // The page break right before or after the caret, with nothing between them but the end of a paragraph.
+  function break_by(back) {
+    const s = getSelection();
+    if (!s.rangeCount || !s.isCollapsed || !page_.contains(s.anchorNode)) return null;
+    const at = s.getRangeAt(0), b = para_(s.anchorNode), all = [...page_.querySelectorAll('.brk')].filter(q => q.getClientRects().length);
+    const side = q => at.comparePoint(q.parentNode, [...q.parentNode.childNodes].indexOf(q)) < 0;
+    const q = back ? all.findLast(side) : all.find(q => !side(q));
+    if (!q || !b) return null;
+    const r = at.cloneRange();
+    back ? r.setStartAfter(q) : r.setEndBefore(q);
+    if (words_in(r)) return null;
+    if (b.contains(q)) return q;
+    let t = back ? b.previousElementSibling : b.nextElementSibling;
+    while (t && !t.getClientRects().length) t = back ? t.previousElementSibling : t.nextElementSibling;
+    return t?.contains(q) ? q : null;
+  }
+  // Only the break goes. The text on both sides stays as it is, and so does the caret.
+  function drop_break(q, back) {
+    const s = getSelection(), on = !s.isCollapsed, p = para_(q), r = document.createRange();
+    const beside = before => { const b = before ? p.previousElementSibling : p.nextElementSibling; r.selectNodeContents(b || p); r.collapse(!before); s.collapse(r.startContainer, r.startOffset); };
+    if (q.closest('del')) {
+      // It is marked as deleted already. The caret goes over it, as it does over deleted letters.
+      r.selectNodeContents(p);
+      back ? r.setEndBefore(q.closest('del')) : r.setStartAfter(q.closest('del'));
+      if (!words_in(r)) return beside(back);
+      r.collapse(!back);
+      return s.collapse(r.startContainer, r.startOffset);
+    }
+    if (doc.track && !q.closest(`${held_('ins')},[data-new]${mineTag('')}`)) { r.selectNode(q); strike_(r); if (on) beside(false); return; }
+    const hold = q.parentNode;
+    q.remove();
+    for (let e = hold; e && e !== p && !e.textContent && !e.firstElementChild;) { const up = e.parentNode; e.remove(); e = up; }
+    r.selectNodeContents(p);
+    if (!words_in(r) && p.matches('p') && p.parentNode === page_ && page_.children.length > 1) {
+      // The paragraph that held only the break goes with it.
+      if (on || p.contains(s.anchorNode)) beside(!p.nextElementSibling);
+      p.remove();
+    } else if (!p.textContent && !p.querySelector('br')) { p.append(el('br')); s.collapse(p, 0); }
+  }
+  const choose_one = i => { page_.focus({ preventScroll: true }); const r = document.createRange(); r.selectNode(i); const s = getSelection(); s.removeAllRanges(); s.addRange(r); caret = r.cloneRange(); };
+  const break_at = e => { const q = e.target.closest?.('#p-page .brk'); return q && !final_ && page_.isContentEditable ? q : null; };
+  page_.addEventListener('mousedown', e => { const q = !e.shiftKey && e.button !== 1 && break_at(e); if (q) { e.preventDefault(); choose_one(q); } });
   page_.addEventListener('beforeinput', e => {
     lax_();
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
@@ -3050,6 +3284,7 @@ const Papers = (() => {
       }
     }
     if (!e.isComposing && !composing) {
+      if (/^delete/.test(e.inputType)) { const back = !/Forward/.test(e.inputType), q = break_on() || /^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && break_by(back); if (q) { e.preventDefault(); drop_break(q, back); return touched(); } }
       if (/^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && by_eq_(!/Forward/.test(e.inputType))) { e.preventDefault(); return touched(); }
       if (!doc.track && /^delete/.test(e.inputType)) { const w = whole_(); if (w) { e.preventDefault(); if (w === 'ready') exec_('delete'); return touched(); } }
       else if (!doc.track && !doc.pen && /^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && whole_()) { e.preventDefault(); if (!getSelection().isCollapsed) exec_('delete'); exec_(e.inputType, false, e.data ?? undefined); return; }
@@ -3902,6 +4137,8 @@ const Papers = (() => {
       if (a > f) { first ||= [n, f]; last = [n, a]; }
     }
     if (!first) return [all, b];
+    const cut = first[0].parentElement.closest('.brk');
+    if (cut) { q.selectNode(cut); return [q, b]; }
     q.setStart(...first); q.setEnd(...last);
     return [q, b];
   }
@@ -3930,7 +4167,7 @@ const Papers = (() => {
     addEventListener('mousemove', go); addEventListener('mouseup', end); addEventListener('blur', end); addEventListener('mousedown', end, true); box.addEventListener('scroll', reach, { passive: true });
   });
   page_.addEventListener('pointermove', e => { if (!e.buttons) page_.classList.toggle('margin_', beside_line(e)); });
-  PRESS.steady(page_, { skip: e => beside_line(e) || !!pic_(e) });
+  PRESS.steady(page_, { skip: e => beside_line(e) || !!pic_(e) || !e.shiftKey && !!break_at(e) });
   // ---- The format of one piece of text for another.
   let brush_ = null, brushing = 0;
   const DRESS = 'b,strong,i,em,u,s,strike,sup,sub,font,span.rev,span.face_,span[data-rpr]:not(.raw,.cite,.eq,.num,.remark)', SORT_ = 'p,h1,h2,h3,h4';
@@ -4128,7 +4365,7 @@ const Papers = (() => {
     $(id).onchange = () => { const v = Math.max(1, Math.min(most, Math.round(+$(id).value) || 1)); $(id).value = v; table_do(k, v); };
     $(id).onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); $(id).onchange(); } };
   }
-  $('t-more').onclick = () => { const keep_ = at_; menu($('t-more'), '', [['above', 'Insert a row above'], ['below', 'Insert a row below'], ['left', 'Insert a column to the left'], ['right', 'Insert a column to the right'], null, ['lines-all', 'All borders'], ['lines-three', 'Three lines', 'As journals ask for'], ['lines-none', 'No borders'], null, ['even', 'Columns of equal width'], ['full', 'As wide as the text'], ['fit', 'Fit to the words'], ...(may_move(item_at(at_)) ? [null, ['supp', 'Move to the supplement', 'The text follows with its new number']] : []), ...order_entry(item_at(at_)), null, ['row-', 'Delete this row'], ['col-', 'Delete this column'], ['all', 'Delete the table']], '', k => { at_ = keep_; k === 'supp' ? setTimeout(to_supp, 0, keep_) : k === 'order_' ? setTimeout(in_order, 0, item_at(keep_)) : table_do(k); }); };
+  $('t-more').onclick = () => { const keep_ = at_; menu($('t-more'), '', [['above', 'Insert a row above'], ['below', 'Insert a row below'], ['left', 'Insert a column to the left'], ['right', 'Insert a column to the right'], null, ['lines-all', 'All borders'], ['lines-three', 'Three lines', 'As journals ask for'], ['lines-none', 'No borders'], null, ['even', 'Columns of equal width'], ['full', 'As wide as the text'], ['fit', 'Fit to the words'], ...name_entry(at_), ...(may_move(item_at(at_)) ? [['supp', 'Move to the supplement', 'The text follows with its new number']] : []), ...order_entry(item_at(at_)), null, ['row-', 'Delete this row'], ['col-', 'Delete this column'], ['all', 'Delete the table']], '', k => { at_ = keep_; /_$/.test(k) && k !== 'order_' ? setTimeout(name_do, 0, k, keep_, $('t-more')) : k === 'supp' ? setTimeout(to_supp, 0, keep_) : k === 'order_' ? setTimeout(in_order, 0, item_at(keep_)) : table_do(k); }); };
   $('p-scroll').addEventListener('scroll', () => { $('p-go').hidden = true; if (!$('t-bar').hidden) table_bar(); }, { passive: true });
   // ---- Sizes and lines of a table. The widths are parts of the table and stand in <col>, so that every row has the same edges.
   const parts_ = t => {
@@ -5386,27 +5623,42 @@ const Papers = (() => {
   // ---- A picture that is in the paper already, such as one that was pasted, gets a number and a caption. It stays as it is.
   const top_ = e => { while (e.parentElement && e.parentElement !== page_) e = e.parentElement; return e; };
   const below_ = i => { const b = top_(i).nextElementSibling; return !i.closest('figure') && b?.matches('p') && b.textContent.trim() && !b.querySelector('img,.brk,.eq.wide') && !NUMBERS.caption(b) ? b : null; };
-  const may_name = i => !final_ && !i.closest('td,th,li,del') && !item_at(i);
+  const may_name = i => !final_ && !i.closest('li,del') && (i.matches('table') || !i.closest('td,th')) && !item_at(i);
+  // The line above a table can be its caption already, only without a number.
+  const above_ = t => { const b = top_(t).previousElementSibling; return !t.closest('figure') && b?.matches('p') && b.textContent.trim() && b.textContent.length < 400 && !b.querySelector('img,.brk,.eq.wide') && !NUMBERS.caption(b) ? b : null; };
+  const cap_line = i => i.matches('table') ? above_(i) : below_(i);
+  function name_entry(e) {
+    const i = e?.closest('table') || e, x = i && item_at(i), l = i && !x && may_name(i) && cap_line(i);
+    if (!i || final_) return [];
+    if (x) return [null, ['kind_', 'Change the kind…', 'Extended Data, Supplementary and others']];
+    return may_name(i) ? [null, ['name_', 'Add a number and a caption'], ...(l ? [['line_', i.matches('table') ? 'Number it with the line above' : 'Number it with the line below', l.textContent.replace(/\s+/g, ' ').trim().slice(0, 42)]] : [])] : [];
+  }
+  function name_do(k, e, at) {
+    const i = e?.closest('table') || e;
+    if (!i?.isConnected) return;
+    if (k === 'kind_') { const x = item_at(i), n = x && (x.own || x.el); return n && series_menu(at, x.kind, n, s => change_series(n, s)); }
+    name_pic(i, k === 'line_' ? cap_line(i) : undefined);
+  }
   function name_pic(i, line) {
     mark(true);
-    const f = i.closest('figure'), s = getSelection(), own = f?.querySelector('figcaption'), by = e => { if (!doc.track) return e; const n = fresh('ins'); n.append(e); return n; };
+    const tab = i.matches('table'), f = i.closest('figure'), s = getSelection(), own = f?.querySelector('figcaption'), by = e => { if (!doc.track) return e; const n = fresh('ins'); n.append(e); return n; };
     let words, c;
     if (f) {
       const t = document.createElement('template');
-      t.innerHTML = caption('figure', 'Describe the figure.');
+      t.innerHTML = caption(tab ? 'table' : 'figure', tab ? 'Describe the table.' : 'Describe the figure.');
       const n = t.content.firstElementChild;
       if (own) { own.prepend(by(n.firstElementChild)); c = own; }
-      else { f.append(n); c = n; words = n.lastChild; if (doc.track) n.append(by(n.firstElementChild), by(words)); }
+      else { tab ? f.prepend(n) : f.append(n); c = n; words = n.lastChild; if (doc.track) n.append(by(n.firstElementChild), by(words)); }
     } else {
       // As the other captions of this paper are made: a line of text below the picture.
-      const like = known_.find(x => x.kind === 'fig' && x.form && x.el.matches('p'))?.el, b = el('b', '', label_('fig', 0, doc.main ? 'S' : ''));
+      const like = known_.find(x => x.kind === (tab ? 'tab' : 'fig') && x.form && x.el.matches('p'))?.el, b = el('b', '', label_(tab ? 'tab' : 'fig', 0, doc.main ? 'S' : ''));
       c = line || el('p', 'caption');
       if (line) { const e = by(b); line.prepend(e); }
       else {
         if (like) for (const a of ['style', 'class', 'data-ppr']) like.hasAttribute(a) ? c.setAttribute(a, like.getAttribute(a)) : c.removeAttribute(a);
-        words = document.createTextNode('Describe the figure.');
+        words = document.createTextNode(tab ? 'Describe the table.' : 'Describe the figure.');
         c.append(by(b), by(words));
-        top_(i).after(c);
+        tab ? top_(i).before(c) : top_(i).after(c);
       }
     }
     touched();
@@ -5415,19 +5667,20 @@ const Papers = (() => {
     caret = s.getRangeAt(0).cloneRange();
     c.scrollIntoView({ block: 'nearest' });
   }
-  const choose_pic = i => { page_.focus({ preventScroll: true }); const r = document.createRange(); r.selectNode(i); const s = getSelection(); s.removeAllRanges(); s.addRange(r); caret = r.cloneRange(); };
+  const choose_pic = choose_one;
   page_.addEventListener('contextmenu', e => {
+    const q = break_at(e);
+    if (q) { e.preventDefault(); choose_one(q); menu(pointed_(e), '', [['gone', 'Delete']], '', () => setTimeout(() => { if (!q.isConnected) return; choose_one(q); mark(true); drop_break(q, false); touched(); })); return; }
     const i = pic_(e);
     if (!i) return;
     e.preventDefault();
     choose_pic(i);
     const at = pointed_(e);
-    menu(at, '', [['swap', WEB ? 'Replace the picture…' : 'Replace with a file…', 'Number, caption and width stay'], ...(WEB ? [] : [['drawn', 'Replace with your own figure…', 'One from Write & Draw']]), ...(i.dataset.figure && !WEB ? [['draw', 'Edit the drawing']] : []), ...(may_name(i) ? [null, ['name_', 'Add a number and a caption'], ...(below_(i) ? [['line_', 'Number it with the line below', below_(i).textContent.replace(/\s+/g, ' ').trim().slice(0, 42)]] : [])] : []), ...(may_move(item_at(i)) ? [['supp', 'Move to the supplement', 'The text follows with its new number']] : []), ...order_entry(item_at(i)), null, ['copy_', 'Copy'], ['gone', 'Delete']], '', k => setTimeout(() => {
+    menu(at, '', [['swap', WEB ? 'Replace the picture…' : 'Replace with a file…', 'Number, caption and width stay'], ...(WEB ? [] : [['drawn', 'Replace with your own figure…', 'One from Write & Draw']]), ...(i.dataset.figure && !WEB ? [['draw', 'Edit the drawing']] : []), ...name_entry(i), ...(may_move(item_at(i)) ? [['supp', 'Move to the supplement', 'The text follows with its new number']] : []), ...order_entry(item_at(i)), null, ['copy_', 'Copy'], ['gone', 'Delete']], '', k => setTimeout(() => {
       if (k === 'swap') return swap_pick(i);
       if (k === 'drawn') return swap_drawn(i, at);
       if (k === 'supp') return to_supp(i);
-      if (k === 'name_') return name_pic(i);
-      if (k === 'line_') return name_pic(i, below_(i));
+      if (k === 'kind_' || k === 'name_' || k === 'line_') return name_do(k, i, at);
       if (k === 'order_') return in_order(item_at(i));
       if (k === 'draw') return Figures.open(i.dataset.figure);
       choose_pic(i);
@@ -5449,7 +5702,7 @@ const Papers = (() => {
   $('p-undo').onclick = () => step(past, ahead);
   $('p-redo').onclick = () => step(ahead, past);
   document.querySelectorAll('#p-tabs [data-side]').forEach(b => b.onclick = () => { side = b.dataset.side; low_open(); panel(); });
-  page_.onclick = e => { const q = e.target.closest('.eq'), no = e.target.closest('.num'), ci = e.target.closest('.cite'); if (ci && !final_ && !ci.closest('del') && ci.dataset.keys && getSelection().isCollapsed) cited_menu(ci); else if (q) { if (!final_ && !q.closest('del')) equation(q); } else if (no && !final_) series_menu(no, no.dataset.kind === 'table' ? 'tab' : 'fig', no, s => change_series(no, s)); else lead(e); const a = e.target.closest('a[href]'); if (a && (e.metaKey || e.ctrlKey)) invoke('open_link', { url: a.href }); if (a) e.preventDefault(); };
+  page_.onclick = e => { const q = e.target.closest('.eq'), no = e.target.closest('.num'), ci = e.target.closest('.cite'); if (ci && !final_ && !ci.closest('del') && ci.dataset.keys && getSelection().isCollapsed) cited_menu(ci); else if (q) { if (!final_ && !q.closest('del')) equation(q); } else if (no && !final_) series_menu(no, no.dataset.kind === 'table' ? 'tab' : 'fig', no, s => change_series(no, s)); else if (!typed_label(e)) lead(e); const a = e.target.closest('a[href]'); if (a && (e.metaKey || e.ctrlKey)) invoke('open_link', { url: a.href }); if (a) e.preventDefault(); };
   addEventListener('blur', () => save());
   if (BESIDE) document.documentElement.classList.add('beside');
   $('p-low').append(icon('tuck'));
@@ -5490,7 +5743,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { receive: receive_, found: found_, to_supp, refine_again: work_again, wording: { passage: passage_, answer: answer_, paint: progress_ }, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: to => { if (NUMBERS.rename(page_, to, facts)) touched(); }, close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { kind_of, names_back, receive: receive_, found: found_, to_supp, refine_again: work_again, wording: { passage: passage_, answer: answer_, paint: progress_ }, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: rename_far, found_again, mend_soon, sights: () => sights_(), close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

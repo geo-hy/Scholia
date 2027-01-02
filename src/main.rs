@@ -1206,6 +1206,12 @@ fn versions(h: AppHandle, id: String) -> Res<Vec<u64>> {
     papers::versions(&h.state::<App>().dir, &id)
 }
 
+/// An earlier state as it is, to look something up in it.
+#[tauri::command(async)]
+fn version_load(h: AppHandle, id: String, at: u64) -> Res<Value> {
+    papers::version(&h.state::<App>().dir, &id, at)
+}
+
 #[tauri::command(async)]
 fn version_back(h: AppHandle, id: String, at: u64) -> Res<()> {
     papers::back(&h.state::<App>().dir, &id, at)
@@ -1639,7 +1645,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, carry, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, draft_files, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, carry, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_load, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, draft_files, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]

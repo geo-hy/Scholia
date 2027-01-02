@@ -1360,7 +1360,8 @@ function draw() {
   MailRefine.look();
   learn();
   const signedIn = view.accounts.length > 0, form = !signedIn || adding;
-  const part = form ? 'sign-in' : note ? 'write' : open ? 'reader' : page === 'papers' && Papers.doc ? 'paper' : page === 'calendar' ? 'cal' : 'list';
+  // In the frame of a supplement there is only the paper. Until it is read, nothing is shown, as otherwise the form for a mailbox stood there for a moment.
+  const part = BESIDE_ID ? (Papers.doc ? 'paper' : '') : form ? 'sign-in' : note ? 'write' : open ? 'reader' : page === 'papers' && Papers.doc ? 'paper' : page === 'calendar' ? 'cal' : 'list';
   $('nav').hidden = !signedIn;
   for (const p of ['sign-in', 'write', 'reader', 'paper', 'cal', 'list']) $(p).hidden = p !== part;
   $('in-no').hidden = !signedIn && !joining;

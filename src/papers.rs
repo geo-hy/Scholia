@@ -95,10 +95,14 @@ pub fn keep(dir: &Path, id: &str, always: bool) -> Res<()> {
     Ok(())
 }
 
+pub fn version(dir: &Path, id: &str, at: u64) -> Res<Value> {
+    let raw = std::fs::read(shelf(dir, id)?.join(format!("{at}.json"))).map_err(|e| format!("This version could not be opened: {e}"))?;
+    serde_json::from_slice(&raw).map_err(|e| format!("This version is damaged: {e}"))
+}
+
 /// Goes back to an earlier state. The present one is kept as well.
 pub fn back(dir: &Path, id: &str, at: u64) -> Res<()> {
-    let raw = std::fs::read(shelf(dir, id)?.join(format!("{at}.json"))).map_err(|e| format!("This version could not be opened: {e}"))?;
-    let mut old: Value = serde_json::from_slice(&raw).map_err(|e| format!("This version is damaged: {e}"))?;
+    let mut old = version(dir, id, at)?;
     keep(dir, id, true)?;
     let sort = if path(dir, "papers", id)?.exists() { "papers" } else { "drawings" };
     let now = load(dir, sort, id)?;

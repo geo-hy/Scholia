@@ -1771,4 +1771,10 @@ Add a number and a caption ⇒ 添加编号和图注
 Number it with the line below ⇒ 用下面一行作图注并编号
 Tools ⇒ 工具
 The first line of a list stays at its level. ⇒ 列表的第一行不能再降一级。
+Change the kind… ⇒ 更改类别…
+Extended Data, Supplementary and others ⇒ 扩展数据、补充材料等
+Number it with the line above ⇒ 用上面一行作表注并编号
+Describe the table. ⇒ 说明这张表。
+A reference has its number again. ⇒ 1 处引用已接回编号。
+{} references have their numbers again. ⇒ {} 处引用已接回编号。
 `;
