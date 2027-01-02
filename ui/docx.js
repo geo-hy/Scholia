@@ -64,6 +64,8 @@ const DOCX = (() => {
   const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', svg: 'image/svg+xml', bmp: 'image/bmp', webp: 'image/webp' };
 
   // ---- Equations. Word has its own notation; the page uses MathML.
+  // The color of a piece of an equation. Black is that of the text, and is not said.
+  const tint = r => { const p = [...r.children].find(c => c.tagName === 'w:rPr'), c = (val(kid(p, 'color')) || '').toUpperCase(); return /^[\dA-F]{6}$/.test(c) && c !== '000000' ? `#${c}` : ''; };
   function toMath(o) {
     const all = e => e ? [...e.children].map(one).join('') : '', part = (e, n) => `<mrow>${all(kid(e, n))}</mrow>`;
     const chr = (e, n, d) => { const c = kid(kid(e, e.localName + 'Pr'), n); return c ? c.getAttributeNS(M, 'val') || c.getAttribute('m:val') || '' : d; };
@@ -71,7 +73,8 @@ const DOCX = (() => {
       switch (e.localName) {
         case 'r': {
           const s = [...e.children].filter(c => c.localName === 't').map(c => c.textContent).join('');
-          return (s.match(/\d+(\.\d+)?|\p{L}\p{M}*|\s+|[^\d\p{L}\s]/gu) || []).map(t => /^\d/.test(t) ? `<mn>${t}</mn>` : /^\p{L}/u.test(t) ? `<mi>${esc(t)}</mi>` : /^\s/.test(t) ? '<mspace width="0.25em"/>' : `<mo>${esc(t)}</mo>`).join('');
+          const c = tint(e), on = x => c && x ? `<mstyle mathcolor="${c}">${x}</mstyle>` : x;
+          return on((s.match(/\d+(\.\d+)?|\p{L}\p{M}*|\s+|[^\d\p{L}\s]/gu) || []).map(t => /^\d/.test(t) ? `<mn>${t}</mn>` : /^\p{L}/u.test(t) ? `<mi>${esc(t)}</mi>` : /^\s/.test(t) ? '<mspace width="0.25em"/>' : `<mo>${esc(t)}</mo>`).join(''));
         }
         case 'f': return `<mfrac>${part(e, 'num')}${part(e, 'den')}</mfrac>`;
         case 'sSup': return `<msup>${part(e, 'e')}${part(e, 'sup')}</msup>`;
@@ -157,7 +160,7 @@ const DOCX = (() => {
   function toWord(math) {
     // Bold and the other alphabets stay what they are.
     const LOOK = { bold: '<m:sty m:val="b"/>', 'bold-italic': '<m:sty m:val="bi"/>', 'double-struck': '<m:scr m:val="double-struck"/><m:sty m:val="p"/>', script: '<m:scr m:val="script"/><m:sty m:val="p"/>', fraktur: '<m:scr m:val="fraktur"/><m:sty m:val="p"/>', 'sans-serif': '<m:scr m:val="sans-serif"/><m:sty m:val="p"/>', monospace: '<m:scr m:val="monospace"/><m:sty m:val="p"/>' };
-    const run = (s, plain, e) => s ? `<m:r>${LOOK[e?.getAttribute('mathvariant')] ? `<m:rPr>${LOOK[e.getAttribute('mathvariant')]}</m:rPr>` : plain ? '<m:rPr><m:sty m:val="p"/></m:rPr>' : ''}<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr><m:t xml:space="preserve">${esc(s)}</m:t></m:r>` : '';
+    const run = (s, plain, e) => s ? `<m:r>${LOOK[e?.getAttribute('mathvariant')] ? `<m:rPr>${LOOK[e.getAttribute('mathvariant')]}</m:rPr>` : plain ? '<m:rPr><m:sty m:val="p"/></m:rPr>' : ''}<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/>${dye ? `<w:color w:val="${dye}"/>` : ''}</w:rPr><m:t xml:space="preserve">${esc(s)}</m:t></m:r>` : '';
     const big = e => e?.localName === 'mo' && BIG.includes(e.textContent.trim()) && e.textContent.trim();
     const w = (n, s) => `<m:${n}>${s}</m:${n}>`;
     function row(list) {
@@ -173,7 +176,14 @@ const DOCX = (() => {
       }
       return out;
     }
+    let dye = '';
+    // A color holds for all that is in the piece. The name of a color becomes its number.
     function one(e) {
+      const c = e.getAttribute('mathcolor'), was = dye;
+      if (c) { const x = document.createElement('canvas').getContext('2d'); x.fillStyle = '#000000'; x.fillStyle = c; dye = /^#[\da-f]{6}$/i.test(x.fillStyle) && x.fillStyle !== '#000000' ? x.fillStyle.slice(1).toUpperCase() : ''; }
+      try { return piece(e); } finally { dye = was; }
+    }
+    function piece(e) {
       const c = [...e.children], t = e.textContent.trim();
       switch (e.localName) {
         case 'mi': return run(t, t.length > 1 || e.getAttribute('mathvariant') === 'normal', e);
@@ -213,7 +223,12 @@ const DOCX = (() => {
   const SPACE = '\u0001';
   function toTex(o) {
     const at = (e, n, d) => { const c = kid(kid(e, e.localName + 'Pr'), n); return c ? c.getAttributeNS(M, 'val') || c.getAttribute('m:val') || '' : d; };
-    const all = (e, up) => e ? [...e.children].map(c => one(c, up)).join('') : '', clean = s => s.replaceAll(SPACE, ' ').trim();
+    // Neighbours of one color share it.
+    const all = (e, up) => {
+      let out = '', on = '';
+      for (const c of e?.children || []) { const s = one(c, up), k = c.localName === 'r' && s.trim() ? tint(c) : ''; if (k !== on) { if (on) out += '}'; if (k) out += `{\\color{${k}}`; on = k; } out += s; }
+      return out + (on ? '}' : '');
+    }, clean = s => s.replaceAll(SPACE, ' ').trim();
     const g = (e, n, up) => `{${all(kid(e, n), up).trim()}}`;
     // What an index stands on, and the index itself: braces only where they are needed.
     const base = (e, n = 'e') => { const s = clean(all(kid(e, n))); return /^([A-Za-z]|[\d.]+|\\[A-Za-z]+|\\[A-Za-z]+\{[^{}]*\})$/.test(s) || (kid(e, n)?.children.length === 1 && kid(e, n).firstElementChild.localName === 'd') ? s : `{${s}}`; };

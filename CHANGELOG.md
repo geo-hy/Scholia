@@ -2,6 +2,22 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-02, version 0.36.0: Drawing: gradients, arrowheads, the right button, and slides that look as in PowerPoint
+
+- Slides from PowerPoint keep their gradients, their transparency, the shading of cubes and cylinders, curved lines, dotted lines, swoosh arrows, double arrows, turned groups and SmartArt.
+- Shapes can have a gradient: downward, upward, to the side, across, or from the middle.
+- Arrows, thin and big, can have a head at the end, at the start, at both ends, or none.
+- The right button opens a menu on a shape: cut, copy, paste, duplicate, edit the text, change the picture, bring forward, send backward, group, and copy the look of one shape to others.
+- The options on the right are small pictures, as in PowerPoint. Fill, line and text each have one button that shows the color, or says No fill or No line, and opens the colors, with those of the figure.
+- While you write in a shape, the text color changes only the selected words.
+- More shapes: triangle, diamond, hexagon, star, plus, swoosh arrow and others. Lines can be curved, dashed or dotted, and the text of a shape can stand at its top, middle or foot.
+- Formulas in figures understand \color, \cancel, \boldsymbol, \ce and more. Colors in formulas are kept in Word files.
+- A figure was listed twice after going back from it. It was only shown twice, and is now shown once.
+- The bend of big arrows can be set by pulling the yellow dot or by number.
+- The arrow keys move a shape by one point, and by ten with Shift. One undo takes back the whole move.
+- Undoing a list brings back the alignment of the text too.
+- The sidebar shows the last three files of every kind: papers, figures and files to read.
+
 ## 2027-01-02, version 0.35.2: Drawing: shapes without a border or a fill
 
 - Beside the colors of fill and line stands a crossed square. Press it for a shape with no fill or no border.

@@ -14,7 +14,7 @@ main{position:relative}
 #fg-side{flex:none;width:236px;overflow:auto;border-left:1px solid var(--line);padding:4px 16px 20px}
 .fg-part{padding:14px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:8px}.fg-part:last-child{border:0}.fg-part h3{margin:0;font-size:13px;font-weight:600}
 .fg-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.fg-roles{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.fg-b{min-height:30px;min-width:32px;padding:3px 8px;border:1px solid var(--line-strong);border-radius:7px;background:#fff;font-size:13px;display:inline-flex;align-items:center;justify-content:center}.fg-b:hover{box-shadow:0 0 0 2px var(--line)}.fg-b[aria-pressed=true]{box-shadow:0 0 0 2px var(--accent)}
+.fg-b{min-height:30px;min-width:30px;padding:3px 4px;border:1px solid var(--line-strong);border-radius:7px;background:#fff;font-size:13px;display:inline-flex;align-items:center;justify-content:center}.fg-b:hover{box-shadow:0 0 0 2px var(--line)}.fg-b[aria-pressed=true]{box-shadow:0 0 0 2px var(--accent)}
 .fg-b.drop{gap:6px;padding-right:22px;background:#fff url("chevron.svg") right 8px center/9px no-repeat}
 .fg-num{width:96px;font-size:12.5px;font-weight:400;gap:3px}.fg-num input{height:30px;padding:0 8px;font-size:13px}.fg-part select{appearance:none;-webkit-appearance:none;height:32px;border:1px solid var(--line-strong);border-radius:7px;background:#fff url("chevron.svg") right 9px center/10px no-repeat;color:var(--ink);font:inherit;font-size:13px;padding:0 24px 0 9px;max-width:100%}
 .fg-color{width:auto;flex-direction:row;align-items:center;font-size:12.5px;font-weight:400;gap:5px;margin-right:4px}.fg-color input{width:26px;height:26px;padding:2px;border-radius:6px}
@@ -29,5 +29,12 @@ main{position:relative}
 .folder-head>.plain+.soft:not(.dots){margin-right:10px}.fg-from .end{margin-top:12px}
 #p-open-tabs .tab_ svg{width:14px;height:14px;margin-right:6px;vertical-align:-2px;fill:none;stroke:currentColor;stroke-width:1.6}
 .fg-foot .small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fg-none{display:inline-flex;align-items:center;gap:4px;margin-right:2px}.fg-none .fg-color{margin:0}.fg-none button{width:26px;height:26px;padding:0;border:1px solid #CFCAC0;border-radius:6px;background:linear-gradient(to top right,#fff calc(50% - 1px),#C0504D calc(50% - 1px) calc(50% + 1px),#fff calc(50% + 1px)) center/18px 18px no-repeat #fff;cursor:pointer}.fg-none button[aria-pressed=true]{box-shadow:0 0 0 2px #4B5D63}
-.fg-color.blank input::-webkit-color-swatch{background:linear-gradient(to top right,#fff calc(50% - 1px),#C0504D calc(50% - 1px) calc(50% + 1px),#fff calc(50% + 1px))!important}
+.fg-row{gap:4px}.fg-color{position:relative;margin:0;flex:1 1 0;max-width:72px;min-width:0}
+.fg-color button{width:100%;padding:5px 4px 4px;border:1px solid var(--line-strong);border-radius:7px;background:#fff;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:12px;color:var(--ink);cursor:pointer}.fg-color button:hover{box-shadow:0 0 0 2px var(--line)}
+.fg-color button i{width:26px;height:6px;border-radius:2px;box-shadow:inset 0 0 0 1px #00000026}.fg-color.blank button i{background:linear-gradient(to top right,#fff calc(50% - 1px),#C0504D calc(50% - 1px) calc(50% + 1px),#fff calc(50% + 1px))}
+.fg-color button.mere svg{display:none}.fg-color button.mere i{height:12px}
+.fg-color input[type=color]{position:absolute;left:8px;bottom:2px;width:20px;height:4px;padding:0;opacity:0;pointer-events:none}
+#menu .fg-dyes{display:grid;grid-template-columns:repeat(8,22px);gap:4px;padding:2px 12px 8px}#menu .fg-dyes button{width:22px;height:22px;min-height:0;padding:0;border:0;border-radius:5px;box-shadow:inset 0 0 0 1px #00000026}#menu .fg-dyes button:hover{transform:scale(1.12)}#menu .fg-dyes button[aria-checked=true]{outline:2px solid var(--accent);outline-offset:1px}#menu .fg-dyes button::after,#menu .fg-dyes button::before{content:none}
+#menu .icon[width="40"]{width:40px;height:20px}#menu kbd{margin-left:auto;padding-left:24px;border:0;background:none;color:var(--muted);font:inherit;font-size:12px}
+.fg-b.drop span{font-size:12.5px}#fg-bar button svg+span{margin-left:5px}#fig{container-type:inline-size}@container (max-width:1280px){#fg-bar button svg+span{display:none}}
+#menu .dye.bare{background:linear-gradient(to top right,#fff calc(50% - 1px),#C0504D calc(50% - 1px) calc(50% + 1px),#fff calc(50% + 1px));box-shadow:inset 0 0 0 1px #00000026}

@@ -238,9 +238,10 @@ pub fn svg_pdf(svg: &str) -> Res<Vec<u8>> {
         f.load_system_fonts();
         std::sync::Arc::new(f)
     });
-    let set = usvg::Options { fontdb: fonts.clone(), ..Default::default() };
+    // Both in points. With a page that is scaled, svg2pdf puts the changes of color in the wrong place.
+    let set = usvg::Options { fontdb: fonts.clone(), dpi: 72.0, ..Default::default() };
     let tree = usvg::Tree::from_str(svg, &set).map_err(|e| format!("The figure could not be read: {e}"))?;
-    svg2pdf::to_pdf(&tree, Default::default(), svg2pdf::PageOptions { dpi: 96.0 }).map_err(|e| format!("The PDF could not be made: {e}"))
+    svg2pdf::to_pdf(&tree, Default::default(), svg2pdf::PageOptions { dpi: 72.0 }).map_err(|e| format!("The PDF could not be made: {e}"))
 }
 
 /// Deletes a removed paper for good.

@@ -1877,4 +1877,57 @@ No fill ⇒ 无填充
 No line ⇒ 无边框
 Bend, mm ⇒ 弯曲程度（毫米）
 Make the bend rounder or sharper ⇒ 调整拐弯的圆滑程度
+More shapes ⇒ 更多形状
+Triangle ⇒ 三角形
+Right triangle ⇒ 直角三角形
+Diamond ⇒ 菱形
+Parallelogram ⇒ 平行四边形
+Trapezoid ⇒ 梯形
+Pentagon ⇒ 五边形
+Hexagon ⇒ 六边形
+Octagon ⇒ 八边形
+Plus ⇒ 十字形
+Star ⇒ 五角星
+Chevron ⇒ V 形箭头
+Arrow block ⇒ 五边形箭头
+Swoosh arrow ⇒ 弧形渐宽箭头
+Curved line ⇒ 曲线
+Bring forward ⇒ 上移一层
+Send backward ⇒ 下移一层
+Cut ⇒ 剪切
+Paste ⇒ 粘贴
+Change the picture… ⇒ 更换图片…
+Edit the text ⇒ 编辑文字
+Copy the look ⇒ 复制样式
+Use the copied look ⇒ 粘贴样式
+Select all ⇒ 全选
+More colors… ⇒ 其他颜色…
+In this figure ⇒ 本图已用颜色
+No arrowhead ⇒ 无箭头
+At the end ⇒ 末端箭头
+At the start ⇒ 起始箭头
+At both ends ⇒ 双向箭头
+Gradient ⇒ 渐变
+One color ⇒ 单色
+Downward ⇒ 向下
+Upward ⇒ 向上
+To the right ⇒ 向右
+Across ⇒ 斜向
+From the middle ⇒ 从中心向外
+Text in the middle ⇒ 文字居中（上下）
+Text at the bottom ⇒ 文字靠下
+Solid or dashed ⇒ 实线或虚线
+Solid ⇒ 实线
+Dotted ⇒ 点线
+Dash and dot ⇒ 点划线
+Sides ⇒ 立体面
+All in one color ⇒ 各面同色
+Shaded ⇒ 明暗区分
+Place ⇒ 位置
+From the left, mm ⇒ 距左边（毫米）
+From the top, mm ⇒ 距顶边（毫米）
+First color ⇒ 起始色
+Last color ⇒ 结束色
+Change a drawing as on a slide ⇒ 像幻灯片一样改图
+Press a shape with the right button to copy it, group it, put it in front or copy its look. Colors, gradients and arrowheads are on the right. ⇒ 右键点一个图形，可以复制、组合、调整层次或复制样式。颜色、渐变和箭头在右侧。
 `;

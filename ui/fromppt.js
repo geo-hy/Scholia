@@ -31,7 +31,8 @@ const FROMPPT = (() => {
   const NAMED = { black: '#000000', white: '#FFFFFF', red: '#FF0000', green: '#008000', blue: '#0000FF', yellow: '#FFFF00', gray: '#808080', grey: '#808080', orange: '#FFA500' };
   const OFFICE = { dk1: '#000000', lt1: '#FFFFFF', dk2: '#44546A', lt2: '#E7E6E6', accent1: '#4472C4', accent2: '#ED7D31', accent3: '#A5A5A5', accent4: '#FFC000', accent5: '#5B9BD5', accent6: '#70AD47', hlink: '#0563C1', folHlink: '#954F72' };
   // The color inside e. own is the color a style takes from its shape.
-  function color(e, T, own) {
+  // With clear, what one sees through a color is left to the caller.
+  function color(e, T, own, clear) {
     const c = e && [...e.children].find(c => /Clr$/.test(c.localName));
     if (!c) return null;
     const v = val(c), n = T.map[v] || v;
@@ -43,10 +44,28 @@ const FROMPPT = (() => {
       if (m.localName === 'lumMod' || m.localName === 'lumOff') { const q = hsl(x); q[2] = Math.max(0, Math.min(1, m.localName === 'lumMod' ? q[2] * k : q[2] + k)); x = back(q); }
       else if (m.localName === 'shade') x = x.map(a => gam(lin(a) * k));
       else if (m.localName === 'tint') x = x.map(a => gam(lin(a) * k + 1 - k));
-      // There is no glass here, so a clear color is mixed with the white of the page.
-      else if (m.localName === 'alpha') x = x.map(a => a * k + 1 - k);
+      // A line or a letter is not clear here, so its color is mixed with the white of the page.
+      else if (m.localName === 'alpha' && !clear) x = x.map(a => a * k + 1 - k);
     }
     return hex(x);
+  }
+  const seen = e => { const c = e && [...e.children].find(c => /Clr$/.test(c.localName)); return kids(c, 'alpha').reduce((n, m) => n * num(m, 'val', 100000) / 100000, 1); };
+  // The filling of a shape: { c, fade, grad }. grad has its colors, each with a place from 0 to 1, and its two ends in the box of the shape: from and to,
+  // or the middle and a point of the rim. Or null when nothing is said.
+  function filling(e, T, w, h) {
+    const s = kid(e, 'solidFill'), g = kid(e, 'gradFill');
+    if (s) { const a = seen(s); return a < .005 ? { c: 'none' } : { c: color(s, T, null, true), ...(a < .995 ? { fade: Math.round((1 - a) * 100) } : {}) }; }
+    if (!g) { const c = paint(e, T); return c && { c }; }
+    const stops = kids(kid(g, 'gsLst'), 'gs').map(x => { const a = seen(x); return [num(x, 'pos') / 100000, color(x, T, null, true) || '#FFFFFF', ...(a < .995 ? [+a.toFixed(2)] : [])]; }).sort((a, b) => a[0] - b[0]);
+    if (!stops.length) return { c: '#FFFFFF' };
+    const c = hex([0, 1, 2].map(i => stops.reduce((n, x) => n + rgb(x[1])[i], 0) / stops.length)), path = kid(g, 'path');
+    if (stops.length === 1) return { c };
+    if (path) {
+      const f = kid(path, 'fillToRect'), v = n => num(f, n) / 100000, x = (v('l') + 1 - v('r')) / 2, y = (v('t') + 1 - v('b')) / 2, far = Math.max(...[[0, 0], [1, 0], [0, 1], [1, 1]].map(([a, b]) => Math.hypot((a - x) * w, (b - y) * h)));
+      return { c, grad: { s: stops, p: [x, y, x, y - far / h], round: true } };
+    }
+    const a = num(kid(g, 'lin'), 'ang') / 60000 * Math.PI / 180, l = (Math.abs(w * Math.cos(a)) + Math.abs(h * Math.sin(a))) / 2, [u, z] = [l * Math.cos(a) / w, l * Math.sin(a) / h];
+    return { c, grad: { s: stops, p: [.5 - u, .5 - z, .5 + u, .5 + z] }, still: val(g, 'rotWithShape') === '0' };
   }
   // 'none', a color, or null when nothing is said.
   function paint(e, T, own) {
@@ -133,8 +152,11 @@ const FROMPPT = (() => {
       case 'plus': { const x = X(a('adj1', 25000)), y = Y(a('adj1', 25000)); return { path: poly([x, 0], [1 - x, 0], [1 - x, y], [1, y], [1, 1 - y], [1 - x, 1 - y], [1 - x, 1], [x, 1], [x, 1 - y], [0, 1 - y], [0, y], [x, y]) }; }
       case 'chevron': { const x = Math.min(1, X(a('adj1', 50000))); return { path: poly([0, 0], [1 - x, 0], [1, .5], [1 - x, 1], [0, 1], [x, .5]) }; }
       case 'homePlate': { const x = Math.min(1, X(a('adj1', 50000))); return { path: poly([0, 0], [1 - x, 0], [1, .5], [1 - x, 1], [0, 1]) }; }
-      case 'leftRightArrow': { const x = Math.min(.5, X(a('adj2', 50000))), y = (1 - a('adj1', 50000) / 100000) / 2; return { path: poly([0, .5], [x, 0], [x, y], [1 - x, y], [1 - x, 0], [1, .5], [1 - x, 1], [1 - x, 1 - y], [x, 1 - y], [x, 1]) }; }
-      case 'upDownArrow': { const y = Math.min(.5, Y(a('adj2', 50000))), x = (1 - a('adj1', 50000) / 100000) / 2; return { path: poly([.5, 0], [1, y], [1 - x, y], [1 - x, 1 - y], [1, 1 - y], [.5, 1], [0, 1 - y], [x, 1 - y], [x, y], [0, y]) }; }
+      case 'swooshArrow': {
+        const k = Math.tan(Math.PI / 28), e = m / 8, q = Math.max(1, Math.min(75000, a('adj1', 25000))) / 100000 * h, xB = w - a('adj2', 16667) / 100000 * m, yF = e + q, xF = xB + q * k, yE = yF + e, P = (x, y) => [x / w, y / h];
+        const bend = (s, c, z) => ['C', ...P(s[0] + (c[0] - s[0]) * 2 / 3, s[1] + (c[1] - s[1]) * 2 / 3), ...P(z[0] + (c[0] - z[0]) * 2 / 3, z[1] + (c[1] - z[1]) * 2 / 3), ...P(...z)];
+        return { path: [['M', 0, 1], bend([0, h], [w / 6, h / 3], [xB, e]), ['L', ...P(xB - e * k, 0)], ['L', ...P(w, yE / 2 - h / 20)], ['L', ...P(xF + e * k, yE)], ['L', ...P(xF, yF)], bend([xF, yF], [w / 4, yF + h / 12], [0, h]), ['Z']] };
+      }
       case 'star5': return { path: poly(...Array.from({ length: 10 }, (_, i) => { const t = (i * 36 - 90) * Math.PI / 180, k = i % 2 ? .382 : 1; return [.5 + .5257 * k * Math.cos(t), .5528 + .5528 * k * Math.sin(t)]; })) };
     }
     return null;
@@ -192,8 +214,8 @@ const FROMPPT = (() => {
   }
 
   // ---- One slide, or what was copied
-  const KIND = { rect: 'rect', flowChartProcess: 'rect', flowChartAlternateProcess: 'round', flowChartTerminator: 'round', roundRect: 'round', round2SameRect: 'round', cube: 'cube', can: 'can', flowChartMagneticDisk: 'can', flowChartMagneticDrum: 'can', ellipse: 'ellipse', flowChartConnector: 'ellipse', rightArrow: 'arrow', leftArrow: 'arrow', upArrow: 'arrow', downArrow: 'arrow', rightBrace: 'brace', leftBrace: 'brace' };
-  const TURN = { downArrow: 1, leftArrow: 2, upArrow: 3, leftBrace: 2 };
+  const KIND = { rect: 'rect', flowChartProcess: 'rect', flowChartAlternateProcess: 'round', flowChartTerminator: 'round', roundRect: 'round', round2SameRect: 'round', cube: 'cube', can: 'can', flowChartMagneticDisk: 'can', flowChartMagneticDrum: 'can', ellipse: 'ellipse', flowChartConnector: 'ellipse', rightArrow: 'arrow', leftArrow: 'arrow', upArrow: 'arrow', downArrow: 'arrow', leftRightArrow: 'arrow', upDownArrow: 'arrow', bentArrow: 'arrow', rightBrace: 'brace', leftBrace: 'brace' };
+  const TURN = { downArrow: 1, upDownArrow: 1, leftArrow: 2, upArrow: 3, leftBrace: 2 };
   // Among copied shapes the words are one step deeper.
   const told = x => kid(x, 'txBody') || kid(x, 'txSp', 'txBody');
   const LEVEL = ['lvl1pPr', 'lvl2pPr', 'lvl3pPr', 'lvl4pPr', 'lvl5pPr', 'lvl6pPr', 'lvl7pPr', 'lvl8pPr', 'lvl9pPr'];
@@ -277,36 +299,46 @@ const FROMPPT = (() => {
     }
     const stroke = (x, pr) => {
       const ln = kid(pr, 'ln'), ref = kid(x, 'style', 'lnRef'), i = num(ref, 'idx'), said = paint(ln, T), c = said || (i > 0 ? color(ref, T) || '#000000' : 'none'), w = num(ln, 'w', i > 0 ? lines[i - 1] || 9525 : 9525);
-      return { c, w: Math.max(.5, Math.round(w / 12700 * k * 4) / 4), dash: !['solid', null].includes(val(kid(ln, 'prstDash'))), ln };
+      return { c, w: Math.max(.5, Math.round(w / 12700 * k * 4) / 4), dash: (v => !v || v === 'solid' ? false : /^(sysDot|dot|sysDash)$/.test(v) ? 'dot' : /Dot/.test(v) ? 'mix' : true)(val(kid(ln, 'prstDash'))), ln };
     };
 
-    async function walk(tree, f, sx, sy, g, mx = false, my = false) {
+    async function walk(tree, f, sx, sy, g, mx = false, my = false, lie = 0, G = null) {
       for (let x of tree.children) {
-        if (x.localName === 'AlternateContent') { const c = kid(x, 'Choice') || kid(x, 'Fallback'); if (c) await walk(c, f, sx, sy, g, mx, my); continue; }
+        if (x.localName === 'AlternateContent') { const c = kid(x, 'Choice') || kid(x, 'Fallback'); if (c) await walk(c, f, sx, sy, g, mx, my, lie, G); continue; }
         const nv = x.children[0], c = kid(nv, 'cNvPr');
         if (/^(1|true)$/.test(val(c, 'hidden') || '')) continue;
         if (x.localName === 'grpSp') {
           const t = kid(x, 'grpSpPr', 'xfrm'), [o, e, co, ce] = ['off', 'ext', 'chOff', 'chExt'].map(n => kid(t, n));
           const ax = o && num(ce, 'cx') ? num(e, 'cx') / num(ce, 'cx') : 1, ay = o && num(ce, 'cy') ? num(e, 'cy') / num(ce, 'cy') : 1;
-          if (num(t, 'rot')) note('A turned group stands upright here');
           // In a flipped group everything stands on the other side, and is flipped itself.
           const on = k => /^(1|true)$/.test(val(t, k) || ''), gx = on('flipH'), gy = on('flipV'), side = (v, a, b, flip) => flip ? 2 * num(o, a) + num(e, b) - v : v;
-          await walk(x, o ? (X, Y) => f(side(num(o, 'x') + (X - num(co, 'x')) * ax, 'x', 'cx', gx), side(num(o, 'y') + (Y - num(co, 'y')) * ay, 'y', 'cy', gy)) : f, sx * ax, sy * ay, g || uid(), mx !== gx, my !== gy);
+          // A group that stands at an angle turns around its middle, after the flip.
+          const r = num(t, 'rot') / 60000, rad = r * Math.PI / 180, mid = o && [num(o, 'x') + num(e, 'cx') / 2, num(o, 'y') + num(e, 'cy') / 2], odd = Math.round(r / 90) % 2 !== 0;
+          const go = o ? (X, Y) => { const u = side(num(o, 'x') + (X - num(co, 'x')) * ax, 'x', 'cx', gx) - mid[0], v = side(num(o, 'y') + (Y - num(co, 'y')) * ay, 'y', 'cy', gy) - mid[1]; return f(mid[0] + u * Math.cos(rad) - v * Math.sin(rad), mid[1] + u * Math.sin(rad) + v * Math.cos(rad)); } : f;
+          // Shapes that take the filling of their group share one filling over all of it.
+          const gp = kid(x, 'grpSpPr'), F_ = filling(gp, T, num(ce, 'cx') || 1, num(ce, 'cy') || 1), G_ = kid(gp, 'grpFill') ? G : F_ && { ...F_, at: (u, v) => go(num(co, 'x') + u * num(ce, 'cx'), num(co, 'y') + v * num(ce, 'cy')).map(n => n * K) };
+          await walk(x, go, sx * (odd ? ay : ax), sy * (odd ? ax : ay), g || uid(), mx !== gx, my !== gy, lie + (mx !== my ? -1 : 1) * r, G_);
           continue;
         }
-        if (x.localName === 'graphicFrame') { const u = val(kid(x, 'graphic', 'graphicData'), 'uri') || ''; note(/table/.test(u) ? 'A table was left out' : /chart/.test(u) ? 'A chart was left out' : /diagram/.test(u) ? 'A SmartArt was left out. Convert it to shapes in PowerPoint first' : 'An object was left out'); continue; }
+        if (x.localName === 'graphicFrame') {
+          const u = val(kid(x, 'graphic', 'graphicData'), 'uri') || '', t = kid(x, 'xfrm');
+          // PowerPoint keeps a SmartArt as shapes too, in a part that the data of the SmartArt names.
+          if (/diagram/.test(u) && t) {
+            const data = rels.get(relId([...kid(x, 'graphic', 'graphicData').children].find(e => e.localName === 'relIds'), 'dm'))?.to, ext = data && [...P.read(data).getElementsByTagName('*')].find(e => e.localName === 'dataModelExt'), to = rels.get(ext && val(ext, 'relId'))?.to, tree = to && P.all.has(to) && kid(P.read(to), 'spTree');
+            if (tree) { const o = kid(t, 'off'); await walk(tree, (X, Y) => f(num(o, 'x') + X, num(o, 'y') + Y), sx, sy, g || uid(), mx, my, lie); continue; }
+          }
+          note(/table/.test(u) ? 'A table was left out' : /chart/.test(u) ? 'A chart was left out' : /diagram/.test(u) ? 'A SmartArt was left out. Convert it to shapes in PowerPoint first' : 'An object was left out'); continue; }
         if (!['sp', 'cxnSp', 'pic'].includes(x.localName)) continue;
         const up = behind(x), pr = kid(x, 'spPr'), t = [pr, ...up.map(u => kid(u, 'spPr'))].map(p => kid(p, 'xfrm')).find(Boolean);
         if (!t) continue;
-        const off = kid(t, 'off'), ext = kid(t, 'ext'), [w0, h0] = [num(ext, 'cx'), num(ext, 'cy')], rot = ((num(t, 'rot') / 60000 * (mx !== my ? -1 : 1)) % 360 + 360) % 360, q = Math.round(rot / 90) % 4, flat = q % 2 === 1;
+        const off = kid(t, 'off'), ext = kid(t, 'ext'), [w0, h0] = [num(ext, 'cx'), num(ext, 'cy')], rot = ((lie + num(t, 'rot') / 60000 * (mx !== my ? -1 : 1)) % 360 + 360) % 360, q = Math.round(rot / 90) % 4, flat = q % 2 === 1;
         const mid = f(num(off, 'x') + w0 / 2, num(off, 'y') + h0 / 2).map(v => v * K), W = (flat ? h0 : w0) * sx * K, H = (flat ? w0 : h0) * sy * K, fh = /^(1|true)$/.test(val(t, 'flipH') || '') !== mx, fv = /^(1|true)$/.test(val(t, 'flipV') || '') !== my;
         const skew = Math.min(Math.abs(rot - q * 90), 360 - Math.abs(rot - q * 90)) > .5, box = { x: mid[0] - W / 2, y: mid[1] - H / 2, w: W, h: H }, prst = val(kid(pr, 'prstGeom'), 'prst'), id = uid(), sid = val(c, 'id'), lean = ((rot - q * 90) % 360 + 360) % 360;
         if (x.localName === 'cxnSp' || prst === 'line' || /Connector\d/.test(prst || '')) {
           const [w, h] = flat ? [H, W] : [W, H], r = rot * Math.PI / 180, turn = (u, v) => { u *= fh ? -1 : 1; v *= fv ? -1 : 1; return [u * Math.cos(r) - v * Math.sin(r), u * Math.sin(r) + v * Math.cos(r)]; };
           const pt = (u, v) => { const [a, b] = turn(u * w / 2, v * h / 2); return { x: mid[0] + a, y: mid[1] + b }; }, a = pt(-1, -1), b = pt(1, 1), s = stroke(x, pr), n = parseInt((prst || '').match(/\d$/)?.[0] || 1), bent = /bent|curved/i.test(prst || '');
           const head = n => { const e = kid(s.ln, n); return !!e && (val(e, 'type') || 'none') !== 'none'; }, side = ([u, v]) => Math.abs(u) > Math.abs(v) ? u > 0 ? 'e' : 'w' : v > 0 ? 's' : 'n', opp = { e: 'w', w: 'e', n: 's', s: 'n' };
-          const o = { id, t: 'line', role: 'link', kind: bent ? 'elbow' : 'straight', a, b };
-          if (/curved/i.test(prst || '')) note('A curved line has corners here');
+          const o = { id, t: 'line', role: 'link', kind: bent ? /curved/i.test(prst) ? 'curve' : 'elbow' : 'straight', a, b };
           if (bent) {
             const go = turn(1, 0), last = n % 2 ? go : turn(0, 1);
             a.s = side(go); b.s = opp[side(last)];
@@ -316,7 +348,7 @@ const FROMPPT = (() => {
           if (head('headEnd')) o.ha = true; if (!head('tailEnd')) o.hb = false;
           if (s.c === 'none') continue;
           if (!alike(s.c, F.roles.link[1].line)) o.line = s.c;
-          o.lw = s.w; if (s.dash) o.dash = true; if (g) o.g = g;
+          o.lw = s.w; if (s.dash) o.dash = s.dash; if (g) o.g = g;
           ends.push([o, 'a', val(kid(nv, 'cNvCxnSpPr', 'stCxn'), 'id')], [o, 'b', val(kid(nv, 'cNvCxnSpPr', 'endCxn'), 'id')]);
           items.push(o);
           continue;
@@ -326,7 +358,7 @@ const FROMPPT = (() => {
           if (pic) items.push({ id, t: 'image', role: 'text', src: pic, ...box, ...(skew ? { turn: lean } : {}), ...(g ? { g } : {}) }); else note('A picture of a kind that cannot be shown was left out');
           continue;
         }
-        const L_ = words(x, up), s = stroke(x, pr), ref = kid(x, 'style', 'fillRef'), fill = paint(pr, T) || up.map(u => paint(kid(u, 'spPr'), T)).find(Boolean) || (num(ref, 'idx') > 0 ? color(ref, T) || 'none' : 'none'), body = [kid(told(x), 'bodyPr'), ...up.map(u => kid(u, 'txBody', 'bodyPr'))].filter(Boolean), said = k => body.map(b => val(b, k)).find(v => v !== null);
+        const L_ = words(x, up), s = stroke(x, pr), ref = kid(x, 'style', 'fillRef'), full = kid(pr, 'grpFill') ? G || { c: 'none' } : filling(pr, T, w0 || 1, h0 || 1) || up.map(u => filling(kid(u, 'spPr'), T, w0 || 1, h0 || 1)).find(Boolean), fill = full?.c || (num(ref, 'idx') > 0 ? color(ref, T) || 'none' : 'none'), body = [kid(told(x), 'bodyPr'), ...up.map(u => kid(u, 'txBody', 'bodyPr'))].filter(Boolean), said = k => body.map(b => val(b, k)).find(v => v !== null);
         const bare = fill === 'none' && s.c === 'none';
         if (bare && !L_) continue;
         const o = { id, t: bare ? 'text' : KIND[prst] || 'rect', ...box };
@@ -347,10 +379,18 @@ const FROMPPT = (() => {
         if (!bare) {
           if (!KIND[prst] && !own) { if (kid(pr, 'custGeom') && !L_) { note('A freehand shape was left out'); continue; } note('A shape that Scholia does not have is a box here'); }
           if (o.t === 'can') { if (!flat && !/Drum/.test(prst)) o.dir = 1; }
-          else if (o.t === 'arrow' || o.t === 'brace') { let d = TURN[prst] || 0; if (d % 2 ? fv : fh) d += 2; d = (d + q) % 4; if (d) o.dir = d; const b = d % 2 ? o.w : o.h; if (o.t === 'arrow' && adj.adj1 !== undefined) o.wide = Math.max(.02, Math.min(1, adj.adj1 / 100000)); if (o.t === 'arrow' && adj.adj2 !== undefined) o.tip = Math.max(.02, adj.adj2 / 100000 * Math.min(o.w, o.h) / b); }
+          else if (prst === 'bentArrow') {
+            // Its parts are told in the shorter side: the body, half of the head, the length of the head, and the bend.
+            const m = Math.min(flat ? H : W, flat ? W : H), v = (n, d) => (adj[n] ?? d) / 100000 * m, span = 2 * v('adj2', 25000) || 1;
+            Object.assign(o, { bow: 'corner', span: +span.toFixed(2), wide: Math.min(1, v('adj1', 25000) / span), tip: v('adj3', 25000) / span, round: +Math.max(0, v('adj4', 43750) - v('adj1', 25000)).toFixed(2) });
+            if (q) o.dir = q; if (flat ? fv : fh) o.fx = true; if (flat ? fh : fv) o.fy = true;
+          }
+          else if (o.t === 'arrow' || o.t === 'brace') {
+            if (/^(leftRight|upDown)Arrow$/.test(prst)) o.ha = true;
+             let d = TURN[prst] || 0; if (d % 2 ? fv : fh) d += 2; d = (d + q) % 4; if (d) o.dir = d; const b = d % 2 ? o.w : o.h; if (o.t === 'arrow' && adj.adj1 !== undefined) o.wide = Math.max(.02, Math.min(1, adj.adj1 / 100000)); if (o.t === 'arrow' && adj.adj2 !== undefined) o.tip = Math.max(.02, adj.adj2 / 100000 * Math.min(o.w, o.h) / b); }
           if (prst === 'roundRect') o.r = +(Math.min(50000, Math.max(0, adj.adj ?? 16667)) / 100000 * Math.min(W, H)).toFixed(2);
           if (prst === 'flowChartTerminator') o.r = +(Math.min(W, H) / 2).toFixed(2);
-          if (s.dash) o.dash = true;
+          if (s.dash) o.dash = s.dash;
           if (s.c !== 'none') o.lw = s.w;
           if (o.t === 'cube') { const g = kids(kid(pr, 'prstGeom', 'avLst'), 'gd')[0], deep = (g ? parseFloat((val(g, 'fmla') || '').replace(/^val\s+/, '')) / 100000 : .25) * Math.min(W, H); if (deep >= 0 && Math.abs(deep - F.deep(o)) > .3) o.deep = deep; }
         }
@@ -363,10 +403,18 @@ const FROMPPT = (() => {
           else if (s.c === 'none' && fill === '#FFFFFF' && !o.up) { const [a, b] = [Math.max(0, pad[0] - 1), Math.max(0, pad[2] - 1)]; if (o.w > a + b + 2) { o.x += a; o.w -= a + b; } if (va === 't') o.va = 'top'; }
           else if (va === 't' && !(o.t === 'can' || o.t === 'cube')) o.va = 'top';
         }
-        // PowerPoint shades the sides of a body. Here its edges must show, so they get a darker tone of the same color.
-        const solid = (o.t === 'cube' || o.t === 'can') && fill !== 'none', edge = solid && (s.c === 'none' || alike(s.c, fill)) ? hex(rgb(fill).map(v => v * .65)) : s.c;
-        if (edge !== s.c && s.c === 'none') o.lw = .75;
-        role(o, bare || o.open ? 'none' : fill, bare ? 'none' : edge, L_?.ink || T.scheme.dk1);
+        // The top of a body is lighter than its front, and the side is darker.
+        if ((o.t === 'cube' || o.t === 'can') && fill !== 'none') o.shade = true;
+        if (full?.fade && fill !== 'none') o.fade = full.fade;
+        if (full?.grad && !bare && !o.open) {
+          // The ends of the change of color go where the shape goes.
+          const [w, h] = flat ? [H, W] : [W, H], own_ = own && !L_, a = (own_ ? rot : full.still ? 0 : q * 90) * Math.PI / 180, { s, p, round } = full.grad;
+          const on = full.at ? (u, v) => { const [x, y] = full.at(u, v), b = own_ || !skew ? 0 : -lean * Math.PI / 180, [c, e] = [x - mid[0], y - mid[1]]; return [mid[0] + c * Math.cos(b) - e * Math.sin(b), mid[1] + c * Math.sin(b) + e * Math.cos(b)]; }
+            : (u, v) => { const x = (fh ? .5 - u : u - .5) * w, y = (fv ? .5 - v : v - .5) * h; return [mid[0] + x * Math.cos(a) - y * Math.sin(a), mid[1] + x * Math.sin(a) + y * Math.cos(a)]; };
+          const ends_ = [on(p[0], p[1]), on(p[2], p[3])].flatMap(([x, y]) => [+((x - o.x) / o.w).toFixed(4), +((y - o.y) / o.h).toFixed(4)]);
+          o.grad = { s, p: ends_, ...(round ? { round } : {}) };
+        }
+        role(o, bare || o.open ? 'none' : fill, bare ? 'none' : s.c, L_?.ink || T.scheme.dk1);
         if (g) o.g = g;
         glue.set(sid, o);
         items.push(o);
@@ -444,5 +492,5 @@ const FROMPPT = (() => {
   const title = (S, n) => { const t = kids(kid(S.P.read(n), 'cSld', 'spTree'), 'sp').find(s => /title/i.test(val(kid(s, 'nvSpPr', 'nvPr', 'ph'), 'type') || '')); return t ? [...t.getElementsByTagName('*')].filter(e => e.localName === 't').map(e => e.textContent).join(' ').trim().slice(0, 100) : ''; };
   // Shapes that were copied in PowerPoint: a small file with one drawing.
   const copied = list => { const P = parts(list), n = [...P.all.keys()].find(n => /drawings\/drawing\d*\.xml$/.test(n)); return n ? { P, w: 12192000, h: 6858000, text: null, all: [n] } : null; };
-  return { slides, read, title, copied, tex, emf };
+  return { slides, read, title, copied, tex, emf, outline };
 })();
