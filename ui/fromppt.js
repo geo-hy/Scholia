@@ -99,6 +99,8 @@ const FROMPPT = (() => {
         case 'r': {
           const p = kid(e, 'rPr'), t = kids(e, 't').map(c => c.textContent).join(''), sty = [...kid(p, 'sty')?.attributes || []].find(a => a.localName === 'val')?.value;
           if (!t) return '';
+          // A space that stands by itself between two words.
+          if (/^\s+$/.test(t)) return /[\p{L}\d]$/u.test(e.previousElementSibling?.textContent || '') && /^[\p{L}\d]/u.test(e.nextElementSibling?.textContent || '') ? '\\ ' : '';
           if (kid(p, 'nor')) return `\\text{${t.replace(/[\\{}$%#&_^~]/g, c => ({ '\\': '/', '^': '\\char94 ', '~': '\\char126 ', '$': '\\char36 ' })[c] || '\\' + c)}}`;
           const b = signs(t), fat = /^(1|true)$/.test(val([...e.children].find(c => c.localName === 'rPr' && c.hasAttribute('b')), 'b') || '');
           return fat && !/^\\mathbf/.test(b) ? `\\${sty === 'p' ? 'mathbf' : 'mathbfit'}{${b}}` : sty === 'p' ? `\\mathrm{${b}}` : sty === 'b' ? `\\mathbf{${b}}` : sty === 'bi' ? `\\mathbfit{${b}}` : b;
@@ -441,7 +443,8 @@ const FROMPPT = (() => {
     for (const { o, pad, va, none } of loose) {
       if (o.up) { const [a, b] = [pad[0] + pad[2], pad[1] + pad[3]]; o.x += b / 2; o.w = Math.max(1, o.w - b); o.y += a / 2; o.h = Math.max(1, o.h - a); if (none) { const n = F.size(o).w; o.y += (o.h - n) / 2; o.h = n; } continue; }
       let [x, y, w, h] = [o.x + pad[0], o.y + pad[1], Math.max(1, o.w - pad[0] - pad[2]), Math.max(1, o.h - pad[1] - pad[3])];
-      if (!none) o.p = F.broken(o, w);
+      // A formula goes on in a next line only where the box has the height for it: the slide shows the others in one line.
+      if (!none) { const cut = F.broken(o, w); if (cut.length > o.p.length && F.size({ ...o, p: cut }, w).h <= h * 1.1) o.p = cut; }
       if (/\$/.test(JSON.stringify(o.p))) { const low = Math.max(4, o.size * .85), wide = none ? w * 1.02 : w; while (o.size > low && F.size(o).w > wide) o.size -= .5; }
       const natural = F.size(o).w + .3, room = none || natural < w * 1.12 && natural > w ? natural : w, slack = room - w;
       x -= o.align === 'center' ? slack / 2 : o.align === 'right' ? slack : 0; w = room;

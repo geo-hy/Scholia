@@ -1393,7 +1393,7 @@ const Figures = (() => {
       const r = runs.length === 1 && runs[0], tex = r && r.t.match(/^\$(.*)\$$/)?.[1];
       if (!tex || flow([runs], 1e6, (o.size || 8) * PT, o.bold).w <= (room || lettering({ size: 8 }, o).room) + .3) return [runs];
       let depth = 0, at = -1;
-      for (let i = 1; i < tex.length; i++) { if (tex.startsWith('\\left', i) && !/[a-z]/i.test(tex[i + 5]) || tex[i] === '{') depth++; else if (tex.startsWith('\\right', i) && !/[a-z]/i.test(tex[i + 6]) || tex[i] === '}') depth--; else if (tex[i] === '=' && !depth) { at = i; break; } }
+      for (let i = 0; i < tex.length; i++) { if (tex.startsWith('\\left', i) && !/[a-z]/i.test(tex[i + 5]) || tex[i] === '{' || tex.startsWith('\\begin', i)) depth++; else if (tex.startsWith('\\right', i) && !/[a-z]/i.test(tex[i + 6]) || tex[i] === '}' || tex.startsWith('\\end{', i)) depth--; else if (i && tex[i] === '=' && !depth) { at = i; break; } }
       return at < 0 ? [runs] : [[{ ...r, t: `$${tex.slice(0, at).trim()}$` }], [{ ...r, t: `$${tex.slice(at).trim()}$` }]];
     }),
     size: (o, room) => flow(o.p, room || 1e6, (o.size || 8) * PT, o.bold),
