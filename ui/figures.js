@@ -951,6 +951,7 @@ const Figures = (() => {
     paint();
   };
   const MAC_ = /Mac/.test(navigator.platform);
+  let run_ = null;
   desk.addEventListener('contextmenu', e => { if (e.ctrlKey && !e.target.closest('.fg-write')) e.preventDefault(); });
   desk.addEventListener('pointermove', e => { if (!d || e.buttons || tool !== 'elbow' && tool !== 'straight') return; const h = hold(...at_(e)); if (h?.id !== hover?.id || h?.s !== hover?.s) { hover = h; paint(); } });
   // The page is drawn anew at each press, so the system does not see a double click here. Two presses at one place are counted instead.
@@ -1114,7 +1115,14 @@ const Figures = (() => {
     if (k === 'escape') return stop(() => { tool = 'pick'; hover = null; sel.clear(); paint(); side(); });
     if (k === 'enter' && one()) return stop(() => write(one(), true));
     const way = { arrowleft: [-1, 0], arrowright: [1, 0], arrowup: [0, -1], arrowdown: [0, 1] }[k];
-    if (way && sel.size) return stop(() => act(() => { const all = carried(); let_go(all); for (const o of d.items) if (all.has(o.id)) shift(o, way[0] * (e.shiftKey ? 2 : .5), way[1] * (e.shiftKey ? 2 : .5)); }));
+    // One press is one point of the screen, so a closer look gives finer steps. With Shift it is ten. A run of presses is undone at once.
+    if (way && sel.size) return stop(() => {
+      const by = (e.shiftKey ? 10 : 1) / scale(), all = carried(), on = [...sel].join();
+      if (!(run_ && run_.on === on && past.length && past.at(-1) === run_.was && Date.now() - run_.at < 800)) { note_(); let_go(all); }
+      for (const o of d.items) if (all.has(o.id)) shift(o, way[0] * by, way[1] * by);
+      run_ = { on, was: past.at(-1), at: Date.now() };
+      changed();
+    });
     // Letters go into the shape that is chosen. The box for them opens before the letter arrives.
     if (e.key.length === 1 && k !== ' ' && !e.altKey && one() && !['image', 'line'].includes(one().t)) return write(one(), false);
     const t = { v: 'pick', l: 'elbow', t: 'text' }[k];
