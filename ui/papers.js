@@ -935,6 +935,7 @@ const Papers = (() => {
     if (plan.fresh.length) l.push(`New places to fill in: ${say_(plan.fresh)}.`);
     if (plan.out.length) l.push(`Left out, as nothing is written in ${plan.out.length > 1 ? 'them' : 'it'} and this template does not ask for ${plan.out.length > 1 ? 'them' : 'it'}: ${say_(plan.out)}.`);
     if (plan.also.length) l.push(`This template also has: ${say_(plan.also)}.`);
+    if (page_.querySelector('[data-ppr*="<w:sectPr"]')) l.push('Your text has section breaks. They go, so the whole text gets the page direction and the columns of the template.');
     const how = await ask(`Change to ${name}`, l.join('\n\n'), 'Change this paper', loose_ ? '' : 'Change a copy');
     if (!how || doc !== d) return;
     if (how === 'other') {
@@ -4012,7 +4013,7 @@ const Papers = (() => {
       back ? d.setEnd(r.startContainer, r.startOffset) : d.setStart(r.startContainer, r.startOffset);
       if (!/^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) || !bare(d)) return false;
       const next = !back && f.nextElementSibling;
-      if (next && next.matches('p') && empty_(next)) { mark(true); next.remove(); }
+      if (next && next.matches('p') && empty_(next) && !sect_(next)) { mark(true); next.remove(); }
       return true;
     }
     if (doc.track || a && a === z || !page_.contains(r.commonAncestorContainer)) return false;
@@ -4696,6 +4697,8 @@ const Papers = (() => {
     box.querySelectorAll('ins').forEach(i => i.replaceWith(...i.childNodes));
     const words = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     for (let n; (n = words.nextNode());) if (/[\u200b\u2060]/.test(n.data)) n.data = n.data.replace(/[\u200b\u2060]/g, '');
+    // The end of a section stays where it is: the last paragraph is copied without it.
+    take_sect([...box.querySelectorAll('p,h1,h2,h3,h4,li')].at(-1) || box);
     const token = crypto.randomUUID(), refs = {};
     for (const c of box.querySelectorAll('.cite')) for (const k of (c.dataset.keys || '').split(' ')) if (doc.refs?.[k]) refs[k] = doc.refs[k];
     board_().copied_piece = JSON.parse(JSON.stringify({ token, html: box.innerHTML, refs, from: doc.id }));
@@ -4760,8 +4763,26 @@ const Papers = (() => {
     return out.filter(b => b.textContent.trim() || b.querySelector('img,.brk,.eq') || b.matches('table,figure'));
   }
   const empty_ = b => !b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.cite,.raw');
-  // Puts blocks at the caret. The first goes on in the line, and what stood after the caret comes after the last.
+  // The paragraph that ends a section, when this block does: the block itself, or the last line of a list.
+  const ends_sect = b => { const x = b?.matches('ul,ol') ? [...b.querySelectorAll('li')].at(-1) : b; return sect_(x) ? x : null; };
+  // What is pasted into the last paragraph of a section belongs to that section, so its last paragraph ends it.
   function lay_in(list) {
+    const b = blockAt(), from = (list.length > 1 || !list[0].matches(TEXTY)) && ends_sect(b), next = b.nextElementSibling;
+    if (!from) return lay_(list);
+    const x = take_sect(from);
+    lay_(list);
+    close_sect(next ? next.previousElementSibling : page_.lastElementChild, x);
+  }
+  function close_sect(z, x) {
+    const last = z.matches('ul,ol') ? [...z.querySelectorAll('li')].at(-1) : z;
+    if (last?.matches(TEXTY + ',li')) return give_sect(last, x);
+    const p = el('p');
+    p.append(el('br'));
+    give_sect(p, x);
+    z.after(p);
+  }
+  // Puts blocks at the caret. The first goes on in the line, and what stood after the caret comes after the last.
+  function lay_(list) {
     const s = getSelection(), at = s.anchorNode.nodeType === 3 ? s.anchorNode.parentElement : s.anchorNode, held = at.closest('td,th,li,figcaption'), own = doc.track && at.closest(mineTag('ins'));
     if (doc.track) {
       const wrap = b => { let i = null; for (const x of [...b.childNodes]) { if (x.nodeType === 1 && x.matches(PART + ',tr,tbody,thead,colgroup,td,th')) { i = null; wrap(x); continue; } if (x.nodeType === 3 && !x.data.trim() && /^(UL|OL|TABLE|TBODY|THEAD|TR|FIGURE)$/.test(b.tagName)) continue; if (b.tagName === 'FIGURE') continue; if (!i) { i = fresh('ins'); x.before(i); } i.append(x); } };
@@ -5155,7 +5176,9 @@ const Papers = (() => {
       const k = brush_.block, n = b.tagName.toLowerCase() === k.tag ? b : el(k.tag);
       if (n !== b) { n.append(...b.childNodes); b.replaceWith(n); }
       n.style.cssText = k.css; if (!k.css) n.removeAttribute('style');
+      const x = sect_(b);
       if (k.ppr) n.dataset.ppr = k.ppr; else delete n.dataset.ppr;
+      give_sect(n, x);
       n.classList.toggle('plain', k.plain); if (!n.className) n.removeAttribute('class');
       last = n;
     }
@@ -5189,9 +5212,15 @@ const Papers = (() => {
     t.innerHTML = html;
     const n = t.content.firstElementChild;
     if (doc.track && !n.matches('.refs')) Object.assign(n.dataset, { new: '1', by: me(), at: stamp_() });
-    b.after(n);
-    if (!n.nextElementSibling) n.after(Object.assign(el('p'), { innerHTML: '<br>' }));
-    if (!b.textContent.trim() && b.matches('p') && !b.dataset.hint && !b.querySelector('img,.eq')) b.remove();
+    const void_line = !b.textContent.trim() && b.matches('p') && !b.dataset.hint && !b.querySelector('img,.eq'), from = ends_sect(b);
+    // What goes in at the end of a section stays in that section.
+    if (from && void_line) b.before(n);
+    else {
+      b.after(n);
+      if (from) close_sect(n, take_sect(from));
+      if (!n.nextElementSibling) n.after(Object.assign(el('p'), { innerHTML: '<br>' }));
+      if (void_line) b.remove();
+    }
     touched();
     renumber();
     n.scrollIntoView({ block: 'nearest' });
@@ -5226,6 +5255,8 @@ const Papers = (() => {
     b.contentEditable = 'false';
     b.dataset.xml = empty ? BREAK + BREAK : BREAK;
     p.append(b);
+    // At the end of a section the new page is still in that section.
+    if (sect_(p)) { const q = el('p'); q.append(el('br')); give_sect(q, take_sect(p)); p.after(q); }
     getSelection().collapse(p.nextElementSibling, 0);
     p.nextElementSibling.scrollIntoView({ block: 'nearest' });
     touched();

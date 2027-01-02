@@ -1859,4 +1859,5 @@ The draft could not be saved. ⇒ 草稿没能保存。
 Is “{}, {}” one person? ⇒ “{}, {}”是同一个人吗？
 The message goes only to {}. If these are two people, cancel and give {} an address too. ⇒ 这封邮件只会发给 {}。如果是两个人，请取消，并给 {} 也填上邮箱。
 One person, send ⇒ 是同一个人，发送
+Your text has section breaks. They go, so the whole text gets the page direction and the columns of the template. ⇒ 正文里有分节符。更换后它们会去掉，全文使用模板的纸张方向和分栏。
 `;
