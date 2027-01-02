@@ -431,7 +431,7 @@ const Figures = (() => {
     dirty = false; stored = true; since_ = 0; failed_ = '';
     const doc = copy(d);
     // Words that are still being written are saved as well.
-    if (writing) { const o = doc.items.find(o => o.id === writing.o.id), { p, plain_ } = written(writing.o, writing.e); if (o) { if (plain_) delete o.bold; if (plain(p).trim()) o.p = p; else delete o.p; } }
+    if (writing) { const o = doc.items.find(o => o.id === writing.o.id), { p, plain_, left } = written(writing.o, writing.e); if (o) { if (plain_) delete o.bold; if (left) o.align = 'left'; if (plain(p).trim()) o.p = p; else delete o.p; } }
     return saving_ = saving_.then(() => invoke('paper_save', { kind: 'drawings', doc })).then(() => { if (d?.id === doc.id) saved_(q('saved'), dirty ? 'Saving…' : 'Saved', now()); }, e => { if (d?.id === doc.id) { dirty = true; failed_ = String(e?.message || e); saved_(q('saved'), 'Not saved'); } say(`The figure could not be saved: ${e}`, true); });
   }
 
@@ -527,7 +527,7 @@ const Figures = (() => {
       if (arrows.length) {
         const z = sizes_(arrows[0]), form = (k, name, p) => press(I(p), (arrows[0].bow || '') === k, () => act(() => arrows.forEach(o => bow_(o, k))), name);
         part('Arrow', row(form('', 'Straight', '<path d="M3 8h7V4.500l7 5.500-7 5.500V12H3z"/>'), form('curve', 'Curved', '<path d="M2.500 14C4 6 12 4 15 9.500l2-.8-1.200 6.300-5.800-3.200 2-.9C10 7.500 6.500 9.500 5.500 14.500z"/>'), form('corner', 'Around a corner', '<path d="M3 16V9q0-3 3-3h5V3l6 5-6 5v-3H8q-1 0-1 1v5z"/>')),
-          row(number('Body, mm', z.wide, .2, 400, .5, v => { for (const o of arrows) o.wide = Math.min(1, v / sizes_(o).span); }), number('Head, mm', z.span, .5, 400, .5, v => { for (const o of arrows) { const q = sizes_(o); if (o.bow) o.span = v; else { const k = (o.dir || 0) % 2 ? 'w' : 'h', x = k === 'w' ? 'x' : 'y'; o[x] += (o[k] - v) / 2; o[k] = v; } const n = sizes_(o).span; o.wide = Math.min(1, q.wide / n); o.tip = q.tip / n; } })),
+          row(number('Body, mm', z.wide, .2, 400, .5, v => { for (const o of arrows) o.wide = Math.min(1, v / sizes_(o).span); }), number('Head, mm', z.span, .5, 400, .5, v => { for (const o of arrows) { const q = sizes_(o); if (o.bow) { o.span = v; o.span = +sizes_(o).span.toFixed(2); } else { const k = (o.dir || 0) % 2 ? 'w' : 'h', x = k === 'w' ? 'x' : 'y'; o[x] += (o[k] - v) / 2; o[k] = v; } const n = sizes_(o).span; o.wide = Math.min(1, q.wide / n); o.tip = q.tip / n; } })),
           row(number('Tip, mm', z.tip, .2, 400, .5, v => { for (const o of arrows) o.tip = v / sizes_(o).span; })));
       }
       if (!pictures) {
@@ -539,7 +539,7 @@ const Figures = (() => {
         const inks = new Set((o.p || []).flat().map(r => r.c || '')), ink = inks.size === 1 && [...inks][0] || look(d, o, 'ink');
         part('Colors', row(...(o.t === 'line' || o.t === 'text' ? [] : [color('Fill', look(d, o, 'fill'), set('fill'), 'No fill')]), ...(o.t === 'text' ? [] : [color('Line', look(d, o, 'line'), set('line'), all.some(o => o.t === 'line' || o.open) ? '' : 'No line')]), color('Text', ink, set('ink'))));
         const cmd = (c, key) => () => { if (writing) { if (c === 'bold') whole_(); document.execCommand(c); } else if (key) { const on = all.every(o => o[key] || (o.p || []).flat().every(r => r[key === 'bold' ? 'b' : 'i'])); act(() => { const tight = snug(all); for (const o of all) { if (key === 'bold') { o.bold = !on; if (on) o.p?.flat().forEach(r => delete r.b); } else o.p?.flat().forEach(r => { r.i = !on; }); } fit_text(all); hug(tight); }); } else say('Double-click the text and select the letters first.'); };
-        const al = o.align || (o.t === 'text' ? 'left' : 'center'), align = k => press({ left: I('<path d="M4 5h12M4 10h7M4 15h10"/>'), center: I('<path d="M4 5h12M6.500 10h7M5 15h10"/>'), right: I('<path d="M4 5h12M9 10h7M6 15h10"/>') }[k], al === k, () => act(() => all.forEach(o => { o.align = k; })), { left: 'Left', center: 'Center', right: 'Right' }[k]);
+        const al = o.align || (o.t === 'text' ? 'left' : 'center'), align = k => press({ left: I('<path d="M4 5h12M4 10h7M4 15h10"/>'), center: I('<path d="M4 5h12M6.500 10h7M5 15h10"/>'), right: I('<path d="M4 5h12M9 10h7M6 15h10"/>') }[k], al === k, () => act(() => { if (writing) { writing.left = false; writing.e.style.textAlign = k; } all.forEach(o => { o.align = k; }); }), { left: 'Left', center: 'Center', right: 'Right' }[k]);
         part('Text', row(number('Size, pt', o.size || d.size, 3, 72, .5, v => { const tight = snug(all); all.forEach(o => { o.size = v; }); fit_text(all); hug(tight); }), number('Line spacing', o.lead || 1, .7, 3, .1, v => { all.forEach(o => { if (v === 1) delete o.lead; else o.lead = v; }); fit_text(all); })),
           row(press('<b>B</b>', o.bold || o.p?.flat().length && o.p.flat().every(r => r.b), cmd('bold', 'bold'), 'Bold'), press('<em>I</em>', false, cmd('italic', 'it'), 'Italic'), press('x²', false, cmd('superscript'), 'Superscript'), press('x₂', false, cmd('subscript'), 'Subscript')),
           ...(o.t === 'line' ? [row(list_(all), ...(all.length === 1 ? [press(I('<path d="M3 11h2l2.500 5L11 4h6M11.500 9l4.500 6M16 9l-4.500 6"/>'), false, () => formula_(o), 'Formula: the selected words, or this line')] : []))] : [row(list_(all), ...(all.length === 1 ? [press(I('<path d="M3 11h2l2.500 5L11 4h6M11.500 9l4.500 6M16 9l-4.500 6"/>'), false, () => formula_(o), 'Formula: the selected words, or this line')] : []), press(I('<path d="M4 4h12M10 16V8M7 11l3-3 3 3"/>'), o.va === 'top', () => act(() => all.forEach(o => { if (o.va) delete o.va; else o.va = 'top'; })), 'Text at the top')), row(align('left'), align('center'), align('right'), press(I('<path d="M6 16V4M3 7l3-3 3 3M12 5h5M12 10h5M12 15h5"/>'), o.up, () => act(() => all.forEach(o => { const was = !!o.up; if (was) delete o.up; else o.up = -1; if (o.t === 'text') { [o.w, o.h] = [o.h, o.w]; } })), 'Upright, along the shape'))]));
@@ -617,7 +617,7 @@ const Figures = (() => {
     if (!writing && all.length === 1 && !plain(all[0].p).trim()) { if (!m) return; write(all[0], false); }
     const o = writing?.o;
     if (writing) {
-      if (!plain(read_words(writing.e)).trim()) { writing.e.focus(); if (m) { o.align = 'left'; writing.e.style.textAlign = 'left'; } document.execCommand('selectAll'); document.execCommand(m ? 'insertText' : 'delete', false, m ? m + '\u00a0' : undefined); return; }
+      if (!plain(read_words(writing.e)).trim()) { writing.e.focus(); if (m) { writing.left = true; writing.e.style.textAlign = 'left'; } document.execCommand('selectAll'); document.execCommand(m ? 'insertText' : 'delete', false, m ? m + '\u00a0' : undefined); return; }
       finish();
     }
     act(() => { const tight = snug(all); for (const o of all) if (o.p) { o.p = o.p.map((r, i) => span && (i < span[0] || i > span[1]) ? r : mark_(r, m)); if (m) o.align = 'left'; } fit_text(all); hug(tight); });
@@ -710,7 +710,7 @@ const Figures = (() => {
       if ((x.metaKey || x.ctrlKey) && x.key.toLowerCase() === 'b') { x.preventDefault(); whole_(); document.execCommand('bold'); return; }
       if ((x.metaKey || x.ctrlKey) && x.shiftKey && x.code === 'Digit8') { x.preventDefault(); dots_([o]); return; }
       // A hyphen or a star and a space at the start of a line make a dot.
-      if (x.key === ' ' && !x.isComposing && getSelection().isCollapsed) { const at = spot_(), g = getSelection(), line = at && (e.children[at[0]] || e), before = document.createRange(); if (line?.contains(g.anchorNode)) { before.selectNodeContents(line); before.setEnd(g.anchorNode, g.anchorOffset); if (/^[-*]$/.test(before.toString())) { x.preventDefault(); document.execCommand('delete'); document.execCommand('insertText', false, '•\u00a0'); o.align = 'left'; e.style.textAlign = 'left'; return; } } }
+      if (x.key === ' ' && !x.isComposing && getSelection().isCollapsed) { const at = spot_(), g = getSelection(), line = at && (e.children[at[0]] || e), before = document.createRange(); if (line?.contains(g.anchorNode)) { before.selectNodeContents(line); before.setEnd(g.anchorNode, g.anchorOffset); if (/^[-*]$/.test(before.toString())) { x.preventDefault(); document.execCommand('delete'); document.execCommand('insertText', false, '•\u00a0'); writing.left = true; e.style.textAlign = 'left'; return; } } }
       // A list goes on in the next line. Return in an empty line of a list ends it.
       if (x.key === 'Enter' && !x.isComposing && !x.shiftKey) { let n = getSelection().anchorNode; while (n && n !== e && n.parentNode !== e) n = n.parentNode; const t = (n && n !== e ? n : e).textContent.replace(/\u00a0/g, ' '), m = MARK.exec(t.length === 1 ? t + ' ' : t); if (m) { x.preventDefault(); if (t.trim() === m[1]) for (let i = t.length; i; i--) document.execCommand('delete'); else { document.execCommand('insertParagraph'); document.execCommand('insertText', false, m[1] + '\u00a0'); } place(); return; } }
       if (x.key === 'Escape') { x.preventDefault(); finish(); desk.focus(); } if ((x.metaKey || x.ctrlKey) && x.key === 's') { x.preventDefault(); finish(); save(); } };
@@ -724,11 +724,11 @@ const Figures = (() => {
   // In a bold box every word is bold until it is made plain. Then each word keeps what it is, and the box is not bold any more.
   function written(o, e) {
     const p = read_words(e, o.bold), plain_ = !!o.bold && p.flat().some(x => !x.b && x.t.trim());
-    return { p: o.bold && !plain_ ? bare(p) : p, plain_ };
+    return { p: o.bold && !plain_ ? bare(p) : p, plain_, left: !!writing?.left && p.some(r => MARK.test(r.map(x => x.t).join('').replace(/\u00a0/g, ' '))) };
   }
   function finish() {
     if (!writing) return;
-    const { o, e, fresh } = writing, { p, plain_ } = written(o, e);
+    const { o, e, fresh } = writing, { p, plain_, left } = written(o, e);
     writing = null;
     e.remove();
     if (/\$[^$]+\$/.test(plain(p)) && !window.MathJax?.tex2svg) load_math().then(() => { if (d) { if (fresh && o.t === 'text') hug([o]); fit_text(d.items); changed(); } }, e => say(String(e.message || e), true));
@@ -737,6 +737,7 @@ const Figures = (() => {
     if (!fresh) note_();
     const tight = fresh ? [] : snug([o]);
     if (plain_) delete o.bold;
+    if (left) o.align = 'left';
     if (plain(p).trim()) o.p = p; else { delete o.p; if (o.t === 'text') { d.items = d.items.filter(x => x !== o); sel.clear(); } }
     if (o.t === 'text' && fresh && o.p) { const f = flow(o.p, Math.min(80, d.w - o.x), size_(d, o), o.bold, o.lead); o.w = Math.max(4, f.w + .4); }
     fit_text([o]); hug(tight.filter(o => o.p));
