@@ -1868,6 +1868,7 @@ $('sgn').querySelector('form').onsubmit = async e => {
   changed_();
 };
 // Pasted text comes without its formatting. Pasted pictures become attachments.
+PRESS.steady($('w-text'), { plain: true });
 $('w-text').addEventListener('paste', e => {
   e.preventDefault();
   const f = [...e.clipboardData.files], t = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');

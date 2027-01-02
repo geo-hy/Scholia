@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod alerts;
 mod clip;
+mod vault;
 use core_mail::{compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, polish, servers, store::{self, Left, Server, State}};
 use serde_json::{json, Value};
 use std::path::PathBuf;
@@ -81,14 +82,10 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-fn key(user: &str) -> Res<keyring::Entry> {
-    keyring::Entry::new("Scholia", user).map_err(|e| format!("The system keychain is not available: {e}"))
-}
-
 /// The app was called Research-Mail before. Its password and files are taken over once.
 fn old_password(user: &str) -> Option<String> {
     let p = keyring::Entry::new("Research-Mail Gmail", user).ok()?.get_password().ok()?;
-    key(user).ok()?.set_password(&p).ok();
+    vault::set(user, &p).ok();
     Some(p)
 }
 
@@ -103,11 +100,7 @@ fn take_over(dir: &std::path::Path) {
 }
 
 fn password(user: &str) -> Res<String> {
-    match key(user)?.get_password() {
-        Err(keyring::Error::NoEntry) => old_password(user).ok_or(keyring::Error::NoEntry),
-        x => x,
-    }
-    .map_err(|e| format!("The saved password for {user} could not be read: {e}. Remove the account and add it again. Your events, signature and choices for senders stay."))
+    vault::get(user).and_then(|p| p.or_else(|| old_password(user)).ok_or_else(|| keyring::Error::NoEntry.to_string())).map_err(|e| format!("The saved password for {user} could not be read: {e}. Remove the account and add it again. Your events, signature and choices for senders stay."))
 }
 
 impl App {
@@ -411,7 +404,7 @@ fn sign_in(h: AppHandle, user: String, password: String, server: Server) -> Res<
     let left_file = app.dir.join("left.json");
     let mut left: Left = store::read(&left_file);
     left.give(&mut state);
-    key(&user)?.set_password(&password).map_err(|e| format!("The password could not be saved in the keychain: {e}"))?;
+    vault::set(&user, &password).map_err(|e| format!("The password could not be saved in the keychain: {e}"))?;
     let file = (1..).map(|n| app.dir.join(if n == 1 { "mail.json".into() } else { format!("mail-{n}.json") })).find(|f| !f.exists()).ok_or("No free file name.")?;
     state.save(&file)?;
     put(&left_file, &serde_json::to_vec(&left).unwrap_or_default());
@@ -449,10 +442,8 @@ fn sign_out(h: AppHandle, acct: String) -> Res<Value> {
     }
     std::fs::remove_file(&a.file).ok();
     std::fs::remove_file(a.file.with_extension("good")).ok();
-    match key(&acct)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => Ok(view(&h)),
-        Err(e) => Err(format!("The account was removed, but its password is still in the keychain: {e}")),
-    }
+    vault::remove(&acct).map_err(|e| format!("The account was removed, but its password is still in the keychain: {e}"))?;
+    Ok(view(&h))
 }
 
 #[tauri::command(async)]
@@ -959,8 +950,8 @@ fn settings(h: AppHandle) -> Res<Value> {
 /// The keys for the services that polish text, read from the keychain once. They are never given to the window.
 static AI_KEYS: Mutex<std::collections::BTreeMap<String, String>> = Mutex::new(std::collections::BTreeMap::new());
 
-fn ai_entry(name: &str) -> Res<keyring::Entry> {
-    key(match name { "claude" => "Claude key", "openai" => "OpenAI key", "other" => "Other model key", _ => "Gemini key" })
+fn ai_entry(name: &str) -> &'static str {
+    match name { "claude" => "Claude key", "openai" => "OpenAI key", "other" => "Other model key", _ => "Gemini key" }
 }
 
 impl Settings {
@@ -971,9 +962,8 @@ impl Settings {
         let key = match kept {
             Some(k) => k,
             None => {
-                let k = match ai_entry(name)?.get_password() {
+                let k = match vault::get(ai_entry(name)).and_then(|k| k.or_else(|| (kind == polish::Kind::Other).then(String::new)).ok_or_else(|| keyring::Error::NoEntry.to_string())) {
                     Ok(k) => k,
-                    Err(keyring::Error::NoEntry) if kind == polish::Kind::Other => String::new(),
                     Err(e) => return Err(format!("The key could not be read: {e}. Enter it again under Settings.")),
                 };
                 lock(&AI_KEYS).insert(name.into(), k.clone());
@@ -1005,9 +995,9 @@ async fn connect_ai(h: AppHandle, name: String, key: String, base: String, model
         s.model = all[0].clone();
     }
     if s.key.is_empty() {
-        ai_entry(&name)?.delete_credential().ok();
+        vault::remove(ai_entry(&name)).ok();
     } else {
-        ai_entry(&name)?.set_password(&s.key).map_err(|e| format!("The key could not be kept in the system keychain: {e}"))?;
+        vault::set(ai_entry(&name), &s.key).map_err(|e| format!("The key could not be kept in the system keychain: {e}"))?;
     }
     lock(&AI_KEYS).insert(name.clone(), s.key);
     let _held = lock(&SETTINGS);
@@ -1021,10 +1011,7 @@ async fn connect_ai(h: AppHandle, name: String, key: String, base: String, model
 /// Forgets the key of a service.
 #[tauri::command(async)]
 fn part_ai(h: AppHandle, name: String) -> Res<Value> {
-    match ai_entry(&name)?.delete_credential() {
-        Ok(()) | Err(keyring::Error::NoEntry) => {}
-        Err(e) => return Err(format!("The key could not be removed: {e}")),
-    }
+    vault::remove(ai_entry(&name)).map_err(|e| format!("The key could not be removed: {e}"))?;
     lock(&AI_KEYS).remove(&name);
     let _held = lock(&SETTINGS);
     let mut s = Settings::load(&h);

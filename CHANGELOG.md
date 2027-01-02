@@ -2,6 +2,24 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.33.1: Final view on A4 sheets, levels in lists, and one password prompt
+
+- Final view shows the paper on sheets of A4, or Letter where the template uses it. A heading stays with its text, and no line of a paragraph stands alone.
+- In a list, Tab brings a line one level down, and Shift and Tab bring it back. The level is kept in Word files.
+- With a supplement open, the right half has two tabs: Supplement, and Tools for the main paper. Comment, Cite and AI refine bring their own side to the front.
+- On the Mac, the passwords of all mailboxes and the keys of AI refine are one item of the keychain. After an update macOS asks for it once, and no longer for each of them. The first start of this version still asks for each, for the last time.
+- With spaces and paragraph marks shown, a selection that began in the lower half of the last line of a paragraph left that line out.
+- On the Mac, a press or a drag in the free space below the letters of a line counted for the next line, or for the end of the paragraph. So a selection could begin or end a whole line off. This is right now at every place in a line, in Write and in messages.
+- An equation that was just put in stays on one line with the bracket before it. A sign such as "),", "%" or "=" stays with the equation before it.
+- Superscript and subscript have the keys of Word: Shift, Command and plus, and Command and equals. With Control on Windows. To zoom in, add Option or Alt.
+- In a list with levels, the line numbers and the color of a selection are right.
+- On the Mac, a selection was covered by a solid dark block. It has its light, clear color again.
+- A new figure gets the number of its place, also where the numbers of a document have gaps. Before, it could become Fig. 11 after Fig. 3.
+- Number in order, in the menu of a figure, a table or a caption number, numbers all of that kind as they stand in the document. The text follows, also in the main paper.
+- A picture that is in a paper already, such as a pasted one, can be given a number and a caption: press it with the right button. The line below it can become its caption.
+- A paper that is opened from its supplement shows the new numbers of the supplement at once.
+- The line number of a caption stands beside the caption as soon as its figure is loaded, not beside the figure.
+
 ## 2027-01-01, version 0.33.0: References to several equations, and a calendar that keeps your money
 
 - Changing an equation no longer turns the references to it into "(?)". An equation that is deleted and written anew in the same place gets its references back too.

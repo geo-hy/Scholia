@@ -18,13 +18,13 @@ const JOURNAL = (() => {
   // Parts that are only for papers that have them.
   const MAYBE = new Set(['tables', 'legends', 'extended', 'inclusion']);
   const NUMBER = /^\s*\d{1,2}(\.\d{1,2})*\.?\s+/;
-  const bare = s => s.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim().replace(/\s*[:.]$/, '').toLowerCase();
+  const bare = s => s.replace(/[\u200b\u2060]/g, '').replace(/\s+/g, ' ').trim().replace(/\s*[:.]$/, '').toLowerCase();
   const key = s => SORTS.find(([, r]) => r.test(bare(s)) || r.test(bare(s.replace(NUMBER, ''))))?.[0] || '';
   const said = e => { if (!e.querySelector('del,.remark')) return e.textContent; const c = e.cloneNode(true); c.querySelectorAll('del,.remark').forEach(x => x.remove()); return c.textContent; };
-  const has = e => !!e.querySelector('img,.eq,.cite,table,.raw,.remark') || !!e.textContent.replace(/\u200b/g, '').trim();
+  const has = e => !!e.querySelector('img,.eq,.cite,table,.raw,.remark') || !!e.textContent.replace(/[\u200b\u2060]/g, '').trim();
   const lead_of = e => { const b = e.firstElementChild; return b && !b.previousSibling && b.matches('b,strong') && /[:.]\s*$/.test(b.textContent) ? b : null; };
   // A place of a template in which nothing was written.
-  const vacant = e => e.matches('.refs') ? false : e.dataset.hint !== undefined && !has(e) || e.dataset.lead && e.textContent.replace(/\u200b/g, '').trim() === e.dataset.lead.trim() && !e.querySelector('img,.eq,.cite');
+  const vacant = e => e.matches('.refs') ? false : e.dataset.hint !== undefined && !has(e) || e.dataset.lead && e.textContent.replace(/[\u200b\u2060]/g, '').trim() === e.dataset.lead.trim() && !e.querySelector('img,.eq,.cite');
 
   // ---- The template: its first lines, and then one place for each part.
   function places(rows) {

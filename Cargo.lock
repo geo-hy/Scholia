@@ -3508,7 +3508,7 @@ dependencies = [
 
 [[package]]
 name = "scholia"
-version = "0.33.0"
+version = "0.33.1"
 dependencies = [
  "ammonia",
  "base64 0.22.1",
@@ -3529,6 +3529,7 @@ dependencies = [
  "open",
  "regex",
  "reqwest",
+ "security-framework 3.7.0",
  "serde",
  "serde_json",
  "svg2pdf",

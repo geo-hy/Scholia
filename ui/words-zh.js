@@ -975,8 +975,6 @@ Add and write in it ⇒ 添加并用它书写
 Fit the window ⇒ 适应窗口
 Copy ⇒ 复制
 Done ⇒ 完成
-These are the tools of the supplement. Press for those of the main paper. ⇒ 这是补充材料的工具。点击切换到正文的工具。
-These are the tools of the main paper. Press for those of the supplement. ⇒ 这是正文的工具。点击切换到补充材料的工具。
 Larger ⇒ 增大
 Smaller ⇒ 减小
 ## 共享
@@ -1399,8 +1397,6 @@ Person: {} ⇒ 成员：{}
 +{} more ⇒ 还有 {} 项
 2+ members ⇒ 两位以上成员
 ‹ Coming up ⇒ ‹ 接下来
-⇄ Main paper ⇒ ⇄ 正文
-⇄ Supplement ⇒ ⇄ 补充材料
 {}It goes to Trash, under Write & Draw, and stays there for a month. You can put it back until then. ⇒ {}它会移到“写作与绘图”下的回收站，保留一个月，期间可以随时放回。
 It goes to Trash, under Write & Draw, and stays there for a month. You can put it back until then. ⇒ 它会移到“写作与绘图”下的回收站，保留一个月，期间可以随时放回。
 Double-click the text and select the letters first. ⇒ 请先双击文字，再选中要转换的文字。
@@ -1633,7 +1629,6 @@ The answer could not be read. Try again. ⇒ 无法读取结果，请再试一�
 The answer did not fit the text. Try again. ⇒ 结果与原文对不上，请再试一次。
 The service does not accept this key. Copy it again. ⇒ 该服务不接受这个密钥，请重新复制。
 The service does not let this key do that. {} ⇒ 该服务不允许这个密钥这样做。{}
-
 The service could not do this. {} ⇒ 该服务无法完成。{}
 The service took too long. Select less text, or try again. ⇒ 该服务用时太久。请少选一些文字，或再试一次。
 The service could not be reached. Check your connection. Not every service is open in every country. ⇒ 无法连接 该服务。请检查网络。并非每个服务在所有国家都开放。
@@ -1770,4 +1765,10 @@ The text follows with its new number ⇒ 正文引用随新编号更新
 Moved to the supplement as {}. The text follows. ⇒ 已移到补充材料，编号为 {}，正文引用已更新。
 The supplement could not be opened. ⇒ 无法打开补充材料。
 The supplement could not take it. ⇒ 无法移入补充材料。
+Number in order ⇒ 按顺序重新编号
+1 to {}, and the text follows ⇒ 1–{}，正文引用随之更新
+Add a number and a caption ⇒ 添加编号和图注
+Number it with the line below ⇒ 用下面一行作图注并编号
+Tools ⇒ 工具
+The first line of a list stays at its level. ⇒ 列表的第一行不能再降一级。
 `;

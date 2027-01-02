@@ -594,7 +594,7 @@ const Figures = (() => {
     const out = [[]];
     const walk = (n, f) => {
       for (const c of n.childNodes) {
-        if (c.nodeType === 3) { const t = c.data.replace(/\u00a0/g, ' ').replace(/[\u200b\r]/g, ''); t.split('\n').forEach((x, i) => { if (i) out.push([]); if (x) out.at(-1).push({ t: x, ...f }); }); continue; }
+        if (c.nodeType === 3) { const t = c.data.replace(/\u00a0/g, ' ').replace(/[\u200b\u2060\r]/g, ''); t.split('\n').forEach((x, i) => { if (i) out.push([]); if (x) out.at(-1).push({ t: x, ...f }); }); continue; }
         if (c.nodeType !== 1) continue;
         if (c.tagName === 'BR') { if (c.nextSibling || !BREAK.test(n.tagName)) if (c.nextSibling) out.push([]); continue; }
         if (BREAK.test(c.tagName) && (c.previousSibling || out.at(-1).length)) out.push([]);

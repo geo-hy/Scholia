@@ -10,7 +10,7 @@ const MailRefine = (() => {
     const words = b => [...b.childNodes].filter(c => c.nodeType === 3 || c.nodeType === 1 && !c.matches(SKIP)).map(c => c.textContent).join('').trim();
     return all.filter(b => !b.closest('.sig') && !/^>|^On .+ wrote:$/.test(words(b)) && !(on && b !== box && (on === b || on.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)));
   }
-  const plain_ = s => s.replace(/[\s\u00a0\u200b]+/g, ' ').trim();
+  const plain_ = s => s.replace(/[\s\u00a0\u200b\u2060]+/g, ' ').trim();
   const still = x => x.range.startContainer.isConnected && box.contains(x.range.startContainer) && plain_(x.range.toString()) === plain_(x.old) && (x.old || x.by.n.isConnected && x.by.n.data[x.by.i] === x.by.x);
   function range_(l, a, z, gap, first) {
     const r = document.createRange();

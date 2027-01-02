@@ -120,6 +120,7 @@ To publish a version, add it at the top of `CHANGELOG.md`, set the number in `Ca
 | `ui/groups.js`, `ui/contacts.js`, `ui/search.js` | Network, contacts and search |
 | `ui/papers.js`, `ui/templates.js`, `ui/journal.js` | The paper editor and the journal templates |
 | `ui/holidays.js` | Holidays in the calendar |
+| `ui/press.js` | Where a press between two lines belongs |
 | `ui/docx.js`, `ui/latex.js` | Reading and writing Word files, writing LaTeX |
 
 ## Templates of journals

@@ -16,7 +16,7 @@ const DOCX = (() => {
   const pack64 = s => { const b = new TextEncoder().encode(s); let o = ''; for (let i = 0; i < b.length; i += 32768) o += String.fromCharCode(...b.subarray(i, i + 32768)); return btoa(o); };
   const xml = s => { const d = new DOMParser().parseFromString(s, 'application/xml'); if (d.querySelector('parsererror')) throw 'This Word document is damaged.'; return d; };
   // Characters that XML does not allow would make the file unreadable.
-  const esc = s => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff\u200b]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const esc = s => s.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff\u200b\u2060]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   // Replies and "resolved" live in a part of their own, tied to the last paragraph of each comment.
   const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml', W15 = 'http://schemas.microsoft.com/office/word/2012/wordml';
   const paraId = c => [...(c?.children || [])].filter(p => p.localName === 'p').at(-1)?.getAttributeNS(W14, 'paraId') || '';
@@ -226,7 +226,7 @@ const DOCX = (() => {
     const letter = c => { const n = c.codePointAt(0); return c === 'ℎ' ? ['h'] : n >= 0x1d400 && n < 0x1d434 ? [c.normalize('NFKC'), 'mathbf'] : n >= 0x1d434 && n < 0x1d468 || n >= 0x1d6e2 && n < 0x1d71c ? [c.normalize('NFKC')] : [c]; };
     function run(e, up) {
       const p = kid(e, 'rPr'), of = n => { const c = p && [...p.children].find(x => x.localName === n && x.namespaceURI === M); return c && (c.getAttributeNS(M, 'val') || c.getAttribute('m:val') || 'on'); };
-      const s = [...e.children].filter(c => c.localName === 't').map(c => c.textContent).join('').replace(/[\u200b\u2061-\u2064]/g, ''), nor = of('nor'), scr = of('scr'), sty = of('sty');
+      const s = [...e.children].filter(c => c.localName === 't').map(c => c.textContent).join('').replace(/[\u200b\u2060\u2061-\u2064]/g, ''), nor = of('nor'), scr = of('scr'), sty = of('sty');
       if (!s) return '';
       if (nor && !/^(off|0|false)$/.test(nor)) return /^[\d\s.,()=+\-]*$/.test(s) ? s.replace(/\s+/g, SPACE) : NAMED.test(s.trim()) ? `\\${s.trim()} ` : text(s);
       const font = { 'double-struck': 'mathbb', script: 'mathscr', fraktur: 'mathfrak', 'sans-serif': 'mathsf', monospace: 'mathtt' }[scr] || { p: 'mathrm', b: 'mathbf', bi: 'boldsymbol' }[sty];
