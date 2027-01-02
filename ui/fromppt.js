@@ -246,7 +246,7 @@ const FROMPPT = (() => {
     // The words of a shape: { p, size, align, list }
     function words(x, up) {
       const body = told(x), from = looks(x, up), ref = kid(x, 'style', 'fontRef'), base = ref && color(ref, T), out = [];
-      let size = 0, small = 99, align = null, ink = null, first = null, auto = 0;
+      let size = 0, small = 99, align = null, ink = null, first = null, auto = 0, gap = null;
       const shrink = num(kid(body, 'bodyPr', 'normAutofit'), 'fontScale', 100000) / 100000;
       for (const p of kids(body, 'p')) {
         const pr = kid(p, 'pPr'), lvl = LEVEL[num(pr, 'lvl')], chain = [pr, ...from.map(f => kid(f, lvl))].filter(Boolean), defs = chain.map(c => kid(c, 'defRPr')).filter(Boolean), own = [pr, kid(kid(body, 'lstStyle'), lvl)].map(c => kid(c, 'defRPr')), ink_ = list => list.map(e => e && paint(e, T)).find(c => c && c !== 'none');
@@ -274,6 +274,7 @@ const FROMPPT = (() => {
           if (mark && kid(mark, 'buAutoNum')) { auto = auto || num(kid(mark, 'buAutoNum'), 'startAt', 1); runs[0] = { ...runs[0] }; runs.unshift({ t: `${auto++}. `, c: runs[0].c }); }
           else { auto = 0; if (mark && !kid(mark, 'buNone')) runs[0].t = runs[0].t.startsWith('$') ? (runs.unshift({ t: '• ', c: runs[0].c }), runs[0].t) : `• ${runs[0].t}`; }
           first ||= p;
+          gap ??= (c => c && (kid(c, 'lnSpc', 'spcPct') ? num(kid(c, 'lnSpc', 'spcPct'), 'val', 100000) / 100000 - num(kid(body, 'bodyPr', 'normAutofit'), 'lnSpcReduction') / 100000 : num(kid(c, 'lnSpc', 'spcPts'), 'val') / 100 / (size * 1.15)))(chain.find(c => kid(c, 'lnSpc')?.children.length)) || 1;
           const whole = [...p.getElementsByTagName('*')].find(e => e.localName === 'oMathPara');
           if (whole) align ||= { left: 'left', right: 'right' }[[...kid(whole, 'oMathParaPr', 'jc')?.attributes || []].find(a => a.localName === 'val')?.value] || 'center';
           align ||= { ctr: 'center', r: 'right', l: 'left', just: 'left' }[chain.map(c => val(c, 'algn')).find(Boolean) || 'l'];
@@ -287,7 +288,7 @@ const FROMPPT = (() => {
       const many = new Map(); for (const r of out.flat()) many.set(r.c, (many.get(r.c) || 0) + r.t.length);
       ink = [...many].sort((a, b) => b[1] - a[1])[0][0];
       for (const r of out.flat()) if (r.c === ink) delete r.c;
-      return { p: out, size: Math.max(4, Math.floor(size * k * 2 + .2) / 2), least: Math.max(4, Math.floor(small * k * 2 + .2) / 2), align: align || 'left', ink };
+      return { p: out, size: Math.max(4, Math.floor(size * k * 2 + .2) / 2), least: Math.max(4, Math.floor(small * k * 2 + .2) / 2), align: align || 'left', ink, gap: gap || 1, lead: !gap || Math.abs(gap - 1) < .04 ? undefined : Math.min(3, Math.max(.7, Math.round(gap * 1.15 / 1.2 * 20) / 20)) };
     }
 
     const near = (a, b) => { const x = rgb(a), y = rgb(b); return Math.max(...x.map((v, i) => Math.abs(v - y[i]))) < .035; };
@@ -397,11 +398,11 @@ const FROMPPT = (() => {
           if (o.t === 'cube') { const g = kids(kid(pr, 'prstGeom', 'avLst'), 'gd')[0], deep = (g ? parseFloat((val(g, 'fmla') || '').replace(/^val\s+/, '')) / 100000 : .25) * Math.min(W, H); if (deep >= 0 && Math.abs(deep - F.deep(o)) > .3) o.deep = deep; }
         }
         if (L_) {
-          o.p = L_.p; o.size = L_.size; o.align = L_.align; o.least = L_.least;
+          o.p = L_.p; o.size = L_.size; o.align = L_.align; o.least = L_.least; if (L_.lead) o.lead = L_.lead;
           const v = said('vert') || 'horz', way = (q === 1 ? 1 : q === 3 ? 3 : 0) + (v === 'vert270' ? 3 : /^(vert|eaVert)$/.test(v) ? 1 : 0);
           if (way % 4 === 1) o.up = 1; else if (way % 4 === 3) o.up = -1;
           const pad = [['lIns', 91440], ['tIns', 45720], ['rIns', 91440], ['bIns', 45720]].map(([n, d]) => parseFloat(said(n) ?? d) * K), va = said('anchor') || 't', none = said('wrap') === 'none';
-          if (bare) loose.push({ o, pad, va, none, size: L_.size });
+          if (bare) loose.push({ o, pad, va, none, size: L_.size, gap: L_.gap });
           else if (s.c === 'none' && fill === '#FFFFFF' && !o.up) { const [a, b] = [Math.max(0, pad[0] - 1), Math.max(0, pad[2] - 1)]; if (o.w > a + b + 2) { o.x += a; o.w -= a + b; } if (va === 't') o.va = 'top'; }
           else if (va === 't' && !(o.t === 'can' || o.t === 'cube')) o.va = 'top';
         }
@@ -434,13 +435,15 @@ const FROMPPT = (() => {
     for (const [s, all] of host) {
       const [l] = all, o = l.o, apart = items.some(x => x !== s && x !== o && x.t !== 'line' && x.t !== 'text' && holds(s, x) && x.w * x.h < s.w * s.h);
       if (all.length > 1 || apart || o.w * o.h > s.w * s.h * 2.5) continue;
-      Object.assign(s, { p: o.p, size: o.size, align: o.align, least: o.least }); if (o.up) s.up = o.up;
+      // Where they would have to become smaller, they stay a box of their own, as on the slide.
+      if (!F.fits({ ...s, p: o.p, size: o.size, align: o.align, ...(o.lead ? { lead: o.lead } : {}), ...(o.up ? { up: o.up } : {}) })) continue;
+      Object.assign(s, { p: o.p, size: o.size, align: o.align, least: o.least }); if (o.lead) s.lead = o.lead; if (o.up) s.up = o.up;
       const own = o.ink || F.roles[o.role][1].ink; if (alike(own, F.roles[s.role][1].ink)) delete s.ink; else s.ink = own;
       items.splice(items.indexOf(o), 1); loose.splice(loose.indexOf(l), 1);
       for (const [n, v] of glue) if (v === o) glue.set(n, s);
     }
     // The other boxes lose the empty edge that PowerPoint keeps around words.
-    for (const { o, pad, va, none } of loose) {
+    for (const { o, pad, va, none, gap } of loose) {
       if (o.up) { const [a, b] = [pad[0] + pad[2], pad[1] + pad[3]]; o.x += b / 2; o.w = Math.max(1, o.w - b); o.y += a / 2; o.h = Math.max(1, o.h - a); if (none) { const n = F.size(o).w; o.y += (o.h - n) / 2; o.h = n; } continue; }
       let [x, y, w, h] = [o.x + pad[0], o.y + pad[1], Math.max(1, o.w - pad[0] - pad[2]), Math.max(1, o.h - pad[1] - pad[3])];
       // A formula goes on in a next line only where the box has the height for it: the slide shows the others in one line.
@@ -449,7 +452,8 @@ const FROMPPT = (() => {
       const natural = F.size(o).w + .3, room = none || natural < w * 1.12 && natural > w ? natural : w, slack = room - w;
       x -= o.align === 'center' ? slack / 2 : o.align === 'right' ? slack : 0; w = room;
       const tall = F.size(o, w).h;
-      y += va === 'ctr' ? (h - tall) / 2 : va === 'b' ? h - tall : 0;
+      // PowerPoint puts the extra room of a wide line above it, above the first line too.
+      y += va === 'ctr' ? (h - tall) / 2 : va === 'b' ? h - tall : Math.max(0, gap - 1) * 1.15 * o.size * F.pt;
       Object.assign(o, { x, y, w, h: tall });
     }
     // Lines take hold of the side of the shape they end at.

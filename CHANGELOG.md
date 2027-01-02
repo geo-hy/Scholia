@@ -2,6 +2,14 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-02, version 0.37.0: Drawing: shapes as one picture, and text from slides in its own size
+
+- Press chosen shapes with the right button and choose Turn into a picture: they become one picture with a clear background, which can be made larger or smaller as a whole. Back to shapes brings the shapes back.
+- Copy as a picture leaves the shapes as they are, and Paste puts the picture in this or another figure. A picture that is larger than the page is made to fit.
+- Text from a slide keeps its size. Where it does not fit in a shape, it stays a box of its own, as on the slide.
+- Line spacing from PowerPoint is kept.
+- A formula of several lines on a slide was shown as its LaTeX code. It is now shown as a formula. A formula that stands in one line on the slide stays in one line, and spaces between its words are kept.
+
 ## 2027-01-02, version 0.36.0: Drawing: gradients, arrowheads, the right button, and slides that look as in PowerPoint
 
 - Slides from PowerPoint keep their gradients, their transparency, the shading of cubes and cylinders, curved lines, dotted lines, swoosh arrows, double arrows, turned groups and SmartArt.

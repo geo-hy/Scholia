@@ -377,6 +377,28 @@ const Figures = (() => {
     return out;
   }
   const b64 = raw => { let s = ''; for (let i = 0; i < raw.length; i += 32768) s += String.fromCharCode(...raw.subarray(i, i + 32768)); return btoa(s); };
+  // Some shapes as one picture with nothing behind them, cut close to what is drawn: { src, x, y, w, h }.
+  async function cutout(d, all) {
+    await ready({ ...d, items: all });
+    const b = all.map(o => bounds(d, o)), edge = 6, x = Math.min(...b.map(b => b.x)) - edge, y = Math.min(...b.map(b => b.y)) - edge, w = Math.max(...b.map(b => b.x + b.w)) + edge - x, h = Math.max(...b.map(b => b.y + b.h)) + edge - y;
+    const u = URL.createObjectURL(new Blob([`<svg xmlns="${W3}" width="${n_(w)}mm" height="${n_(h)}mm" viewBox="${n_(x)} ${n_(y)} ${n_(w)} ${n_(h)}" preserveAspectRatio="none" font-family="Arial">${d.items.filter(o => all.includes(o)).map(o => drawn(d, o)).join('')}</svg>`], { type: 'image/svg+xml' })), i = new Image(), c = document.createElement('canvas');
+    try {
+      await new Promise((ok, no) => { i.onload = ok; i.onerror = () => no(new Error('The figure could not be drawn.')); i.src = u; });
+      // Fine enough to be made larger later, and not too large for a canvas.
+      const k = Math.min(600 / 25.4, 4000 / Math.max(w, h)), g = c.getContext('2d', { willReadFrequently: true });
+      c.width = Math.round(w * k); c.height = Math.round(h * k);
+      const put = () => { g.clearRect(0, 0, c.width, c.height); g.drawImage(i, 0, 0, c.width, c.height); };
+      put();
+      if (all.some(o => o.t === 'image')) { await new Promise(r => setTimeout(r, 300)); put(); }
+      const px = g.getImageData(0, 0, c.width, c.height).data, W = c.width, H = c.height;
+      let l = W, r = -1, top = H, foot = -1;
+      for (let n = 3, yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++, n += 4) if (px[n]) { if (xx < l) l = xx; if (xx > r) r = xx; if (yy < top) top = yy; foot = yy; }
+      if (r < 0) throw new Error('There is nothing to see in these shapes.');
+      const o = document.createElement('canvas'); o.width = r - l + 1; o.height = foot - top + 1;
+      o.getContext('2d').drawImage(c, -l, -top);
+      return { src: o.toDataURL('image/png'), x: x + l / k, y: y + top / k, w: o.width / k, h: o.height / k };
+    } finally { URL.revokeObjectURL(u); }
+  }
   async function png(d, dpi) {
     await ready(d);
     const u = URL.createObjectURL(new Blob([svg(d, true)], { type: 'image/svg+xml' })), i = new Image(), c = document.createElement('canvas');
@@ -1051,12 +1073,12 @@ const Figures = (() => {
     paint(); side(); desk.focus({ preventScroll: true });
     const o = one(), held = chosen().some(o => o.g), K = k => MAC_ ? k : k.replace('⌥⌘', 'Ctrl+Alt+').replace('⇧⌘', 'Ctrl+Shift+').replace('⌘', 'Ctrl+');
     const all = sel.size ? [['d-cut', 'Cut', '⌘X'], ['d-copy', 'Copy', '⌘C'], ['d-paste', 'Paste', '⌘V'], ['o-twin', 'Duplicate', '⌘D'], null,
-      ...(o?.t === 'image' ? [['d-swap', 'Change the picture…']] : o ? [['d-write', 'Edit the text', '↩']] : []), ['d-look', 'Copy the look', '⌥⌘C'], ...(look_ ? [['d-use', 'Use the copied look', '⌥⌘V']] : []), null,
+      ...(o?.t === 'image' ? [['d-swap', 'Change the picture…']] : o ? [['d-write', 'Edit the text', '↩']] : []), ...(o?.was ? [['d-parts', 'Back to shapes']] : []), ...(o?.t === 'image' ? [] : [['d-flat', 'Turn into a picture']]), ['d-photo', 'Copy as a picture'], null, ['d-look', 'Copy the look', '⌥⌘C'], ...(look_ ? [['d-use', 'Use the copied look', '⌥⌘V']] : []), null,
       ['o-front', 'Bring to the front'], ['o-up', 'Bring forward'], ['o-down', 'Send backward'], ['o-back', 'Send to the back'], null,
       ...(held || sel.size > 1 ? [['d-group', held ? 'Ungroup' : 'Group', held ? '' : '⌘G'], null] : []), ['o-drop', 'Delete', '⌫']]
       : [['d-paste', 'Paste', '⌘V'], ['d-all', 'Select all', '⌘A']];
     const x = e.clientX, y = e.clientY;
-    menu(q('spot'), '', all.map(i => i && i.slice(0, 2)), '', k => ({ 'd-cut': () => { take(); remove(); }, 'd-copy': take, 'd-paste': paste_here, 'o-twin': () => { take(); paste(); }, 'd-swap': () => { swap_ = o.id; q('pick').click(); }, 'd-write': () => write(o, true), 'd-look': copy_look, 'd-use': use_look, 'o-front': () => lift(true), 'o-back': () => lift(false), 'o-up': () => step_(true), 'o-down': () => step_(false), 'd-group': group, 'o-drop': remove, 'd-all': () => { sel = new Set(d.items.map(o => o.id)); paint(); side(); } })[k]());
+    menu(q('spot'), '', all.map(i => i && i.slice(0, 2)), '', k => ({ 'd-cut': () => { take(); remove(); }, 'd-copy': take, 'd-paste': paste_here, 'o-twin': () => { take(); paste(); }, 'd-swap': () => { swap_ = o.id; q('pick').click(); }, 'd-write': () => write(o, true), 'd-flat': () => as_picture(), 'd-photo': () => as_picture(true), 'd-parts': as_shapes, 'd-look': copy_look, 'd-use': use_look, 'o-front': () => lift(true), 'o-back': () => lift(false), 'o-up': () => step_(true), 'o-down': () => step_(false), 'd-group': group, 'o-drop': remove, 'd-all': () => { sel = new Set(d.items.map(o => o.id)); paint(); side(); } })[k]());
     const keys_ = all.filter(Boolean); [...$('menu').querySelectorAll('button')].forEach((b, i) => { if (keys_[i]?.[2]) b.append(el_('kbd', '', K(keys_[i][2]))); });
     place_at($('menu'), new DOMRect(x, y, 1, 1));
   });
@@ -1183,6 +1205,30 @@ const Figures = (() => {
       d.items = d.items.filter(o => !sel.has(o.id)); sel.clear();
     });
   }
+  // The chosen shapes as one picture, in their place or only to be pasted. It remembers the shapes, so that they can be changed again.
+  async function as_picture(stay) {
+    const at = d, all = d.items.filter(o => sel.has(o.id));
+    if (!all.length) return;
+    try {
+      const c = await cutout(d, all);
+      if (d !== at || all.some(o => !d.items.includes(o))) return;
+      const o = { id: uid(), t: 'image', role: 'text', ...c, was: loose_ends(copy(all)) };
+      if (stay) { take(); clip = [o]; return say('Copied as a picture. Paste it here or in another figure.'); }
+      const next = d.items.slice(d.items.indexOf(all.at(-1)) + 1).find(o => !sel.has(o.id));
+      remove();
+      // One step back undoes both.
+      d.items.splice(next ? d.items.indexOf(next) : d.items.length, 0, o); sel = new Set([o.id]); changed();
+    } catch (e) { say(String(e.message || e), true); }
+  }
+  function as_shapes() {
+    const o = one();
+    if (!o?.was) return;
+    act(() => {
+      const ids = new Map(o.was.map(x => [x.id, uid()])), gs = new Map(), fresh = copy(o.was), e = extent(fresh);
+      for (const x of fresh) { x.id = ids.get(x.id); if (x.g) { if (!gs.has(x.g)) gs.set(x.g, uid()); x.g = gs.get(x.g); } if (x.t === 'line') for (const k of 'ab') if (x[k].id) x[k].id = ids.get(x[k].id); shift(x, o.x + o.w / 2 - e.x - e.w / 2, o.y + o.h / 2 - e.y - e.h / 2); }
+      d.items.splice(d.items.indexOf(o), 1, ...fresh); sel = new Set(fresh.map(x => x.id));
+    });
+  }
   let late = 0;
   // A line that is copied without the shapes it holds on to remembers where its ends are.
   const loose_ends = l => { const in_ = new Set(l.map(o => o.id)); for (const o of l) if (o.t === 'line') { const p = ends(d, o); for (const [k, at, s] of [['a', p.p, p.sa], ['b', p.q, p.sb]]) if (o[k].id && !in_.has(o[k].id)) o[k] = { x: at[0], y: at[1], s }; } return l; };
@@ -1215,6 +1261,11 @@ const Figures = (() => {
     act(() => {
       const ids = new Map(clip.map(o => [o.id, uid()])), gs = new Map(), fresh = copy(clip);
       for (const o of fresh) { o.id = ids.get(o.id); if (o.g) { if (!gs.has(o.g)) gs.set(o.g, uid()); o.g = gs.get(o.g); } if (o.t === 'line') for (const k of 'ab') { const e = o[k]; if (e.id) { if (ids.has(e.id)) e.id = ids.get(e.id); else o[k] = { x: e.x ?? d.w / 2, y: e.y ?? d.h / 2 }; } } shift(o, by, by); }
+      // A picture that is larger than this page becomes smaller.
+      if (fresh.length === 1 && fresh[0].t === 'image' && !fresh[0].turn) { const o = fresh[0], k = Math.min(1, d.w * .9 / o.w, d.h * .9 / o.h); if (k < 1 && (o.w > d.w || o.h > d.h)) Object.assign(o, { w: o.w * k, h: o.h * k, x: d.w * (1 - o.w * k / d.w) / 2, y: d.h * (1 - o.h * k / d.h) / 2 }); }
+      // What was copied on a larger page comes onto this one.
+      const e = extent(fresh);
+      if (e.x > d.w - 3 || e.y > d.h - 3 || e.x + e.w < 3 || e.y + e.h < 3) for (const o of fresh) shift(o, Math.max(0, (d.w - e.w) / 2) - e.x, Math.max(0, (d.h - e.h) / 2) - e.y);
       d.items.push(...fresh); sel = new Set(fresh.map(o => o.id)); clip = loose_ends(copy(fresh));
     });
   }
@@ -1227,7 +1278,7 @@ const Figures = (() => {
       if (k < 1 || !/^data:image\/(png|jpeg)/.test(src)) { const c = document.createElement('canvas'), up = /svg/.test(f.type) ? 3 : k; c.width = i.naturalWidth * up; c.height = i.naturalHeight * up; c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); data = c.toDataURL('image/png'); }
       // Another picture in the place of one: as wide as it was.
       const old = swap_ && d.items.find(o => o.id === swap_); swap_ = null;
-      if (old) return act(() => { const h = old.w * i.naturalHeight / i.naturalWidth; old.y += (old.h - h) / 2; old.h = h; old.src = data; });
+      if (old) return act(() => { const h = old.w * i.naturalHeight / i.naturalWidth; old.y += (old.h - h) / 2; old.h = h; old.src = data; delete old.was; });
       const w = Math.min(d.w * .4, i.naturalWidth / PX), h = w * i.naturalHeight / i.naturalWidth, o = { id: uid(), t: 'image', role: 'text', src: data, x: (d.w - w) / 2, y: Math.max(0, (d.h - h) / 2), w, h };
       act(() => { d.items.push(o); sel = new Set([o.id]); });
     } catch (e) { say(String(e.message || e), true); }
@@ -1396,7 +1447,7 @@ const Figures = (() => {
       for (let i = 0; i < tex.length; i++) { if (tex.startsWith('\\left', i) && !/[a-z]/i.test(tex[i + 5]) || tex[i] === '{' || tex.startsWith('\\begin', i)) depth++; else if (tex.startsWith('\\right', i) && !/[a-z]/i.test(tex[i + 6]) || tex[i] === '}' || tex.startsWith('\\end{', i)) depth--; else if (i && tex[i] === '=' && !depth) { at = i; break; } }
       return at < 0 ? [runs] : [[{ ...r, t: `$${tex.slice(0, at).trim()}$` }], [{ ...r, t: `$${tex.slice(at).trim()}$` }]];
     }),
-    size: (o, room) => flow(o.p, room || 1e6, (o.size || 8) * PT, o.bold),
+    pt: PT, size: (o, room) => flow(o.p, room || 1e6, (o.size || 8) * PT, o.bold, o.lead),
     fits: o => { const l = lettering({ size: 8 }, o); return !l || l.f.h <= l.tall + .3 && l.f.w <= l.room + .3; },
     // A picture as PNG or JPEG, cut and turned as on the slide.
     picture: async (data, name, cut, r, q, fh, fv) => {

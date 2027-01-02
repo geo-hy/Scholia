@@ -1930,4 +1930,9 @@ First color ⇒ 起始色
 Last color ⇒ 结束色
 Change a drawing as on a slide ⇒ 像幻灯片一样改图
 Press a shape with the right button to copy it, group it, put it in front or copy its look. Colors, gradients and arrowheads are on the right. ⇒ 右键点一个图形，可以复制、组合、调整层次或复制样式。颜色、渐变和箭头在右侧。
+Turn into a picture ⇒ 变成图片
+Copy as a picture ⇒ 复制为图片
+Back to shapes ⇒ 还原为图形
+Copied as a picture. Paste it here or in another figure. ⇒ 已复制为图片，可以粘贴到这里或另一张图。
+There is nothing to see in these shapes. ⇒ 这些图形里没有可见的内容。
 `;
