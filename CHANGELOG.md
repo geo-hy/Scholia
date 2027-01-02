@@ -2,6 +2,19 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-02, version 0.34.3: Deleting and breaking lines no longer changes the look of the text or loses words
+
+- Backspace at the start of a paragraph joins it to the line above and keeps the weight of its words. Before, a whole paragraph could turn bold or become a heading.
+- Backspace, Delete and Enter beside citations, equations, comments and pictures no longer lose words, on the Mac and on Windows. Undo takes back one change at a time.
+- On the Mac, ⌘← behind a citation or equation at the end of a paragraph goes to the start of the line. Before, it went to the title, and with Shift it selected everything in between. ⌘⌫ there deletes only the line.
+- Section breaks, bookmarks and the levels of lists stay when lines are joined or broken, also in the Word file.
+- A selection from a table into the text or caption below no longer pulls that text into the cell. What you type right behind a table gets its own line.
+- Delete in front of a picture chooses the picture first. The second press deletes it, and its caption stays.
+- The last line of a selection is shaded too.
+- Names of figures in the supplement keep one wording when their numbers change.
+- Scholia says so when a paper could not be saved before it closes, and saves open papers before the app ends.
+- Mail: Forward takes small plots in the text along, Reply all leaves nobody out without a word, and a doubtful address is asked about before sending. Security notices, journal mail and similar notices are sorted more exactly.
+
 ## 2027-01-01, version 0.34.2: Pictures that stay where they belong, and mailboxes chosen before AI reads
 
 - A picture that was chosen with a press can be cut or copied and pasted again. It gets a line of its own. What you type while it is chosen goes to a new line below it, and the picture stays.

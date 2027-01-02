@@ -302,6 +302,17 @@ const Papers = (() => {
     s.collapse(page_, 0);
     f ? s.collapse(f.parentNode, [...f.parentNode.childNodes].indexOf(f) + 1) : s.collapse(n, o);
   }, true);
+  // Behind a citation that ends a paragraph WebKit takes the start of the line for the start of the whole paper. Behind a sign without width it finds the right line.
+  page_.addEventListener('keydown', e => {
+    if (e.isComposing || !(MAC ? e.metaKey && !e.ctrlKey && /^(ArrowLeft|Backspace)$/.test(e.key) || e.ctrlKey && !e.metaKey && e.code === 'KeyA' : e.key === 'Home' && !e.ctrlKey)) return;
+    const s = getSelection(), n = s.focusNode, b = s.rangeCount && n !== page_ && page_.contains(n) && para_(n);
+    if (!b || !page_.contains(b) || !rim_(b, n, s.focusOffset, false)) return;
+    const last = own_nodes(b).findLast(x => x.nodeName !== 'BR' && !(x.nodeType === 3 && !x.data));
+    let t = last?.nodeType === 3 ? last : null, x = t && !t.data.replace(/[\u200b\u2060]/g, '') ? next_(t, 'previousSibling') : last;
+    if (x?.nodeType !== 1 || !x.matches(LOCKED)) return;
+    if (!t) last.after(t = document.createTextNode('\u2060'));
+    s.isCollapsed ? s.collapse(t, t.length) : s.extend(t, t.length);
+  });
   // End goes to the end of its line. Where a citation, an equation or a comment ends the paragraph, the engine would go on into the next one.
   page_.addEventListener('keydown', e => {
     if (e.isComposing || e.altKey || !(e.key === 'End' && !MAC && !e.ctrlKey && !e.metaKey || MAC && e.metaKey && !e.ctrlKey && e.key === 'ArrowRight')) return;
@@ -3676,7 +3687,7 @@ const Papers = (() => {
     const line = back ? b.previousElementSibling : b, to = back ? b : b.nextElementSibling;
     if (!back && !pic(to)) return false;
     if (!line) return true;
-    if (line.matches('p') && empty_(line)) { mark(true); line.remove(); s.collapse(to, 0); touched(); } else if (back) { const q = line.querySelector('figcaption') || line; r.selectNodeContents(q); r.collapse(false); s.removeAllRanges(); s.addRange(r); } else { const i = to.querySelector('img'); i && !to.querySelector('table') ? choose_one(i) : s.collapse(to, 0); }
+    if (line.matches('p') && empty_(line) && !sect_(line)) { mark(true); line.remove(); s.collapse(to, 0); touched(); } else if (back) { const q = line.querySelector('figcaption') || line; r.selectNodeContents(q); r.collapse(false); s.removeAllRanges(); s.addRange(r); } else { const i = to.querySelector('img'); i && !to.querySelector('table') ? choose_one(i) : s.collapse(to, 0); }
     return true;
   }
   // A plain paragraph that is about to join a bold one, as the abstract of some journals, stays plain. WebKit would let it take the look of the other.
@@ -3807,7 +3818,7 @@ const Papers = (() => {
     if (t.matches('table')) {
       if (!void_(b) || b.parentElement !== page_ || back && !b.nextElementSibling) return true;
       const cells = t.querySelectorAll('td,th'), c = back ? cells[cells.length - 1] : cells[0];
-      b.remove();
+      if (!sect_(b)) b.remove();
       if (c) { const r = document.createRange(); r.selectNodeContents(c); r.collapse(!back); s.removeAllRanges(); s.addRange(r); }
       return true;
     }
@@ -3853,10 +3864,12 @@ const Papers = (() => {
     const table = cell.closest('table'), s = getSelection(), q = document.createRange(), at = [r.startContainer, r.startOffset], end = [r.endContainer, r.endOffset], bare = c => { if (!c.textContent.replace(/[\u200b\u2060]/g, '') && !c.querySelector('br,' + INLINE_)) (c.querySelector('p') || c).append(el('br')); };
     let top = table;
     while (top.parentElement !== page_) top = top.parentElement;
-    if (top.contains(z)) return false;
+    if (top.contains(z) && !(z.matches('figcaption') && table.compareDocumentPosition(z) & 4)) return false;
     for (const c of table.querySelectorAll('td,th')) if (c !== cell && cell.compareDocumentPosition(c) & 4 && !c.contains(cell)) { c.querySelectorAll('p~*').forEach(x => x.remove()); (c.querySelector('p') || c).replaceChildren(); bare(c); }
-    q.setStartAfter(top); q.setEnd(...end);
+    if (top.contains(z)) { const no = z.querySelector('.num'); no ? q.setStartAfter(no) : q.setStart(z, 0); if (q.comparePoint(...end) > 0) q.setEnd(...end); else q.collapse(true); } else { q.setStartAfter(top); q.setEnd(...end); }
+    const num = z.matches('figcaption') && z.querySelector('.num');
     q.deleteContents();
+    if (num && !num.isConnected && z.isConnected) z.prepend(num);
     if (z.isConnected && void_(z) && !z.querySelector('br')) z.prepend(el('br'));
     q.setStart(...at); q.setEnd(cell, cell.childNodes.length);
     q.deleteContents();
@@ -3997,6 +4010,8 @@ const Papers = (() => {
     if (doc.track || a && a === z || !page_.contains(r.commonAncestorContainer)) return false;
     // An end beside a picture, and not in its caption, belongs to the figure.
     const in_ = n => blockAt_(n) || (n.nodeType === 3 ? n.parentElement : n).closest?.('figure'), fig = b => b.matches('figure'), pictured = b => fig(b) || b.matches('p') && !!b.querySelector('img');
+    const cell = z && (r.startContainer.nodeType === 3 ? r.startContainer.parentElement : r.startContainer).closest?.('td,th');
+    if (cell && !cell.closest('table').contains(z)) { mark(true); if (cells_apart(r.cloneRange(), cell, z)) return true; }
     if (whole_figs_(r)) return true;
     const first = in_(r.startContainer), last = in_(r.endContainer);
     if (!first || !last || first === last || first.contains(last) || last.contains(first) || !(a || z || pictured(first) || pictured(last))) return false;
@@ -4077,7 +4092,7 @@ const Papers = (() => {
     note_looks();
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
     if (e.inputType === 'historyRedo') { e.preventDefault(); return step(ahead, past); }
-    if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && below_pic()) { e.preventDefault(); if (e.inputType === 'insertText' && e.data) exec_('insertText', false, e.data); return touched(); }
+    if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && below_pic()) { e.preventDefault(); if (e.inputType === 'insertText' && e.data && !((doc.track || doc.pen) && typed_(e.data))) exec_('insertText', false, e.data); return touched(); }
     let noted = false;
     const typing = /^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing, single = /^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && !e.isComposing && !composing, back_ = !/Forward/.test(e.inputType);
     // The engine has chosen its place before this is heard, so what is moved here is also written here.
@@ -4119,7 +4134,7 @@ const Papers = (() => {
     // At the start of the text below a figure Backspace goes to the end of its caption. The text does not become part of the caption.
     if (/^delete.*Backward$/.test(e.inputType) && !e.isComposing && getSelection().isCollapsed) {
       const s = getSelection(), b = blockAt(), f = b?.parentElement === page_ && b.matches('p,h2,h3,h4') && b.previousElementSibling, cap = f?.matches?.('figure') && f.querySelector('figcaption'), r = cap && document.createRange();
-      if (r) { r.selectNodeContents(b); r.setEnd(s.anchorNode, s.anchorOffset); if (!r.toString().replace(/[\u200b\u2060]/g, '') && !r.cloneContents().querySelector('img,.eq,.cite,.raw')) { e.preventDefault(); if (past.length > steps_) { past.pop(); stamp = 0; } if (b === from_cap) { mark(true); const x = b.firstChild; cap.append(...b.childNodes); b.remove(); from_cap = null; x ? x.nodeType === 3 ? s.collapse(x, 0) : s.collapse(cap, [...cap.childNodes].indexOf(x)) : 0; return touched(); } if (!b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.cite,.raw')) { mark(true); b.remove(); touched(); } s.selectAllChildren(cap); s.collapseToEnd(); return; } }
+      if (r) { r.selectNodeContents(b); r.setEnd(s.anchorNode, s.anchorOffset); if (!r.toString().replace(/[\u200b\u2060]/g, '') && !r.cloneContents().querySelector('img,.eq,.cite,.raw')) { e.preventDefault(); if (past.length > steps_) { past.pop(); stamp = 0; } if (b === from_cap) { mark(true); const x = b.firstChild; cap.append(...b.childNodes); b.remove(); from_cap = null; x ? x.nodeType === 3 ? s.collapse(x, 0) : s.collapse(cap, [...cap.childNodes].indexOf(x)) : 0; return touched(); } if (!sect_(b) && !b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.cite,.raw')) { mark(true); b.remove(); touched(); } s.selectAllChildren(cap); s.collapseToEnd(); return; } }
     }
     if (!e.isComposing && !composing) {
       if (/^delete/.test(e.inputType)) { const back = !/Forward/.test(e.inputType), q = break_on() || /^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && break_by(back); if (q) { e.preventDefault(); drop_break(q, back); return touched(); } }
@@ -4186,8 +4201,8 @@ const Papers = (() => {
       e.replaceWith(...e.childNodes); moved = true;
     }
     // The later half of a paragraph that was parted ends the section.
-    const part_up = kind === 'insertParagraph' && sect_up && sect_(b.previousElementSibling) === sect_up && take_sect(b.previousElementSibling);
-    if (part_up) give_sect(b, part_up);
+    const row = b.matches('ul,ol') && para_(n)?.closest('li') || b, part_up = kind === 'insertParagraph' && sect_up && sect_(row.previousElementSibling) === sect_up && take_sect(row.previousElementSibling);
+    if (part_up) give_sect(row, part_up);
     // Before a citation the engine puts a line break at the start of the new paragraph.
     if (kind === 'insertParagraph' && !break_ahead) { let x = b.firstChild; while (hollow(x)) x = x.nextSibling; if (x?.nodeName === 'BR' && !void_(b)) x.remove(); }
     if (kind === 'insertParagraph' && !b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.cite')) {
