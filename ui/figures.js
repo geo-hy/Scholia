@@ -977,8 +977,15 @@ const Figures = (() => {
   }
   function turn() { act(() => { for (const o of chosen()) if (['can', 'arrow', 'brace'].includes(o.t)) { const cx = o.x + o.w / 2, cy = o.y + o.h / 2; o.dir = o.t === 'can' ? o.dir ? 0 : 1 : ((o.dir || 0) + 1) % 4; [o.w, o.h] = [o.h, o.w]; o.x = cx - o.w / 2; o.y = cy - o.h / 2; } }); }
   // What stands inside a frame goes with it.
-  const within_ = l => d.items.filter(x => { const b = bounds(d, x); return l.some(f => f.role === 'frame' && x !== f && b.x >= f.x - .1 && b.y >= f.y - .1 && b.x + b.w <= f.x + f.w + .1 && b.y + b.h <= f.y + f.h + .1); });
-  const carried = () => new Set([...sel, ...within_(chosen()).map(o => o.id)]);
+  const inside_ = (x, f) => { const b = bounds(d, x); return x !== f && b.x >= f.x - .1 && b.y >= f.y - .1 && b.x + b.w <= f.x + f.w + .1 && b.y + b.h <= f.y + f.h + .1; };
+  // What lies in a frame goes along with it. Where two frames lie over each other, a thing goes with its own: the last frame behind it, else the first before it.
+  function within_(l) {
+    const mine = l.filter(f => f.role === 'frame'), all = d.items.filter(f => f.role === 'frame'), at = new Map(d.items.map((o, i) => [o, i]));
+    const nearer = (g, f, x) => { const [i, j, k] = [at.get(g), at.get(f), at.get(x)]; return i < k ? j > k || i > j : j > k && i < j; };
+    return d.items.filter(x => mine.some(f => inside_(x, f) && !all.some(g => g !== f && g !== x && inside_(x, g) && !inside_(g, f) && !inside_(f, g) && nearer(g, f, x))));
+  }
+  // A frame that is chosen together with things in it, as after pasting or in a group, takes those and nothing else.
+  const carried = () => { const l = chosen(); return new Set([...sel, ...within_(l.filter(f => f.role === 'frame' && !l.some(x => inside_(x, f)))).map(o => o.id)]); };
   // A quarter turn or a flip of everything chosen, around its middle. Words turn with their shape, but are never mirrored.
   function pose(k) {
     const ids = carried(), all = d.items.filter(o => ids.has(o.id)), body = all.filter(o => o.t !== 'line'), e = (body.length ? body : all).map(o => bounds(d, o));
@@ -1021,7 +1028,7 @@ const Figures = (() => {
   }
   let late = 0;
   // A line that is copied without the shapes it holds on to remembers where its ends are.
-  const loose_ends = l => { const in_ = new Set(l.map(o => o.id)); for (const o of l) if (o.t === 'line') { const p = ends(d, o); for (const [k, at] of [['a', p.p], ['b', p.q]]) if (o[k].id && !in_.has(o[k].id)) Object.assign(o[k], { x: at[0], y: at[1] }); } return l; };
+  const loose_ends = l => { const in_ = new Set(l.map(o => o.id)); for (const o of l) if (o.t === 'line') { const p = ends(d, o); for (const [k, at, s] of [['a', p.p, p.sa], ['b', p.q, p.sb]]) if (o[k].id && !in_.has(o[k].id)) o[k] = { x: at[0], y: at[1], s }; } return l; };
   const take = () => { clip = loose_ends(copy(chosen())); mine = null; if (!WEB) invoke('copied', { look: false }).then(c => { mine = c.count; }, () => {}); };
   // The last copy counts: shapes from here, shapes from PowerPoint, or a picture.
   let mine = null;
@@ -1050,7 +1057,7 @@ const Figures = (() => {
     if (!clip.length) return;
     act(() => {
       const ids = new Map(clip.map(o => [o.id, uid()])), gs = new Map(), fresh = copy(clip);
-      for (const o of fresh) { o.id = ids.get(o.id); if (o.g) { if (!gs.has(o.g)) gs.set(o.g, uid()); o.g = gs.get(o.g); } if (o.t === 'line') for (const k of 'ab') { const e = o[k]; if (e.id) { if (ids.has(e.id)) e.id = ids.get(e.id); else if (!d.items.some(x => x.id === e.id)) o[k] = { x: e.x ?? d.w / 2, y: e.y ?? d.h / 2 }; else { delete e.x; delete e.y; } } } shift(o, by, by); }
+      for (const o of fresh) { o.id = ids.get(o.id); if (o.g) { if (!gs.has(o.g)) gs.set(o.g, uid()); o.g = gs.get(o.g); } if (o.t === 'line') for (const k of 'ab') { const e = o[k]; if (e.id) { if (ids.has(e.id)) e.id = ids.get(e.id); else o[k] = { x: e.x ?? d.w / 2, y: e.y ?? d.h / 2 }; } } shift(o, by, by); }
       d.items.push(...fresh); sel = new Set(fresh.map(o => o.id)); clip = loose_ends(copy(fresh));
     });
   }

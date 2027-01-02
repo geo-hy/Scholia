@@ -2,6 +2,12 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-02, version 0.35.1: Drawing: a pasted block keeps to itself
+
+- A block that was copied and pasted moves alone. Before, shapes of the block under it could go along, and their lines were pulled across the figure.
+- A pasted line holds only on to shapes that were copied with it. Other ends are free.
+- Where two frames lie over each other, each takes only its own contents.
+
 ## 2027-01-02, version 0.35.0: Drawing: curved big arrows, arrows that move as on a slide, lists and round corners
 
 - Big arrows can be straight, curved or go around a corner. Set the width of the body and of the head, and the length of the head, or pull the yellow dot.
