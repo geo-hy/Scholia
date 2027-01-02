@@ -782,6 +782,25 @@ async function update_(sure) {
   part_ = null;
   new_line();
 }
+// The app is about to end: what was written in the last seconds is saved first. What cannot be saved is said, and then the person decides.
+let ends_ = false;
+async function ending_() {
+  invoke('end', { ok: null });
+  if (ends_) return;
+  ends_ = true;
+  for (;;) {
+    for (let n = 0; sending && n < 200; n++) await new Promise(r => setTimeout(r, 100));
+    let why = '';
+    try { why = note && await keep() === false && 'The draft could not be saved.' || await Papers.settle() || await Figures.settle(); } catch (e) { why = String(e?.message || e); }
+    if (!why) break;
+    await invoke('end', { ok: false });
+    const yes = await ask('The last changes are not saved', `${why} Without them Scholia closes as it was saved before.`, 'Try again', 'Close anyway');
+    if (!yes) { ends_ = false; return; }
+    if (yes !== true) break;
+  }
+  ends_ = false;
+  invoke('end', { ok: true });
+}
 // The name on tracked changes, and where papers are saved.
 let prefs = { author: '', folder: '', own: false };
 invoke('settings').then(s => { prefs = s; if (page === 'papers') draw(); }, () => {});
@@ -1646,7 +1665,8 @@ function answers(m, f, whole) {
       const files = [], left_out = [];
       let all_ = 0;
       for (let i = 0; i < f.files.length; i++) {
-        if (f.files[i].inside) continue;
+        // Logos of a signature stay behind, a small plot in the text does not.
+        if (f.files[i].inside && !f.files[i].shows) continue;
         if (all_ + f.files[i].size > 18e6) { left_out.push(f.files[i].name); continue; }
         all_ += f.files[i].size;
         files.push(await invoke('file', { acct: m.acct, uid: m.uid, folder: m.folder || 'inbox', index: i }));
@@ -2367,6 +2387,7 @@ $('sign-in').onsubmit = async e => {
     $('b-close').onclick = () => parent.Papers.close();
     return parent.beside_ready?.();
   }
+  listen('ending', ending_);
   // Command W closes the document in front. With nothing to close, the window is put away and the app goes on.
   listen('close-one', async () => { const d = document.querySelector('dialog[open]'); if (d) { if (d.dispatchEvent(new Event('cancel', { cancelable: true }))) d.close(); return; } if ($('pdf').contains(document.activeElement)) return Viewer.close(); if (Figures.doc) return Papers.close_figure(); if (await Papers.shut()) return; invoke('put_away'); });
   if (!/Mac/.test(navigator.platform)) addEventListener('keydown', async e => { if (e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'w') { e.preventDefault(); const d = document.querySelector('dialog[open]'); if (d) return d.close(); if (Figures.doc) return Papers.close_figure(); await Papers.shut(); } });

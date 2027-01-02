@@ -1854,4 +1854,6 @@ The message was not sent. It was put in Drafts. {} ⇒ 邮件没有发出，已�
 Send without the files of this draft? ⇒ 不带附件发送这份草稿？
 They could not be read. Cancel to add them again. ⇒ 附件无法读取。可以取消后重新添加。
 Send without them ⇒ 不带附件发送
+{} Without them Scholia closes as it was saved before. ⇒ {}不保存的话，Scholia 会按上次保存的内容退出。
+The draft could not be saved. ⇒ 草稿没能保存。
 `;

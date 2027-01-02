@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod alerts;
 mod clip;
+mod ending;
 mod vault;
 use core_mail::{assist::{Assist, Hint, Letter}, compose, compose::Draft, events::Event, filter::{Kind, Msg, Place, Rule}, mailbox, message, papers, polish, servers, store::{self, Left, Server, State}};
 use serde_json::{json, Value};
@@ -1818,6 +1819,7 @@ fn main() {
             #[cfg(target_os = "macos")]
             {
                 menus(a.handle())?;
+                ending::hear(a.handle());
                 a.handle().on_menu_event(|h, e| {
                     if e.id() == "close" {
                         h.emit("close-one", ()).ok();
@@ -1840,7 +1842,7 @@ fn main() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![put_away, read_add, read_data, carry, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, assist, set_assist, assist_read, assist_take, lay_aside, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_load, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, draft_files, drop_draft, send, official, open_link])
+        .invoke_handler(tauri::generate_handler![ending::end, put_away, read_add, read_data, carry, new_version, version, update, find_servers, sign_in, cancel_sign_in, retry, payments, sign_out, list, refresh, open_message, set_rule, set_settled, set_read, set_flag, set_account, add_event, drop_event, folder, between, search, put_file, file, save_file, papers_list, paper_load, paper_save, paper_drop, paper_restore, paper_erase, settings, connect_ai, part_ai, set_ai, ai_models, polish_text, assist, set_assist, assist_read, assist_take, lay_aside, set_alerts, set_language, pressed, set_author, set_size, save_new, unsaved_drop, versions, version_load, version_back, version_forget, paper_set, set_folders, set_share, set_folder, show_folder, save_copy, export, export_figure, figure_pdf, preload, preload_from, wake, unpack, copied, pack, zotero, print, save_draft, draft_files, drop_draft, send, official, open_link])
         .on_window_event(|w, e| {
             // On a Mac a closed window comes back with a press on the icon in the Dock. The app itself ends with Quit.
             #[cfg(target_os = "macos")]
@@ -1862,6 +1864,9 @@ fn main() {
                         s.save(h).ok();
                         alerts::stays(h);
                     }
+                } else {
+                    api.prevent_close();
+                    ending::start(h);
                 }
             }
             #[cfg(not(any(windows, target_os = "macos")))]

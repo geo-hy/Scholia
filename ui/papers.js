@@ -113,7 +113,19 @@ const Papers = (() => {
   let evening = 0;
   const even_soon = () => { if (!evening) evening = requestAnimationFrame(() => { evening = 0; even_(); }); };
   const lax_ = () => { const s = getSelection(); if (!s.rangeCount || !page_.contains(s.anchorNode)) return; const r = s.getRangeAt(0); for (const b of page_.querySelectorAll('[data-even]')) if (r.intersectsNode(b) || b.nextElementSibling && r.intersectsNode(b.nextElementSibling) || b.previousElementSibling && r.intersectsNode(b.previousElementSibling)) { delete b.dataset.even; for (let e = b; e; e = e.parentNode === page_ ? null : e.parentNode) if (e.parentNode === page_) delete facts(e).even; } };
-  const exec_ = (...a) => { lax_(); if (/^(delete|forwardDelete|insert\w+)$/.test(a[0]) && whole_() === 'done' && /elete$/.test(a[0])) return true; return document.execCommand(...a); };
+  // The looks that stood in the text before a key was pressed. They are of the text, and not something that WebKit made while it joined two paragraphs.
+  let looks_ = new Set();
+  function note_looks() {
+    const s = getSelection();
+    looks_ = new Set();
+    if (!s.rangeCount || !page_.contains(s.anchorNode)) return;
+    for (const [n, o] of [[s.anchorNode, s.anchorOffset], [s.focusNode, s.focusOffset]]) {
+      let b = n === page_ ? page_.children[Math.min(o, page_.children.length - 1)] : n;
+      while (b && b.parentElement !== page_) b = b.parentElement;
+      for (const x of b ? [b.previousElementSibling, b, b.nextElementSibling] : []) for (const q of x?.querySelectorAll('span[style]') || []) looks_.add(q.getAttribute('style'));
+    }
+  }
+  const exec_ = (...a) => { lax_(); note_looks(); if (/^(delete|forwardDelete|insert\w+)$/.test(a[0]) && whole_() === 'done' && /elete$/.test(a[0])) return true; return document.execCommand(...a); };
   const spaced_ = b => { let t = ''; const w = document.createTreeWalker(b, 5, n => n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT : n.matches(FIXED + ',br,img') ? (t += '', NodeFilter.FILTER_ACCEPT) : NodeFilter.FILTER_SKIP); for (let n = w.nextNode(); n;) { if (n.nodeType === 3) { t += n.data; n = w.nextNode(); } else { if (n.getClientRects().length) t += 'x'; let e = n; while (e && e !== b && !e.nextSibling) e = e.parentNode; if (!e || e === b) break; const f = n; do n = w.nextNode(); while (n && f.contains(n)); } } return /^[ \u200b\u2060]* |  | $|[\n\t]/.test(t); };
   function even_() {
     if (!doc) return;
@@ -2039,7 +2051,24 @@ const Papers = (() => {
     long_names_();
     fresh_(); touched(); marks_of(); panel();
   }
+  const many_ = w => /\.$/.test(w) ? w.slice(0, -1) + 's.' : /[a-z]$/i.test(w) ? w + 's' : w;
   function long_names_(root = page_, look = doc.look) {
+    // "Figures S4–S5" and "Figs. S1 and S3" stay one name for several: "Supplementary Figs. 4–5".
+    const by = new Map();
+    for (const r of two_ways_(root, look)) by.set(r.el, [...(by.get(r.el) || []), r]);
+    for (const [e, all] of by) {
+      all.sort((a, b) => a.a - b.a);
+      const text = NUMBERS.read(e).text, runs = [];
+      for (const r of all) { const q = runs.at(-1)?.at(-1); if (q && r.word === q.word && r.a - q.z < 8 && /^[\s,&–-]*(and\s+|to\s+)?$/.test(text.slice(q.z, r.a)) && !/fig|tab/i.test(text.slice(r.a, r.from))) runs.at(-1).push(r); else runs.push([r]); }
+      for (const g of runs.reverse()) {
+        if (g.length < 2) continue;
+        const one = ref_text(g[0], root, look), word = one.replace(/\s*\S+$/, '');
+        for (const r of g.slice(1).reverse()) NUMBERS.put(NUMBERS.read(e), r.a, r.z, r.n + r.part);
+        NUMBERS.put(NUMBERS.read(e), g[0].a, g[0].z, `${many_(word)}\u00a0${g[0].n}${g[0].part}`);
+      }
+      if (root !== page_ && runs.some(g => g.length > 1)) root.innerHTML = root.innerHTML;
+    }
+    if (root === page_) fresh_();
     const l = two_ways_(root, look);
     for (const x of new Map(l.map(r => [`${r.kind}|${r.n}`, item_of_(r)])).values()) { const to = tie_(ref_text(x, root, look)); hold_names(r => r.kind === x.kind && r.n === x.n && r.series === 'S' && !/^supp/i.test(r.word), root, facts_in(root), '\uE0FF'); give_names(to, root, '\uE0FF'); if (root !== page_) root.innerHTML = root.innerHTML; }
   }
@@ -2053,7 +2082,7 @@ const Papers = (() => {
       if (g.length === 1) return ref_text(g[0]);
       const one = ref_text(g[0]), tail = one.match(/\S+$/)[0], word = one.slice(0, -tail.length).trim(), no = n => tail.replace(/\d+/, n), parts = [];
       for (let i = 0; i < g.length; i++) { let j = i; while (g[j + 1]?.n === g[j].n + 1) j++; if (j - i > 1) parts.push(`${no(g[i].n)}–${no(g[j].n)}`); else for (let k = i; k <= j; k++) parts.push(no(g[k].n)); i = j; }
-      return `${/\.$/.test(word) ? word.slice(0, -1) + 's.' : /[a-z]$/i.test(word) ? word + 's' : word} ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`;
+      return `${many_(word)} ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`;
     }).join(' and ');
   }
   const tied_ = s => s.replace(/ (?=\(?S?\d+\)?(?:[–,]|$| and))/, '\u00a0');
@@ -2287,10 +2316,10 @@ const Papers = (() => {
     if (x) { mark(true); hold_names(of_supp(x, page_)); fresh_(); }
     else { give_names(y ? tie_(ref_text(y)) : '?'); fresh_(); touched(); marks_of(); }
   }
-  async function pass_on() {
-    if (!moved_.length) return;
-    const l = moved_, id = doc.main;
-    moved_ = [];
+  // `n` is how many of them stand in what was just saved.
+  async function pass_on(n = moved_.length) {
+    const l = moved_.splice(0, n), id = doc.main;
+    if (!l.length) return;
     try { const { d, box } = await peek(id); let n = 0; for (const to of l) { if (typeof to !== 'function') leave_(Object.assign(theirs_(to, box), { nos: to.nos }), box); const k = typeof to === 'function' ? to(box, d.look) : NUMBERS.rename(box, theirs_(to, box)); n += k; box.innerHTML = box.innerHTML; if (k && typeof to !== 'function') long_names_(box, d.look); } if (n) { d.html = box.innerHTML; d.changed = now(); await put_paper(d); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
   }
   async function bind_(id) {
@@ -2916,9 +2945,33 @@ const Papers = (() => {
     d.html = stored_(whole());
     d.changed = now();
     dirty = false; failed_ = '';
+    const moves = moved_.length;
+    flying_++;
+    try {
     // Only a safety copy, in case the app closes. It is not in the list of papers.
-    if (loose_) { saved_($('p-saved'), 'Not saved', 0); if (changedNow) try { await invoke('paper_save', { kind: 'unsaved', doc: d }); } catch (e) { dirty = true; say(String(e), true); } return; }
-    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d) saved_($('p-saved'), dirty ? 'Saving…' : 'Saved', now()); const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder, main: d.main, shared: d.shared }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) { nav(); strip_tabs(); } if (!BESIDE && doc === d) await pass_on(); } catch (e) { if (e?.taken) return apart_(d); dirty = true; failed_ = String(e?.message || e); if (doc === d) saved_($('p-saved'), 'Not saved'); say(String(e), true); }
+    if (loose_) { saved_($('p-saved'), 'Not saved', 0); if (changedNow) try { await invoke('paper_save', { kind: 'unsaved', doc: d }); } catch (e) { dirty = true; failed_ = String(e?.message || e); say(failed_, true); } return; }
+    try { await invoke('paper_save', { kind: 'papers', doc: d }); if (doc === d) saved_($('p-saved'), dirty ? 'Saving…' : 'Saved', now()); const top = { id: d.id, title: d.title, changed: d.changed, template: d.template, kind: d.kind, label: d.label, folder: d.folder, main: d.main, shared: d.shared }, same_ = list[0]?.id === d.id && list[0].title === d.title; list = [top, ...list.filter(p => p.id !== d.id)]; if (!same_) { nav(); strip_tabs(); } if (!BESIDE && doc === d) await pass_on(moves); } catch (e) { if (e?.taken) return await apart_(d); dirty = true; failed_ = String(e?.message || e); if (doc === d) saved_($('p-saved'), 'Not saved'); say(String(e), true); }
+    } finally { flying_--; }
+  }
+  // Everything is on the disk, or why not. The supplement beside the paper comes first, as it may change the paper.
+  let flying_ = 0;
+  async function settle() {
+    if (!doc) return '';
+    const why = beside_id && await frame_()?.Papers?.settle?.();
+    if (why) return why;
+    for (let n = 0; n < 300 && flying_; n++) await new Promise(r => setTimeout(r, 50));
+    for (let n = 0; doc && dirty && n < 20; n++) { await save(); if (failed_) return failed_; }
+    if (doc && !BESIDE) await pass_on();
+    return '';
+  }
+  // The text closes as it was saved before. What its changes did to the numbers in the main paper goes back too.
+  async function as_saved_() {
+    moved_ = [];
+    if (!BESIDE) return;
+    try {
+      const was = known_, now_ = NUMBERS.items((await peek(doc.id)).box);
+      told_gone(was, now_); told_back(was, now_); told_again(was, now_);
+    } catch (e) { say(String(e), true); }
   }
   // In the browser the same paper can be open in two tabs. Nothing is written over what the other one saved: this one goes on as a paper of its own.
   async function apart_(d) {
@@ -3070,7 +3123,7 @@ const Papers = (() => {
     await save();
     // What is not saved yet is not closed without a word.
     for (let n = 0; dirty && doc && n < 50; n++) {
-      if (failed_) { const yes = await ask('The last changes are not saved', `${failed_} Without them the paper closes as it was saved before.`, 'Try again', 'Close anyway'); if (!yes) return false; if (yes !== true) { clearTimeout(saving_); dirty = false; break; } }
+      if (failed_) { const yes = await ask('The last changes are not saved', `${failed_} Without them the paper closes as it was saved before.`, 'Try again', 'Close anyway'); if (!yes) return false; if (yes !== true) { clearTimeout(saving_); dirty = false; await as_saved_(); break; } }
       await save();
     }
     if (!doc) return;
@@ -3104,7 +3157,7 @@ const Papers = (() => {
   const kin_ = t => mineTag(t) + (refining_ ? '[data-ai]' : ':not([data-ai])'), held_ = t => refining_ ? kin_(t) : mineTag(t);
   function strike_(range) {
     // Text of the person's own insertion simply goes. Everything else is marked.
-    const nodes = [], walk = document.createTreeWalker(range.commonAncestorContainer.nodeType === 3 ? range.commonAncestorContainer.parentNode : range.commonAncestorContainer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    const nodes = [], struck = [], walk = document.createTreeWalker(range.commonAncestorContainer.nodeType === 3 ? range.commonAncestorContainer.parentNode : range.commonAncestorContainer, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
     for (let n = walk.currentNode; n; n = walk.nextNode()) {
       if (!range.intersectsNode(n) || n.parentElement?.closest('.cite,.eq,.raw,.refs')) continue;
       if (n.nodeType === 3 || n.matches('.cite,.eq,img,.raw.seen')) nodes.push(n);
@@ -3117,13 +3170,16 @@ const Papers = (() => {
         if (to < n.length) n.splitText(to);
         if (from) n = n.splitText(from);
       }
-      if (n.parentElement.closest('del')) continue;
+      const was = n.parentElement.closest('del');
+      if (was) { struck.push(was); continue; }
       if (n.parentElement.closest(held_('ins'))) { n.remove(); continue; }
       const prev = n.previousSibling;
       if (prev?.nodeType === 1 && prev.matches(kin_('del'))) prev.append(n);
       else { const d = fresh('del'); n.before(d); d.append(n); }
+      struck.push(n.parentElement);
     }
     page_.querySelectorAll('ins:empty,del:empty').forEach(e => e.remove());
+    return struck.filter(d => d.isConnected);
   }
   const hollow = n => n?.nodeType === 3 && !n.data.replace(/[\u200b\u2060]/g, '');
   const next_ = (n, k) => { do n = n[k]; while (hollow(n)); return n; };
@@ -3388,6 +3444,13 @@ const Papers = (() => {
     }
     if (did && held && a.isConnected) s.collapse(a, Math.min(o, a.length));
   }
+  // One press of a delete key does not carry a picture into the next paragraph. The caret moves there, and the figure stays as it is.
+  function beside_pic_(range, back) {
+    const f = n => (n.nodeType === 3 ? n.parentElement : n).closest('figure'), a = f(range.startContainer), z = f(range.endContainer);
+    if (a === z || !(a || z)?.querySelector('img,table')) return false;
+    getSelection().collapse(...(back ? [range.startContainer, range.startOffset] : [range.endContainer, range.endOffset]));
+    return true;
+  }
   function erase(e) {
     const s = getSelection(), r = e.getTargetRanges?.()[0], back = !/Forward/.test(e.inputType), range = document.createRange();
     if (!s.isCollapsed) { const x = s.getRangeAt(0); range.setStart(x.startContainer, x.startOffset); range.setEnd(x.endContainer, x.endOffset); }
@@ -3395,13 +3458,12 @@ const Papers = (() => {
     else { s.modify('extend', back ? 'backward' : 'forward', 'character'); const x = s.getRangeAt(0); range.setStart(x.startContainer, x.startOffset); range.setEnd(x.endContainer, x.endOffset); }
     const block = n => (n.nodeType === 3 ? n.parentElement : n).closest('p,li,h1,h2,h3,h4,td,figcaption');
     // Joining two paragraphs is not tracked, as the page shows no paragraph marks.
-    if (s.isCollapsed && block(range.startContainer) !== block(range.endContainer)) return false;
+    if (s.isCollapsed && block(range.startContainer) !== block(range.endContainer)) return beside_pic_(range, back);
     const [n, o] = back ? [range.startContainer, range.startOffset] : [range.endContainer, range.endOffset], pin = document.createTextNode('\u2060'), at = document.createRange();
     const all = range.cloneRange();
     at.setStart(n, o);
-    strike_(all);
     // The caret stays on the side it moves to.
-    const dels = [...page_.querySelectorAll(mineTag('del'))].filter(d => range.intersectsNode(d));
+    const dels = strike_(all);
     if (dels.length) back ? dels[0].before(pin) : dels.at(-1).after(pin);
     if (pin.isConnected) { s.collapse(pin, back ? 0 : 1); } else if (n.isConnected) s.collapse(n, Math.min(o, n.nodeType === 3 ? n.length : n.childNodes.length));
     return true;
@@ -3536,6 +3598,69 @@ const Papers = (() => {
     getSelection().collapse(p, 0);
     return true;
   }
+  // A selection from the start of one block to the start or the end of another, with a figure in it, takes out just these blocks. WebKit would put the next picture in the place of the first, apart from its own caption.
+  function whole_figs_(r) {
+    const top = n => { while (n && n.parentElement !== page_) n = n.parentElement; return n; }, bare = q => !q.toString().replace(/[\u200b\u2060]/g, '').trim() && !q.cloneContents().querySelector('img,table,.eq,.cite,.raw'), at = (n, o) => n === page_ ? page_.children[o] : top(n);
+    const a = at(r.startContainer, r.startOffset), q = document.createRange();
+    if (!a) return false;
+    q.setStart(a, 0);
+    if (r.startContainer !== page_) { q.setEnd(r.startContainer, r.startOffset); if (!bare(q)) return false; }
+    let z = r.endContainer === page_ ? page_.children[r.endOffset - 1] : top(r.endContainer), next = null;
+    if (!z) return false;
+    if (r.endContainer !== page_) {
+      q.selectNodeContents(z); q.setStart(r.endContainer, r.endOffset);
+      if (!bare(q)) { q.selectNodeContents(z); q.setEnd(r.endContainer, r.endOffset); if (z === a || !bare(q)) return false; next = z; z = z.previousElementSibling; }
+    }
+    const list = [];
+    for (let b = a; b; b = b.nextElementSibling) { list.push(b); if (b === z) break; }
+    if (list.at(-1) !== z || !list.some(b => b.matches('figure') || b.matches('p') && b.querySelector('img')) || !next && list.length === 1 && !a.matches('figure')) return false;
+    mark(true);
+    if (!next) { next = el('p'); next.innerHTML = '<br>'; z.after(next); }
+    list.forEach(b => b.remove());
+    getSelection().collapse(next, 0);
+    renumber();
+    return true;
+  }
+  // Backspace right before a picture, and Delete at the end of the line above it, go to the other side or take out an empty line. WebKit would put the picture into that line, away from its caption.
+  function near_pic_(back) {
+    const s = getSelection();
+    if (!s.rangeCount || !s.isCollapsed || !page_.contains(s.anchorNode)) return false;
+    const n = s.anchorNode, o = s.anchorOffset, up = n.nodeType === 3 ? n.parentElement : n, r = document.createRange();
+    let b = n === page_ ? page_.children[back ? o : o - 1] : n;
+    while (b && b.parentElement !== page_) b = b.parentElement;
+    const pic = x => { const i = x?.matches('figure,p') && x.querySelector('img,table'); return i && (x.matches('figure') || !x.textContent.replace(/[\u200b\u2060]/g, '').trim() && !!item_at(i)); };
+    if (!b || back && (!pic(b) || up.closest('figcaption'))) return false;
+    if (n !== page_) { r.selectNodeContents(b); back ? r.setEnd(n, o) : r.setStart(n, o); if (r.toString().replace(/[\u200b\u2060]/g, '') || r.cloneContents().querySelector('img,table,.eq,.cite,.raw.seen')) return false; }
+    const line = back ? b.previousElementSibling : b, to = back ? b : b.nextElementSibling;
+    if (!back && !pic(to)) return false;
+    if (!line) return true;
+    if (line.matches('p') && empty_(line)) { mark(true); line.remove(); s.collapse(to, 0); touched(); } else if (back) { const q = line.querySelector('figcaption') || line; r.selectNodeContents(q); r.collapse(false); s.removeAllRanges(); s.addRange(r); } else s.collapse(to, 0);
+    return true;
+  }
+  // A plain paragraph that is about to join a bold one, as the abstract of some journals, stays plain. WebKit would let it take the look of the other.
+  function stay_plain(forward) {
+    const s = getSelection();
+    if (!s.rangeCount || !page_.contains(s.anchorNode)) return;
+    const r = s.getRangeAt(0), a = blockAt_(r.startContainer), z = blockAt_(r.endContainer), d = document.createRange(), bare = () => !d.toString().replace(/[\u200b\u2060]/g, '') && !d.cloneContents().querySelector('img,.eq,.cite,.raw.seen');
+    let to = a, from = z;
+    if (r.collapsed) {
+      if (!a) return;
+      d.selectNodeContents(a);
+      forward ? d.setStart(r.endContainer, r.endOffset) : d.setEnd(r.startContainer, r.startOffset);
+      if (!bare()) return;
+      [to, from] = forward ? [a, a.nextElementSibling] : [a.previousElementSibling, a];
+    }
+    if (!to?.matches('p') || !from?.matches('p') || to === from || empty_(from) || empty_(to)) return;
+    const t = getComputedStyle(to), f = getComputedStyle(from), bold = +t.fontWeight >= 600 && +f.fontWeight < 600, slant = t.fontStyle === 'italic' && f.fontStyle !== 'italic';
+    if (!bold && !slant) return;
+    const q = el('span'), at = [[s.anchorNode, s.anchorOffset], [s.focusNode, s.focusOffset]].map(([n, o]) => [n === from ? q : n, o]);
+    if (bold) q.style.fontWeight = 'normal';
+    if (slant) q.style.fontStyle = 'normal';
+    q.append(...from.childNodes);
+    from.append(q);
+    s.setBaseAndExtent(...at[0], ...at[1]);
+    looks_.add(q.getAttribute('style'));
+  }
   // Captions of figures that follow each other are not joined, so that no picture comes under the words of another.
   function caption_edge(e) {
     const s = getSelection(), up = n => (n?.nodeType === 3 ? n.parentElement : n)?.closest?.('figcaption'), bare = r => !r.toString().replace(/[\u200b\u2060]/g, '') && !r.cloneContents().querySelector('img,.eq,.cite,.raw');
@@ -3554,6 +3679,7 @@ const Papers = (() => {
     if (doc.track || a && a === z || !page_.contains(r.commonAncestorContainer)) return false;
     // An end beside a picture, and not in its caption, belongs to the figure.
     const in_ = n => blockAt_(n) || (n.nodeType === 3 ? n.parentElement : n).closest?.('figure'), fig = b => b.matches('figure'), pictured = b => fig(b) || b.matches('p') && !!b.querySelector('img');
+    if (whole_figs_(r)) return true;
     const first = in_(r.startContainer), last = in_(r.endContainer);
     if (!first || !last || first === last || first.contains(last) || last.contains(first) || !(a || z || pictured(first) || pictured(last))) return false;
     mark(true);
@@ -3583,7 +3709,8 @@ const Papers = (() => {
   // The same before something is written or pasted in place of such a selection.
   const over_captions = () => !getSelection().isCollapsed && caption_edge({ inputType: 'deleteContent' });
   // The number of a caption is not part of its words: who chooses the whole caption and writes, writes new words behind the number. The number goes when nothing else is chosen.
-  function spare_no() {
+  // With `only` nothing is taken out yet: it gives what does that.
+  function spare_no(only) {
     const s = getSelection();
     if (!s.rangeCount || s.isCollapsed) return;
     const r = s.getRangeAt(0), b = blockAt_(r.startContainer), z = blockAt_(r.endContainer), d = document.createRange();
@@ -3600,7 +3727,10 @@ const Papers = (() => {
       fresh_();
       const x = captioned_(b);
       if (!x?.to) return;
-      const t = NUMBERS.read(b), l = NUMBERS.range(t, 0, x.to + (t.text.slice(x.to).match(/^[\s.:|–—]+/)?.[0].length || 0));
+      const t = NUMBERS.read(b);
+      // After a quick press before, its words can be others than those that were numbered.
+      if (!/(\d|\?)$/.test(t.text.slice(0, x.to))) return;
+      const l = NUMBERS.range(t, 0, x.to + (t.text.slice(x.to).match(/^[\s.:|–—]+/)?.[0].length || 0));
       [n, o] = [l.endContainer, l.endOffset];
     }
     d.setStart(n, o); d.collapse(true);
@@ -3610,30 +3740,40 @@ const Papers = (() => {
     s.setBaseAndExtent(n, o, r.endContainer, r.endOffset);
     if (doc.track || z !== b) return false;
     // WebKit takes the number along when the words right behind it are replaced, so they are taken out here.
+    const take = () => {
+      d.deleteContents();
+      const t = n.nodeType === 3 ? n : document.createTextNode('');
+      if (t !== n) n.insertBefore(t, n.childNodes[o] || null);
+      if (!t.data) t.data = '\u200b';
+      s.collapse(t, t.length);
+      return true;
+    };
+    if (only) return take;
     mark(true);
-    d.deleteContents();
-    const t = n.nodeType === 3 ? n : document.createTextNode('');
-    if (t !== n) n.insertBefore(t, n.childNodes[o] || null);
-    if (!t.data) t.data = '\u200b';
-    s.collapse(t, t.length);
-    return true;
+    return take();
   }
   const blockAt_ = n => { const e = n.nodeType === 3 ? n.parentElement : n; return e.closest?.('figcaption,p,h1,h2,h3,h4,li,td,th'); };
   page_.addEventListener('beforeinput', e => {
     lax_();
+    note_looks();
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
     if (e.inputType === 'historyRedo') { e.preventDefault(); return step(ahead, past); }
     if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && below_pic()) { e.preventDefault(); if (e.inputType === 'insertText' && e.data) exec_('insertText', false, e.data); return touched(); }
-    if (/^(delete|insert(Text|Paragraph|LineBreak)$)/.test(e.inputType) && !e.isComposing && !composing && spare_no() && !/Paragraph|Break/.test(e.inputType)) {
+    let noted = false;
+    if (/^(delete|insert(Text|Paragraph|LineBreak)$)/.test(e.inputType) && !e.isComposing && !composing && (noted = spare_no()) && !/Paragraph|Break/.test(e.inputType)) {
       e.preventDefault();
       const s = getSelection(), n = s.anchorNode;
       if (e.inputType === 'insertText' && e.data) { n.data = n.data.replace(/^\u200b$/, '') + e.data; s.collapse(n, n.length); }
       return touched();
     }
+    if (/^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && !e.isComposing && !composing && near_pic_(!/Forward/.test(e.inputType))) { e.preventDefault(); return; }
     if (/^delete/.test(e.inputType) && !e.isComposing && !composing && caption_edge(e)) { e.preventDefault(); return touched(); }
-    if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && over_captions() && e.inputType === 'insertText') { e.preventDefault(); if (e.data) exec_('insertText', false, e.data); return touched(); }
-    mark(!/^insertText|^insertComp|^deleteContentBackward/.test(e.inputType));
+    if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && over_captions() && (noted = true) && e.inputType === 'insertText') { e.preventDefault(); if (e.data) exec_('insertText', false, e.data); return touched(); }
+    // One step back is kept for each thing that is done, and none of what stands there while a word is being put together.
+    const steps_ = past.length;
+    if (!noted && !e.isComposing && !composing && !/Composition/.test(e.inputType)) mark(!getSelection().isCollapsed || !/^insertText|^deleteContentBackward/.test(e.inputType));
     pic_in = /^delete/.test(e.inputType) && getSelection().rangeCount && !!blockAt()?.querySelector('img');
+    if (/^(delete|insert)/.test(e.inputType) && !e.isComposing && !composing) stay_plain(/Forward/.test(e.inputType));
     // Enter in a caption goes on below the figure. A figure has one caption.
     if (e.inputType === 'insertParagraph' && !e.isComposing) {
       const s = getSelection(), n = s.anchorNode, cap = (n?.nodeType === 3 ? n.parentElement : n)?.closest('figcaption');
@@ -3653,7 +3793,7 @@ const Papers = (() => {
     // At the start of the text below a figure Backspace goes to the end of its caption. The text does not become part of the caption.
     if (/^delete.*Backward$/.test(e.inputType) && !e.isComposing && getSelection().isCollapsed) {
       const s = getSelection(), b = blockAt(), f = b?.parentElement === page_ && b.matches('p,h2,h3,h4') && b.previousElementSibling, cap = f?.matches?.('figure') && f.querySelector('figcaption'), r = cap && document.createRange();
-      if (r) { r.selectNodeContents(b); r.setEnd(s.anchorNode, s.anchorOffset); if (!r.toString().replace(/[\u200b\u2060]/g, '') && !r.cloneContents().querySelector('img,.eq,.cite,.raw')) { e.preventDefault(); past.pop(); if (!b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.cite,.raw')) { mark(true); b.remove(); touched(); } s.selectAllChildren(cap); s.collapseToEnd(); return; } }
+      if (r) { r.selectNodeContents(b); r.setEnd(s.anchorNode, s.anchorOffset); if (!r.toString().replace(/[\u200b\u2060]/g, '') && !r.cloneContents().querySelector('img,.eq,.cite,.raw')) { e.preventDefault(); if (past.length > steps_) { past.pop(); stamp = 0; } if (!b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.cite,.raw')) { mark(true); b.remove(); touched(); } s.selectAllChildren(cap); s.collapseToEnd(); return; } }
     }
     if (!e.isComposing && !composing) {
       if (/^delete/.test(e.inputType)) { const back = !/Forward/.test(e.inputType), q = break_on() || /^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && break_by(back); if (q) { e.preventDefault(); drop_break(q, back); return touched(); } }
@@ -3664,7 +3804,7 @@ const Papers = (() => {
     if (!(doc.track || doc.pen) || e.isComposing || composing) return;
     if (doc.track && /^delete/.test(e.inputType) && !/Composition/.test(e.inputType)) { if (erase(e)) { e.preventDefault(); touched(); } return; }
     // Enter in place of selected text: the text is marked as deleted, then the line is broken.
-    if (doc.track && /^insert(Paragraph|LineBreak)$/.test(e.inputType) && !getSelection().isCollapsed) { e.preventDefault(); cut_(); exec_(e.inputType); past.pop(); return; }
+    if (doc.track && /^insert(Paragraph|LineBreak)$/.test(e.inputType) && !getSelection().isCollapsed) { e.preventDefault(); const n = past.length; cut_(); exec_(e.inputType); if (past.length > n) past.length = n; return; }
     if (/^insert(Text|ReplacementText)$/.test(e.inputType)) {
       const text = e.data ?? e.dataTransfer?.getData('text/plain'), s = getSelection(), t = e.inputType === 'insertReplacementText' && e.getTargetRanges?.()[0];
       if (t) s.setBaseAndExtent(t.startContainer, t.startOffset, t.endContainer, t.endOffset);
@@ -3672,7 +3812,7 @@ const Papers = (() => {
       if (text && typed_(text)) { e.preventDefault(); touched(); }
     }
   });
-  page_.addEventListener('compositionstart', () => { if (!below_pic()) { spare_no(); over_captions(); } composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) exec_('delete'); intoInk(doc.pen); } });
+  page_.addEventListener('compositionstart', () => { below_pic() || spare_no() || over_captions() || mark(!getSelection().isCollapsed); composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) exec_('delete'); intoInk(doc.pen); } });
   page_.addEventListener('compositionend', () => { composing = false; ends_here(); });
   // What is written in a place has the look of the template there: no leftovers of other text, and text after a heading is text.
   // A line that was centered for its picture is a normal line when the picture is gone.
@@ -3685,7 +3825,13 @@ const Papers = (() => {
     if (!n || !page_.contains(n)) return;
     const b = blockAt();
     let moved = false;
-    for (const e of b.querySelectorAll('font,span[style]')) if (e.tagName === 'FONT' || !e.className && !Object.keys(e.dataset).length) { e.replaceWith(...e.childNodes); moved = true; }
+    for (const e of b.querySelectorAll('font,span[style]')) {
+      if (e.tagName !== 'FONT' && (e.className || Object.keys(e.dataset).length || looks_.has(e.getAttribute('style')))) continue;
+      // Plain words that come into a bold paragraph, as the abstract of some journals, stay plain.
+      const up = getComputedStyle(e.parentElement), keep = b.matches('p') && e.tagName !== 'FONT' ? { fontWeight: /^(normal|400)$/.test(e.style.fontWeight) && +up.fontWeight >= 600 && 'normal', fontStyle: e.style.fontStyle === 'normal' && up.fontStyle === 'italic' && 'normal' } : {};
+      if (keep.fontWeight || keep.fontStyle) { e.removeAttribute('style'); for (const k in keep) if (keep[k]) e.style[k] = keep[k]; continue; }
+      e.replaceWith(...e.childNodes); moved = true;
+    }
     if (kind === 'insertParagraph' && !b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.cite')) {
       if (/^(H\d|DIV)$/.test(b.tagName) && !b.matches('.refs')) { const p = el('p'); p.innerHTML = '<br>'; b.replaceWith(p); s.collapse(p, 0); return; }
       delete b.dataset.hint;
@@ -4104,7 +4250,7 @@ const Papers = (() => {
     e.preventDefault();
     const pic = [...e.clipboardData.files].find(f => f.type.startsWith('image/'));
     if (pic) { const old = pic_chosen(); return old ? swap_pic(old, pic) : figure(pic); }
-    if (!pic_chosen()) { spare_no(); over_captions(); }
+    const clear_ = () => { if (pic_chosen() || !spare_no() && !over_captions()) mark(true); };
     const html = e.clipboardData.getData('text/html'), plain = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
     // A piece of a paper comes back as it was, with its citations, equations, figures and look.
     const piece = board_().copied_piece, same = piece && html.match(/data-scholia="([\w-]+)"/)?.[1] === piece.token;
@@ -4113,7 +4259,8 @@ const Papers = (() => {
     if (only && only.querySelectorAll('img').length === 1 && !only.textContent.trim() && !/^https?:/.test(only.querySelector('img').getAttribute('src') || '')) {
       // In a line of text the picture would stand between the words. It gets a line of its own, above its caption when that is where the cursor is.
       list = piece_(alone);
-      mark(true);
+      if (!list[0]) return;
+      clear_();
       const s = getSelection();
       if (doc.track) cut_(); else if (!s.isCollapsed) exec_('delete');
       const b = blockAt(), f = b?.closest('figure'), x = list[0];
@@ -4137,10 +4284,11 @@ const Papers = (() => {
       list = out.filter(s => s.trim()).map(s => { const p = el('p'); p.innerHTML = s; p.loose = true; return p; });
     }
     if (!list.length) return;
-    mark(true);
+    clear_();
     const s = getSelection();
     if (doc.track) cut_(); else if (!s.isCollapsed) { exec_('delete'); past.length > 1 && (stamp = Date.now()); }
     lay_in(list);
+    housed_();
     if (same) { if (piece.from !== doc.id) as_supp_(list); DOCX.signs(page_); marks(); }
     touched();
     if (same) { renumber(); panel(); }
@@ -4151,7 +4299,8 @@ const Papers = (() => {
   function copy_out(e, cut) {
     const s = getSelection();
     if (!doc || !s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode) || !page_.contains(s.focusNode) || cut && final_) return;
-    const r = s.getRangeAt(0).cloneRange(), up = n => n.nodeType === 3 ? n.parentElement : n, solid = n => { const f = up(n).closest('.raw,.cite,.eq'); return f && page_.contains(f) ? f : null; };
+    // The number of a caption stays when its words are cut.
+    const words_ = cut && !pic_chosen() && spare_no(true), r = s.getRangeAt(0).cloneRange(), up = n => n.nodeType === 3 ? n.parentElement : n, solid = n => { const f = up(n).closest('.raw,.cite,.eq'); return f && page_.contains(f) ? f : null; };
     const a = solid(r.startContainer), z = solid(r.endContainer);
     if (a) r.setStartBefore(a);
     if (z) r.setEndAfter(z);
@@ -4189,8 +4338,7 @@ const Papers = (() => {
     }
     e.clipboardData.setData('text/plain', plain);
     if (!cut) return;
-    mark(true);
-    if (doc.track) { s.removeAllRanges(); s.addRange(r); cut_(); } else exec_('delete');
+    if (words_) { mark(true); words_(); } else if (doc.track) { mark(true); s.removeAllRanges(); s.addRange(r); cut_(); } else if (!over_captions()) { mark(true); exec_('delete'); housed_(); }
     touched();
   }
   page_.addEventListener('copy', e => copy_out(e, false));
@@ -4221,7 +4369,7 @@ const Papers = (() => {
         if (x.nodeType === 3 && !x.data.trim() && !line) continue;
         if (x.nodeType !== 1 || !x.matches(PART + ',td,th,tr,tbody,thead,colgroup,div')) { if (!line) { line = el('p'); line.loose = true; out.push(line); } line.append(x); continue; }
         line = null;
-        if (x.matches('h1') && titled) { const p = el('p'); p.append(...x.childNodes); out.push(p); } else if (x.matches('figcaption')) { const p = el('p'); p.append(...x.childNodes); p.loose = true; out.push(p); } else if (x.matches('p,h1,h2,h3,h4,ul,ol,table,figure,.refs')) out.push(x); else walk(x);
+        if (x.matches('h1') && titled) { const p = el('p'); p.append(...x.childNodes); out.push(p); } else if (x.matches('figcaption')) { const p = el('p'); p.append(...x.childNodes); p.loose = true; out.push(p); } else if (x.matches('p,h1,h2,h3,h4,ul,ol,table,.refs') || x.matches('figure') && x.querySelector('img,table,.eq,.raw')) out.push(x); else walk(x);
         line = null;
       }
     };
@@ -6186,7 +6334,7 @@ const Papers = (() => {
       return await f.contentWindow.Papers.made();
     } finally { f.remove(); }
   });
-  return { kind_of, names_back, receive: receive_, give_back: give_back_, elsewhere: elsewhere_, found: found_, to_supp, refine_again: work_again, wording: { passage: passage_, answer: answer_, paint: progress_ }, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: rename_far, found_again, mend_soon, sights: () => sights_(), close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
+  return { settle, kind_of, names_back, receive: receive_, give_back: give_back_, elsewhere: elsewhere_, found: found_, to_supp, refine_again: work_again, wording: { passage: passage_, answer: answer_, paint: progress_ }, keys: keys_, folders: folders_, add_folder, is_shared: f => !!share_of(f), put_drawn, keep_drawn, drawn_in, tab_figure, drop_tab, strip: strip_tabs, close_figure: () => { const t = tabs_.find(t => t.id === Figures.doc?.id); return t ? close_(t) : Figures.shut(); }, open_id: openId, join: join_folder, shares, wires, lists, server_, share_what, file_of, made: async () => ({ name: fileName('docx'), data: await word() }), all: () => list.map(p => ({ id: p.id, name: named_(p) + apart(p), folder: p.folder || '' })), area, held, shut: shut_, lines: again => again && lines_() || [every_(), lined_, $('p-lines').children.length], items: () => known_.map(x => ({ kind: x.kind, series: x.series, n: x.n, rest: x.rest })), leap: (kind, n, series) => { const all = known_.filter(x => x.kind === kind && x.n === n), x = all.find(x => series_of(x) === (series || 'S')) || all[0]; if (x) jump(x); }, rename: rename_far, found_again, mend_soon, sights: () => sights_(), close: () => beside(null), beside, front: front_, low: (h, shut) => low_(h, shut, true), renumber, get known() { return known_; }, clean, me, renamed, bin, look: look_, zoom, list: b => { shelf_(b); Figures.shelf(b); }, nav, openFile, openId, leave, begin, fromJournal, word, latex, get doc() { return doc; }, get recent() { return list; }, format, fetchRefs, cite: cite_, page: page_, panel, set side(s) { side = s; panel(); } };
 })();
 window.openPaper = Papers.openFile;
 window.Papers = Papers;

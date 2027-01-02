@@ -85,7 +85,7 @@ function stem(name) {
   let s = (cut > 0 ? name.slice(0, cut) : name).toLowerCase(), was;
   do {
     was = s;
-    s = s.replace(/[\s_.-]*\(\d+\)$/, '').replace(/[\s_.-]+(v|ver|version|rev|r)?[\s_.-]?\d{1,2}(\.\d+)?$/, (m, v, n, at, all) => !v && (/(^|\D)([2-9]\d)$/.test(m) || COUNTED.test(all.slice(0, at))) ? m : '').replace(/[\s_.-]*(20\d\d[\s_.-]?[01]\d[\s_.-]?[0-3]\d|[0-3]?\d[\s_.-][01]?\d[\s_.-]20\d\d)$/, '')
+    s = s.replace(/[\s_.-]*\(\d+\)$/, '').replace(/[\s_.-]+(v|ver|version|rev|r)?[\s_.-]?\d{1,2}(\.\d+)?$/, (m, v, n, at, all) => !v && (/(^|\D)([2-9]\d)$/.test(m) || COUNTED.test(all.slice(0, at)) || COUNTED.test(all.slice(0, at).replace(/[\s_.-]+[a-z]$/, '')) || /(^|\D)(19|20)\d\d$/.test(all.slice(0, at))) ? m : '').replace(/[\s_.-]*(20\d\d[\s_.-]?[01]\d[\s_.-]?[0-3]\d|[0-3]?\d[\s_.-][01]?\d[\s_.-]20\d\d)$/, '')
       .replace(/[\s_.-]+(final|clean|tracked|track|changes|revised|revision|edited|edits|comments?|commented|copy|new|latest|updated?|draft|修改|修订|终稿|最终版|定稿)$/, '')
       // The initials of whoever changed it: on a text, or behind a version. "map_us" and "temp_max" are other files.
       .replace(/[_-]([a-z]{2,3})$/, (m, x, at, all) => !APART.has(x) && (/^(docx?|tex|md|rtf|odt|pptx?)$/.test(end) || /[\s_.-](v|ver|version|rev|r)?[\s_.-]?\d{1,2}$|(final|clean|tracked|changes|revised|revision|edited|edits|comments?|draft)$/.test(all.slice(0, at))) ? '' : m);

@@ -14,6 +14,9 @@ pub struct File {
     pub invites: Vec<crate::events::Event>,
     /// A small picture that stands in the text, such as the logo of a signature.
     pub inside: bool,
+    /// Such a picture that is large enough to show something, as a small plot does.
+    #[serde(default)]
+    pub shows: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -248,9 +251,26 @@ pub fn full(raw: &[u8]) -> Result<Full, String> {
                     e.link = crate::events::around(&m);
                 }
             }
-            File { name: called(&p, i), size: p.decoded_len(), invites, inside: inside[i] }
+            File { name: called(&p, i), size: p.decoded_len(), invites, inside: inside[i], shows: inside[i] && extent(&p.decoded()).is_none_or(|(w, h)| w >= 160 && h >= 100) }
         }).collect(),
     })
+}
+
+/// Width and height of a picture, as written at its beginning.
+fn extent(b: &[u8]) -> Option<(u32, u32)> {
+    let be = |i: usize| b.get(i..i + 2).map(|x| u32::from(x[0]) << 8 | u32::from(x[1]));
+    let le = |i: usize| b.get(i..i + 2).map(|x| u32::from(x[1]) << 8 | u32::from(x[0]));
+    if b.starts_with(b"\x89PNG") { return Some((be(16)? << 16 | be(18)?, be(20)? << 16 | be(22)?)); }
+    if b.starts_with(b"GIF8") { return Some((le(6)?, le(8)?)); }
+    if !b.starts_with(&[0xff, 0xd8]) { return None; }
+    let mut i = 2;
+    while *b.get(i)? == 0xff {
+        let k = *b.get(i + 1)?;
+        if k == 0xff { i += 1; continue; }
+        if (0xc0..=0xcf).contains(&k) && ![0xc4, 0xc8, 0xcc].contains(&k) { return Some((be(i + 7)?, be(i + 5)?)); }
+        i += 2 + be(i + 2)? as usize;
+    }
+    None
 }
 
 /// A style without anything that could load a file. Backslashes could spell `url(` in a hidden way.
@@ -395,6 +415,14 @@ mod tests {
         assert!(f.html.contains("https://ok.example") && f.html.contains("Hi"));
         assert!(f.html.contains("color:red") && f.html.contains("https://t.example/p.gif"), "{}", f.html);
         assert_eq!(quiet(r"color:red;background:u\72l(https://a);background:#fff;background:image-set('https://a' 1x)"), "color:red;background:#fff");
+    }
+
+    #[test]
+    fn a_picture_tells_its_size() {
+        assert_eq!(extent(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x01\x90\0\0\0\xc8"), Some((400, 200)));
+        assert_eq!(extent(b"GIF89a\x2c\x01\x64\0"), Some((300, 100)));
+        assert_eq!(extent(&[0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2, 0xff, 0xc0, 0, 17, 8, 0, 200, 1, 0x90]), Some((400, 200)));
+        assert_eq!(extent(&[0xff, 0xd8, 0xff]), None);
     }
 
     #[test]

@@ -1327,6 +1327,14 @@ const Figures = (() => {
   }
   $('p-draw').onclick = () => open();
   addEventListener('blur', () => { if (d) save(); });
-  return { open, shut, shelf, give, sight, refolder, renew, pdfs, svg, png, checks, ready, get doc() { return d; } };
+  // Everything is on the disk, or why not.
+  async function settle() {
+    if (!d) return '';
+    if (writing) finish();
+    await saving_;
+    for (let n = 0; d && dirty && n < 20; n++) { await save(); if (failed_) return failed_; }
+    return '';
+  }
+  return { settle, open, shut, shelf, give, sight, refolder, renew, pdfs, svg, png, checks, ready, get doc() { return d; } };
 })();
 window.Figures = Figures;

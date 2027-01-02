@@ -106,8 +106,9 @@ fn people(what: &str, s: &str) -> Result<Option<Mailboxes>, String> {
             '"' => { quoted = !quoted; now.push(c); }
             '<' if !quoted => { inside = true; now.push(c); }
             '>' if !quoted => { inside = false; now.push(c); list.push(std::mem::take(&mut now)); }
-            ';' | '；' | '\n' | '\r' if !quoted => { list.push(std::mem::take(&mut now)); list.push(String::new()); inside = false; }
-            ',' | '，' | '、' if !quoted && !inside => list.push(std::mem::take(&mut now)),
+            // A comma of Chinese text stands between two people. Only the other one is also written inside a name.
+            ';' | '；' | '\n' | '\r' | '，' | '、' if !quoted && !(inside && matches!(c, '，' | '、')) => { list.push(std::mem::take(&mut now)); list.push(String::new()); inside = false; }
+            ',' if !quoted && !inside => list.push(std::mem::take(&mut now)),
             _ => now.push(c),
         }
     }
@@ -122,17 +123,23 @@ fn people(what: &str, s: &str) -> Result<Option<Mailboxes>, String> {
             continue;
         }
         if let Some((name, addr)) = x.rsplit_once('<') {
-            let name = name.trim().trim_matches(['"', '\'']).trim();
+            let (quoted, name) = (name.trim().starts_with('"'), name.trim().trim_matches(['"', '\'']).trim());
             // "He, Yuan <a@x.org>", as Outlook writes it.
             let name = match before.take() { Some(l) if !name.is_empty() => format!("{l}, {name}"), Some(_) => return Err(wrong()), None => name.to_string() };
-            let addr = addr.trim_end_matches('>').trim().trim_start_matches("mailto:").parse().map_err(|_| wrong())?;
+            let addr = addr.trim_end_matches('>').trim().trim_start_matches("mailto:");
+            // An address before the name belongs to somebody else: a comma is missing.
+            if !quoted && name.contains('@') && !name.eq_ignore_ascii_case(addr) { return Err(wrong()); }
+            let addr = addr.parse().map_err(|_| wrong())?;
             out.push(Mailbox::new((!name.is_empty()).then_some(name), addr));
         } else if x.contains('@') {
             if before.is_some() { return Err(wrong()); }
             // Addresses with only a space between them.
-            for a in x.split_whitespace() { out.push(Mailbox::new(None, a.trim_matches(['"', '\'']).parse().map_err(|_| wrong())?)); }
+            for a in x.split_whitespace() { out.push(Mailbox::new(None, a.trim_matches(['"', '\'']).trim_start_matches("mailto:").trim_end_matches('.').parse().map_err(|_| wrong())?)); }
         } else if before.is_none() && x.chars().any(char::is_alphabetic) && x.chars().all(|c| c.is_alphabetic() || " -.'’".contains(c)) {
             before = Some(x.to_string());
+        } else if before.is_some() && list.get(i + 1).and_then(|n| n.split_once('<')).is_some_and(|(n, _)| ["phd", "md", "msc", "dphil", "jr", "sr", "ii", "iii"].contains(&n.trim().replace('.', "").to_lowercase().as_str())) {
+            // "Smith, John, PhD <a@x.org>"
+            before = before.map(|b| format!("{b}, {x}"));
         } else {
             return Err(wrong());
         }
@@ -337,6 +344,14 @@ mod tests {
             assert!(go(s).is_err(), "{s}");
         }
         assert_eq!(go(" , ;"), Ok(vec![]));
+        // Nobody is left out without a word.
+        for s in ["b@y.org Ann Lee <a@x.org>", "李雷，韩梅梅 <a@x.org>", "b@y.org <a@x.org>", "b@y.org c@z.org <a@x.org>"] {
+            assert!(go(s).is_err(), "{s}");
+        }
+        for (s, n) in [("mailto:a@x.org", ""), ("a@x.org.", ""), ("a@x.org <a@x.org>", "a@x.org"), ("\"old@y.org\" <a@x.org>", "old@y.org"), ("Smith, John, PhD <a@x.org>", "Smith, John, PhD"), ("He， Yuan <a@x.org>", "!")] {
+            if n == "!" { assert!(go(s).is_err(), "{s}"); continue; }
+            assert_eq!(go(s), Ok(vec![(n.to_string(), "a@x.org".to_string())]), "{s}");
+        }
     }
 
     #[test]

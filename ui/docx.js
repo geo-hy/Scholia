@@ -540,12 +540,14 @@ const DOCX = (() => {
     const broken = !ok || depth !== 0;
 
     function props(at, extra) {
-      const got = new Map();
+      const got = new Map(), off = new Set();
       for (let e = at; e && e !== page; e = e.parentElement) {
         if (e.dataset?.rpr && e.tagName === 'SPAN') for (const c of xml(`<x ${NS}>${e.dataset.rpr}</x>`).documentElement.firstElementChild.children) if (!got.has(c.localName) && !['vertAlign', 'strike'].includes(c.localName) && !(['b', 'i', 'bCs', 'iCs'].includes(c.localName) && on(c))) got.set(c.localName, raw(c));
         const put = (k, v) => got.set(k, `<w:${k}${v ? ` w:val="${v}"` : ''}/>`);
-        if (/^(B|STRONG)$/.test(e.tagName)) put('b');
-        if (/^(I|EM)$/.test(e.tagName)) put('i');
+        // Words made plain in a bold or italic paragraph say so themselves.
+        if (!/^(P|LI|H\d|FIGCAPTION|TD|TH)$/.test(e.tagName)) for (const [k, v] of [['b', /^(normal|400)$/.test(e.style?.fontWeight)], ['i', e.style?.fontStyle === 'normal']]) if (v && !off.has(k) && !got.has(k)) { off.add(k); put(k, '0'); }
+        if (/^(B|STRONG)$/.test(e.tagName) && !off.has('b')) put('b');
+        if (/^(I|EM)$/.test(e.tagName) && !off.has('i')) put('i');
         if (e.tagName === 'U') put('u', 'single');
         if (/^(S|STRIKE)$/.test(e.tagName)) put('strike');
         if (e.tagName === 'SUP') put('vertAlign', 'superscript');

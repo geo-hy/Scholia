@@ -206,7 +206,7 @@ pub fn start(h: &AppHandle) {
     h.on_menu_event(|h, e| match e.id().as_ref() {
         "tray-open" => front(h),
         "tray-new" => press(h, json!({ "new": true })),
-        "tray-quit" => h.exit(0),
+        "tray-quit" => crate::ending::start(h),
         id => {
             if let Some(x) = id.strip_prefix("mail ").and_then(wanted) {
                 press(h, x);
