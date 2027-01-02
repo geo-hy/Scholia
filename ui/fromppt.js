@@ -347,7 +347,9 @@ const FROMPPT = (() => {
         if (!bare) {
           if (!KIND[prst] && !own) { if (kid(pr, 'custGeom') && !L_) { note('A freehand shape was left out'); continue; } note('A shape that Scholia does not have is a box here'); }
           if (o.t === 'can') { if (!flat && !/Drum/.test(prst)) o.dir = 1; }
-          else if (o.t === 'arrow' || o.t === 'brace') { let d = TURN[prst] || 0; if (d % 2 ? fv : fh) d += 2; d = (d + q) % 4; if (d) o.dir = d; }
+          else if (o.t === 'arrow' || o.t === 'brace') { let d = TURN[prst] || 0; if (d % 2 ? fv : fh) d += 2; d = (d + q) % 4; if (d) o.dir = d; const b = d % 2 ? o.w : o.h; if (o.t === 'arrow' && adj.adj1 !== undefined) o.wide = Math.max(.02, Math.min(1, adj.adj1 / 100000)); if (o.t === 'arrow' && adj.adj2 !== undefined) o.tip = Math.max(.02, adj.adj2 / 100000 * Math.min(o.w, o.h) / b); }
+          if (prst === 'roundRect') o.r = +(Math.min(50000, Math.max(0, adj.adj ?? 16667)) / 100000 * Math.min(W, H)).toFixed(2);
+          if (prst === 'flowChartTerminator') o.r = +(Math.min(W, H) / 2).toFixed(2);
           if (s.dash) o.dash = true;
           if (s.c !== 'none') o.lw = s.w;
           if (o.t === 'cube') { const g = kids(kid(pr, 'prstGeom', 'avLst'), 'gd')[0], deep = (g ? parseFloat((val(g, 'fmla') || '').replace(/^val\s+/, '')) / 100000 : .25) * Math.min(W, H); if (deep >= 0 && Math.abs(deep - F.deep(o)) > .3) o.deep = deep; }

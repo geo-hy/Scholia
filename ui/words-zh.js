@@ -1104,8 +1104,6 @@ Press on the page, or pull to the size you want. ⇒ 在页面上点一下，或
 Type to write in it, or double-click. Pull a blue dot to another shape for a line. ⇒ 直接输入或双击即可写字。把蓝点拖到另一个图形，可以画出连线。
 Shown in print size at 100%. The page is {} × {} mm. ⇒ 100% 为印刷尺寸，页面为 {} × {} 毫米。
 Meaning ⇒ 含义
-Only what I chose ⇒ 只改所选图形
-Without this, everything that means “{}” changes together. ⇒ 不勾选时，所有含义为“{}”的图形会一起改变。
 Colors ⇒ 颜色
 Fill ⇒ 填充
 Left ⇒ 左
@@ -1860,4 +1858,19 @@ Is “{}, {}” one person? ⇒ “{}, {}”是同一个人吗？
 The message goes only to {}. If these are two people, cancel and give {} an address too. ⇒ 这封邮件只会发给 {}。如果是两个人，请取消，并给 {} 也填上邮箱。
 One person, send ⇒ 是同一个人，发送
 Your text has section breaks. They go, so the whole text gets the page direction and the columns of the template. ⇒ 正文里有分节符。更换后它们会去掉，全文使用模板的纸张方向和分栏。
+Bullets (⇧⌘8) ⇒ 项目符号（⇧⌘8）
+Bullets (Ctrl+Shift+8) ⇒ 项目符号（Ctrl+Shift+8）
+Corners ⇒ 圆角
+Round, mm ⇒ 圆角（毫米）
+Round the corners ⇒ 调整圆角
+Pull the line to move it, an end to make it longer, a square to move that part. ⌥ keeps an end loose. ⇒ 拖线条可以整条移动，拖端点改变长度，拖小方块移动那一段。按住 ⌥ 时端点不吸附图形。
+Pull the line to move it, an end to make it longer, a square to move that part. Alt keeps an end loose. ⇒ 拖线条可以整条移动，拖端点改变长度，拖小方块移动那一段。按住 Alt 时端点不吸附图形。
+Arrow ⇒ 箭头
+Straight ⇒ 直的
+Curved ⇒ 弯曲
+Around a corner ⇒ 直角转弯
+Body, mm ⇒ 箭身宽（毫米）
+Head, mm ⇒ 箭头宽（毫米）
+Tip, mm ⇒ 箭头长（毫米）
+Make the arrow wider or narrower ⇒ 调整箭头宽窄
 `;

@@ -2,6 +2,18 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-02, version 0.35.0: Drawing: curved big arrows, arrows that move as on a slide, lists and round corners
+
+- Big arrows can be straight, curved or go around a corner. Set the width of the body and of the head, and the length of the head, or pull the yellow dot.
+- Thin arrows move as on a slide: pull the line to move all of it, an end to make it longer, or a square to move one part. An end holds anywhere along the edge of a box, and width and height can be typed in.
+- Lists in figures: the Bullets button puts dots, checks or boxes before lines, also in an empty shape. A hyphen and a space at the start of a line do the same.
+- Corners of boxes can be made rounder or sharper, with the yellow dot or in millimeters.
+- A color changes only the shapes you chose. Other shapes keep theirs.
+- Text that is no longer bold stays so after you leave the shape.
+- In a group, one more press chooses a single shape.
+- Slides from PowerPoint keep the roundness of their corners and the widths of their big arrows.
+- A line with a free end is no longer reported, unless it stops just beside a shape.
+
 ## 2027-01-02, version 0.34.4: Section breaks stay, and the start of a line is found behind every citation
 
 - Section breaks, with their page direction and columns, stay when you leave a list, switch a list on or off, change text to a heading, paste several paragraphs, copy a format, or put in a page break, figure or table. Word files get every break, also when several sections have the same settings.
