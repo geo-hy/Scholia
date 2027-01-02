@@ -1875,4 +1875,6 @@ Tip, mm ⇒ 箭头长（毫米）
 Make the arrow wider or narrower ⇒ 调整箭头宽窄
 No fill ⇒ 无填充
 No line ⇒ 无边框
+Bend, mm ⇒ 弯曲程度（毫米）
+Make the bend rounder or sharper ⇒ 调整拐弯的圆滑程度
 `;

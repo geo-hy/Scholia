@@ -167,8 +167,8 @@ const Figures = (() => {
   function arrow_(o) {
     const { a, b, span, wide, tip } = sizes_(o), e = wide / 2;
     if (o.bow === 'corner') {
-      const y = span / 2, n = Math.max(0, Math.min(wide * .6, (b - y - e) * .6, (a - tip - wide) * .6)), ring = (r, back) => { const l = Array.from({ length: 13 }, (_, i) => { const t = i / 12 * Math.PI / 2; return [wide + n - r * Math.cos(t), y + e + n - r * Math.sin(t)]; }); return back ? l.reverse() : l; };
-      return { pts: [[0, b], ...ring(n + wide), [a - tip, y - e], [a - tip, 0], [a, y], [a - tip, span], [a - tip, y + e], ...ring(n, true), [wide, b]], dot: [wide, (b + y + e + n) / 2], way: [1, 0], both: 1 };
+      const y = span / 2, most = Math.max(0, Math.min(b - y - e, a - tip - wide)), n = Math.min(most, o.round ?? Math.min(wide, most) * .6), ring = (r, back) => { const l = Array.from({ length: 49 }, (_, i) => { const t = i / 48 * Math.PI / 2; return [wide + n - r * Math.cos(t), y + e + n - r * Math.sin(t)]; }); return back ? l.reverse() : l; };
+      return { pts: [[0, b], ...ring(n + wide), [a - tip, y - e], [a - tip, 0], [a, y], [a - tip, span], [a - tip, y + e], ...ring(n, true), [wide, b]], dot: [wide, (b + y + e + n) / 2], way: [1, 0], both: 1, round: n, most, turn_: [wide + n, y + e] };
     }
     if (o.bow) {
       // The middle line is part of a circle, or half an ellipse when the box is high. It is made longer and higher until the arrow fills the box.
@@ -192,7 +192,12 @@ const Figures = (() => {
     if ((o.bow || '') === to) return;
     const { a, b, span } = sizes_(o), high = to === 'curve' ? Math.max(o.bow ? b : 0, span + a * .25) : to ? Math.max(o.bow ? b : 0, span + a * .35) : span, k = (o.dir || 0) % 2 ? 'w' : 'h', x = k === 'w' ? 'x' : 'y';
     o[x] += (o[k] - high) / 2; o[k] = high;
-    if (to) { o.bow = to; o.span = +Math.min(span, high * .9, a * .9).toFixed(2); } else { delete o.bow; delete o.span; }
+    if (to) { o.bow = to; o.span = +Math.min(span, high * .9, a * .9).toFixed(2); } else { delete o.bow; delete o.span; delete o.round; }
+  }
+  // How much it bends: the radius of the corner, or how high the curve goes. Its ends stay where they are.
+  function bend_(o, v) {
+    if (o.bow === 'corner') o.round = +Math.min(v, arrow_(o).most).toFixed(2);
+    else if (o.bow) { const k = o.dir || 0, [s, x, f] = k % 2 ? ['w', 'x', 'fx'] : ['h', 'y', 'fy'], to = Math.max(sizes_(o).span * .6, v), far = (k === 0 || k === 3) !== !!o[f]; if (far) o[x] += o[s] - to; o[s] = to; }
   }
   function shape(o) {
     // A path is kept in parts of its box: M, L and C with points from 0 to 1, and Z.
@@ -464,7 +469,11 @@ const Figures = (() => {
       for (const [k, x, y] of [['nw', 0, 0], ['n', .5, 0], ['ne', 1, 0], ['e', 1, .5], ['se', 1, 1], ['s', .5, 1], ['sw', 0, 1], ['w', 0, .5]]) if (o.t !== 'text' || !/[ns]/.test(k) || o.up) top += tilt(o, `<rect data-size="${k}" x="${n_(o.x + o.w * x - 3.5 * u)}" y="${n_(o.y + o.h * y - 3.5 * u)}" width="${n_(7 * u)}" height="${n_(7 * u)}" fill="#fff" ${line}/>`);
       // The dot inside a corner makes the corners more or less round.
       if (boxy(o) && o.w * s > 44 && o.h * s > 44) { const at = corner(o) * .5 + 11 * u; top += tilt(o, `<circle data-bend="1" cx="${n_(o.x + o.w - at)}" cy="${n_(o.y + at)}" r="${n_(4 * u)}" fill="#E3B04B" stroke="#fff" stroke-width="${n_(1.2 * u)}"><title>Round the corners</title></circle>`); }
-      if (o.t === 'arrow' && o.w * s > 24 && o.h * s > 24) { const { dot: [x, y] } = arrow_(o), q = [[x, y], [o.w - y, x], [o.w - x, o.h - y], [y, o.h - x]][o.dir || 0]; top += tilt(o, `<circle data-bend="1" cx="${n_(o.x + (o.fx ? o.w - q[0] : q[0]))}" cy="${n_(o.y + (o.fy ? o.h - q[1] : q[1]))}" r="${n_(4 * u)}" fill="#E3B04B" stroke="#fff" stroke-width="${n_(1.2 * u)}"><title>Make the arrow wider or narrower</title></circle>`); }
+      if (o.t === 'arrow' && o.w * s > 24 && o.h * s > 24) {
+        const A = arrow_(o), dot = ([x, y], k, title) => { const q = [[x, y], [o.w - y, x], [o.w - x, o.h - y], [y, o.h - x]][o.dir || 0]; top += tilt(o, `<circle data-bend="${k}" cx="${n_(o.x + (o.fx ? o.w - q[0] : q[0]))}" cy="${n_(o.y + (o.fy ? o.h - q[1] : q[1]))}" r="${n_(4 * u)}" fill="#E3B04B" stroke="#fff" stroke-width="${n_(1.2 * u)}"><title>${title}</title></circle>`); };
+        dot(A.dot, 1, 'Make the arrow wider or narrower');
+        if (A.turn_) dot(A.turn_, 'turn', 'Make the bend rounder or sharper');
+      }
       // From these a line can be pulled to another shape.
       for (const s of 'nesw') { const [x, y] = port(o, s), [a, b] = spun({ ...o, x: 0, y: 0, w: 0, h: 0 }, ...DIR[s]); top += `<circle data-port="${s}" cx="${n_(x + a * 16 * u)}" cy="${n_(y + b * 16 * u)}" r="${n_(4.5 * u)}" fill="#2F6FDE" opacity=".45"><title>Pull a line from here</title></circle>`; }
     }
@@ -528,7 +537,7 @@ const Figures = (() => {
         const z = sizes_(arrows[0]), form = (k, name, p) => press(I(p), (arrows[0].bow || '') === k, () => act(() => arrows.forEach(o => bow_(o, k))), name);
         part('Arrow', row(form('', 'Straight', '<path d="M3 8h7V4.500l7 5.500-7 5.500V12H3z"/>'), form('curve', 'Curved', '<path d="M2.500 14C4 6 12 4 15 9.500l2-.8-1.200 6.300-5.800-3.200 2-.9C10 7.500 6.500 9.500 5.500 14.500z"/>'), form('corner', 'Around a corner', '<path d="M3 16V9q0-3 3-3h5V3l6 5-6 5v-3H8q-1 0-1 1v5z"/>')),
           row(number('Body, mm', z.wide, .2, 400, .5, v => { for (const o of arrows) o.wide = Math.min(1, v / sizes_(o).span); }), number('Head, mm', z.span, .5, 400, .5, v => { for (const o of arrows) { const q = sizes_(o); if (o.bow) { o.span = v; o.span = +sizes_(o).span.toFixed(2); } else { const k = (o.dir || 0) % 2 ? 'w' : 'h', x = k === 'w' ? 'x' : 'y'; o[x] += (o[k] - v) / 2; o[k] = v; } const n = sizes_(o).span; o.wide = Math.min(1, q.wide / n); o.tip = q.tip / n; } })),
-          row(number('Tip, mm', z.tip, .2, 400, .5, v => { for (const o of arrows) o.tip = v / sizes_(o).span; })));
+          row(number('Tip, mm', z.tip, .2, 400, .5, v => { for (const o of arrows) o.tip = v / sizes_(o).span; }), ...(arrows[0].bow ? [number('Bend, mm', arrows[0].bow === 'corner' ? arrow_(arrows[0]).round : z.b, 0, 400, 1, v => { for (const o of arrows) bend_(o, v); })] : [])));
       }
       if (!pictures) {
         const set = key => v => {
@@ -885,10 +894,11 @@ const Figures = (() => {
       const l = one(), i = +t.dataset.hold, m = l.m || 0; note_();
       drag((x, y) => { l.m = m + (i ? y - y0 : x - x0); if (Math.abs(l.m) < 4 / scale()) l.m = 0; }, () => changed());
     } else if (t.dataset.bend && one().t === 'arrow') {
-      const o = one(), { a, span, wide, tip } = sizes_(o), { way, along, both } = arrow_(o), [u0, v0] = spun(o, x0, y0, true); note_();
+      const o = one(), { a, span, wide, tip } = sizes_(o), { way, along, both, round, most } = arrow_(o), bend = t.dataset.bend === 'turn', [u0, v0] = spun(o, x0, y0, true); note_();
       drag((x, y) => {
         let [X, Y] = spun(o, x, y, true); X = (X - u0) * (o.fx ? -1 : 1); Y = (Y - v0) * (o.fy ? -1 : 1);
         const [m, n] = [[X, Y], [Y, -X], [-X, -Y], [-Y, X]][o.dir || 0];
+        if (bend) { o.round = +Math.max(0, Math.min(most, round + m)).toFixed(2); return; }
         o.wide = +Math.max(.05, Math.min(1, (wide + (m * way[0] + n * way[1]) * (both ? 1 : 2)) / span)).toFixed(3);
         if (along) o.tip = +Math.max(.05, Math.min(a, tip - m) / span).toFixed(3);
       }, () => changed());
