@@ -2,6 +2,16 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-01, version 0.34.2: Pictures that stay where they belong, and mailboxes chosen before AI reads
+
+- A picture that was chosen with a press can be cut or copied and pasted again. It gets a line of its own. What you type while it is chosen goes to a new line below it, and the picture stays.
+- Deleting from one caption into the next no longer puts a picture above the wrong words, and Delete at the end of a caption no longer pulls the next figure into it.
+- Undo in a supplement gives the paper its numbers back, also when the paper is not open.
+- AI for your mail: the mailboxes are chosen before it is switched on, and the question names them. A mailbox that you add later is not read until you choose it. With a monthly amount and a model whose price is not known, no mail is read until you enter the price.
+- "In Fig. 1, 2 were excluded" keeps its 2 when figures get new numbers.
+- Older text files in traditional Chinese, Korean and Japanese (EUC) can be read.
+- Draw: Enter in a menu that was opened with the mouse no longer opens the text box.
+
 ## 2027-01-01, version 0.34.1: Every reference can be given another figure, and the list "Refer to" is complete
 
 - A press on any reference to a figure, table or equation now also offers "Refer to another…". Choose from the list, and the text follows. Undo takes it back.

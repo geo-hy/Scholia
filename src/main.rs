@@ -1106,7 +1106,7 @@ fn assist_view(h: &AppHandle) -> Value {
         here && (f.sort == "aside" || f.start >= today)
     });
     let model = set.helpers.get(set.helper()).map(|x| x.model.clone()).unwrap_or_default();
-    json!({ "on": a.on, "ready": !model.is_empty(), "skip": a.skip, "budget": a.budget, "spent": a.spent, "left": a.left(), "model": model, "price": a.price(&model), "listed": core_mail::assist::price(&model), "found": a.found })
+    json!({ "on": a.on, "ready": !model.is_empty(), "skip": accounts.iter().map(|c| &c.user).filter(|u| !a.may(u)).collect::<Vec<_>>(), "budget": a.budget, "spent": a.spent, "left": a.left(), "model": model, "price": a.price(&model), "listed": core_mail::assist::price(&model), "found": a.found })
 }
 
 #[tauri::command(async)]
@@ -1126,14 +1126,21 @@ fn set_assist(h: AppHandle, on: Option<bool>, skip: Option<Vec<String>>, budget:
     if budget.is_some_and(|b| !good(b)) || price.is_some_and(|(a, b)| !good(a) || !good(b)) {
         return Err("Enter an amount in US dollars.".into());
     }
+    let here: std::collections::BTreeSet<String> = lock(&h.state::<App>().accounts).iter().map(|c| c.user.clone()).collect();
     with_assist(&h, |a| {
         if let Some(on) = on {
-            if on && !a.on { a.since = now() - core_mail::assist::BACK; }
+            if on && !a.on {
+                a.since = now() - core_mail::assist::BACK;
+                // What was shown as left out stays so.
+                if !a.seen.is_empty() { let new: Vec<String> = here.iter().filter(|u| !a.seen.contains(*u)).cloned().collect(); a.skip.extend(new); }
+                a.seen = here.clone();
+            }
             a.on = on;
         }
         if let Some(s) = skip {
             a.found.retain(|f| !s.contains(&f.acct));
             a.skip = s.into_iter().collect();
+            a.seen = here;
         }
         if let Some(b) = budget { (a.budget, a.told) = (b, String::new()); }
         if let (Some(p), Some(m)) = (price, model) { a.prices.insert(m, p); }
@@ -1146,6 +1153,10 @@ fn set_assist(h: AppHandle, on: Option<bool>, skip: Option<Vec<String>>, budget:
 async fn assist_read(h: AppHandle) -> Res<Value> {
     let a = load_assist(&h);
     let over = a.left() == Some(0.0);
+    let set = Settings::load(&h);
+    if a.on && set.helpers.get(set.helper()).is_some_and(|x| a.unpriced(&x.model)) {
+        return Ok(json!({ "more": false, "low": false, "over": false, "unpriced": true, "view": assist_view(&h) }));
+    }
     if !a.on || over || READING.swap(true, Ordering::SeqCst) {
         return Ok(json!({ "more": false, "low": false, "over": a.on && over, "view": assist_view(&h) }));
     }
@@ -1166,7 +1177,7 @@ async fn assist_read(h: AppHandle) -> Res<Value> {
             // Switched off while the model was reading: nothing is kept.
             if a.on {
                 let new = core_mail::assist::hints(v, &letters, chrono::Local::now().date_naive());
-                a.add(new.into_iter().filter(|x| !a.skip.contains(&x.acct)).collect());
+                a.add(new.into_iter().filter(|x| a.may(&x.acct)).collect());
             }
         }
         // An answer that could not be read was paid too. Asking again each time would only cost more.
@@ -1181,7 +1192,7 @@ async fn assist_read(h: AppHandle) -> Res<Value> {
 fn next_letters(h: &AppHandle, a: &Assist) -> (Vec<Letter>, bool) {
     let accounts = lock(&h.state::<App>().accounts).clone();
     let mut all: Vec<(Arc<Account>, Letter)> = vec![];
-    for c in accounts.iter().filter(|c| !a.skip.contains(&c.user)) {
+    for c in accounts.iter().filter(|c| a.may(&c.user)) {
         let s = lock(&c.state);
         let Some(validity) = s.validity else { continue };
         for r in s.rows(now()) {

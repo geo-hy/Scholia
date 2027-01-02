@@ -1479,7 +1479,7 @@ const Papers = (() => {
     fresh_();
     const was_ = known_;
     known_ = NUMBERS.items(page_, facts);
-    if (doc.main || BESIDE) told_back(was_, known_);
+    if (doc.main || BESIDE) { told_gone(was_, known_); told_back(was_, known_); told_again(was_, known_); }
     touched();
     if (side === 'changes' || side === 'outline') panel();
   }
@@ -1820,7 +1820,7 @@ const Papers = (() => {
   function rename_far(to, nos) {
     to = theirs_(to, page_);
     const gone = [...to].filter(([, n]) => !n).map(([k]) => k);
-    if (gone.length) { const l = NUMBERS.names(page_, facts); for (const k of gone) { const places = l.filter(r => !r.gone && `${r.kind}|${r.series || ''}|${r.n}` === k).map(r => r.range.cloneRange()); if (places.length && nos?.has(k)) away_.push({ no: nos.get(k), id: doc.id, places }); } }
+    if (gone.length) { leave_(Object.assign(new Map(to), { nos }), page_); const l = NUMBERS.names(page_, facts); for (const k of gone) { const places = l.filter(r => !r.gone && `${r.kind}|${r.series || ''}|${r.n}` === k).map(r => r.range.cloneRange()); if (places.length && nos?.has(k)) away_.push({ no: nos.get(k), id: doc.id, places }); } }
     if (NUMBERS.rename(page_, to, facts)) touched();
   }
   const item_of_ = x => ({ kind: x.kind, series: series_of(x), n: x.n }), tie_ = s => s.replace(' ', '\u00a0');
@@ -1831,6 +1831,10 @@ const Papers = (() => {
     let n = 0;
     for (const g of away_[i].places) { const c = g.startContainer, e = c.isConnected && (c.nodeType === 3 ? c.parentElement : c).closest('p,li,h2,h3,h4,figcaption,td'), m = e && (fresh_(), NUMBERS.names(page_, facts)).find(r => r.el === e && !r.n && r.range.compareBoundaryPoints(Range.START_TO_START, g) === 0); if (m) { put_whole(m, tie_(ref_text(x))); fresh_(); n++; } }
     away_.splice(i, 1);
+    // The words of the line may have been written anew since.
+    if (!n) n = back_again(no, x, page_, doc.look);
+    left_.delete(no);
+    fresh_();
     if (n) { touched(); marks_of(); }
   }
   // ---- Names that lost their number some time ago. Earlier states of the paper say which number stood there, and the states of that time which figure this was: its picture, its table or its words.
@@ -2216,7 +2220,7 @@ const Papers = (() => {
   const far_key = k => k.replace(/^(\w+)\|S?\|/, '$1|S|');
   function told_numbers(to, nos) {
     const far = new Map([...to].map(([k, n]) => [far_key(k), n]));
-    if (BESIDE) parent.Papers.rename(far, nos); else moved_.push(far);
+    if (BESIDE) parent.Papers.rename(far, nos); else moved_.push(Object.assign(far, { nos }));
   }
   // A figure of the supplement gets another kind. Its names in the paper are held while the numbers change, and then get the new one.
   // What the paper itself has under a name does not belong to the supplement: these names stay as they are.
@@ -2225,6 +2229,38 @@ const Papers = (() => {
   const of_supp = (x, root) => { const own = owned_(root).has(`${x.kind}|${x.series}|${x.n}`); return r => !own && r.kind === x.kind && r.n === x.n && r.series === x.series; };
   const told_kind = (x, y) => { const f = (root, look) => x ? hold_names(of_supp(x, root), root, undefined) : (give_names(y ? tie_(ref_text(y, root, look)) : '?', root), 0); if (BESIDE) parent.Papers.kind_of(x, y); else moved_.push(f); };
   // Undo in a supplement takes the names in the paper back too.
+  const same_as = (x, l) => l.find(y => y.kind === x.kind && y.rest === x.rest);
+  function told_gone(was, now_) {
+    const to = new Map(), nos = new Map();
+    for (const x of was) if (x.n && x.kind !== 'eq' && x.rest && !same_as(x, now_)) { const k = `${NUMBERS.key(x)}|${x.n}`, no = Math.random(); to.set(k, 0); nos.set(far_key(k), no); lost_.push({ no, key: k, body: body_(x), rest: x.rest, eq: false, places: [] }); }
+    if (to.size) told_numbers(to, nos);
+  }
+  function told_again(was, now_) {
+    for (const x of now_) {
+      if (!x.n || x.kind === 'eq' || !x.rest || same_as(x, was)) continue;
+      const l = lost_.filter(l => l.body === body_(x));
+      if (l.length !== 1) continue;
+      lost_.splice(lost_.indexOf(l[0]), 1);
+      if (BESIDE) parent.Papers.found_again(l[0].no, item_of_(x)); else moved_.push((root, look) => back_again(l[0].no, item_of_(x), root, look));
+    }
+  }
+  // The paper is not open: the places that lost a number are kept with the words around them.
+  const masked_ = e => NUMBERS.read(e).text.replace(/[\u200b\u2060]/g, '').replace(/\s+/g, ' ').replace(/[\d?]+/g, '#');
+  const left_ = new Map();
+  function leave_(far, root) {
+    if (!far.nos) return;
+    const all = NUMBERS.names(root, facts_in(root));
+    for (const [k, n] of far) if (!n && far.nos.has(k)) left_.set(far.nos.get(k), all.filter(r => `${r.kind}|${r.series || ''}|${r.n}` === k).map(r => ({ text: masked_(r.el), i: all.filter(y => y.el === r.el).indexOf(r) })));
+  }
+  function back_again(no, x, root, look) {
+    const l = left_.get(no) || [], all = NUMBERS.names(root, facts_in(root)), hit = [];
+    left_.delete(no);
+    for (const p of l) { const es = [...new Set(all.map(r => r.el))].filter(e => masked_(e) === p.text), r = es.length === 1 && all.filter(y => y.el === es[0])[p.i]; if (r && !r.n && r.kind === x.kind) hit.push(r); }
+    if (!hit.length) return 0;
+    const n = hold_names(r => hit.some(h => h.el === r.el && h.a === r.a), root, facts_in(root));
+    give_names(tie_(ref_text(x, root, look)), root);
+    return n;
+  }
   function told_back(was, now_) {
     const l = [];
     for (const x of was) { const same = now_.filter(y => x.rest && y.kind === x.kind && y.rest === x.rest); if (x.n && x.kind !== 'eq' && same.length === 1 && (same[0].n !== x.n || series_of(same[0]) !== series_of(x))) l.push({ kind: x.kind, series: series_of(x), n: x.n, to: item_of_(same[0]) }); }
@@ -2247,7 +2283,7 @@ const Papers = (() => {
     if (!moved_.length) return;
     const l = moved_, id = doc.main;
     moved_ = [];
-    try { const { d, box } = await peek(id); let n = 0; for (const to of l) { const k = typeof to === 'function' ? to(box, d.look) : NUMBERS.rename(box, theirs_(to, box)); n += k; box.innerHTML = box.innerHTML; } if (n) { d.html = box.innerHTML; d.changed = now(); await put_paper(d); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
+    try { const { d, box } = await peek(id); let n = 0; for (const to of l) { if (typeof to !== 'function') leave_(Object.assign(theirs_(to, box), { nos: to.nos }), box); const k = typeof to === 'function' ? to(box, d.look) : NUMBERS.rename(box, theirs_(to, box)); n += k; box.innerHTML = box.innerHTML; } if (n) { d.html = box.innerHTML; d.changed = now(); await put_paper(d); } } catch (e) { say(`The numbers in the main paper could not be changed. ${e}`, true); }
   }
   async function bind_(id) {
     if (id === doc.id) return;
@@ -3468,10 +3504,62 @@ const Papers = (() => {
   page_.addEventListener('click', e => { const i = e.detail === 1 && !e.shiftKey && pic_(e); if (i && page_.isContentEditable) choose_one(i); });
   // A box for a figure or table whose picture or table is gone goes too, unless it still has words.
   const hollow_ = () => { for (const f of page_.querySelectorAll('figure')) { if (f.querySelector('img,table,.eq,.raw')) continue; const words = f.querySelector('figcaption'), t = f.textContent.replace(words?.querySelector('.num')?.textContent || '', '').replace(/[\u200b\u2060]/g, '').trim(); if (t) continue; const p = el('p'), here = f.contains(getSelection().anchorNode) || getSelection().anchorNode === page_; p.innerHTML = '<br>'; f.replaceWith(p); if (here) getSelection().collapse(p, 0); } };
+  // What is typed while a picture is chosen goes to a new line below it and its caption. The picture stays.
+  function below_pic() {
+    const i = !final_ && pic_chosen();
+    if (!i) return false;
+    mark(true);
+    const x = item_at(i);
+    let b = x && set_of_(x)?.at(-1) || i;
+    while (b.parentElement && b.parentElement !== page_ && !b.parentElement.matches('td,th,li')) b = b.parentElement;
+    const p = el('p');
+    p.innerHTML = '<br>';
+    b.after(p);
+    getSelection().collapse(p, 0);
+    return true;
+  }
+  // Captions of figures that follow each other are not joined, so that no picture comes under the words of another.
+  function caption_edge(e) {
+    const s = getSelection(), up = n => (n?.nodeType === 3 ? n.parentElement : n)?.closest?.('figcaption'), bare = r => !r.toString().replace(/[\u200b\u2060]/g, '') && !r.cloneContents().querySelector('img,.eq,.cite,.raw');
+    if (!s.rangeCount) return false;
+    const r = s.getRangeAt(0), a = up(r.startContainer), z = up(r.endContainer), d = document.createRange();
+    if (r.collapsed) {
+      if (!a || !page_.contains(a)) return false;
+      const back = !/Forward/.test(e.inputType), f = a.closest('figure') || a;
+      d.selectNodeContents(a);
+      back ? d.setEnd(r.startContainer, r.startOffset) : d.setStart(r.startContainer, r.startOffset);
+      if (!/^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) || !bare(d)) return false;
+      const next = !back && f.nextElementSibling;
+      if (next && next.matches('p') && empty_(next)) { mark(true); next.remove(); }
+      return true;
+    }
+    if (doc.track || a === z || !(a && page_.contains(a) || z && page_.contains(z))) return false;
+    const first = blockAt_(r.startContainer), last = blockAt_(r.endContainer);
+    if (!first || !last || first === last) return false;
+    mark(true);
+    const from = [r.startContainer, r.startOffset], rest = document.createRange(), box = last.closest('figure');
+    rest.selectNodeContents(last);
+    rest.setStart(r.endContainer, r.endOffset);
+    const words = rest.extractContents(), pic = box && box.querySelector('img,table');
+    words.querySelectorAll?.('.num').forEach(x => x.remove());
+    const gone = !pic || r.intersectsNode(pic);
+    // A heading or caption that was reached only in part goes on after the place where the selection began.
+    r.deleteContents();
+    if (a) a.append(...words.childNodes); else first.append(...words.childNodes);
+    if (last.isConnected && last !== first) last.remove();
+    for (const f of page_.querySelectorAll('figure')) if (f !== a?.closest('figure') && !f.querySelector('img,table,.eq,.raw') && !f.textContent.replace(/[\u200b\u2060]/g, '').trim()) f.remove();
+    if (!gone && box?.isConnected && !box.querySelector('figcaption')) box.append(el('figcaption'));
+    if (from[0].isConnected) s.collapse(from[0], Math.min(from[1], from[0].nodeType === 3 ? from[0].length : from[0].childNodes.length));
+    renumber();
+    return true;
+  }
+  const blockAt_ = n => { const e = n.nodeType === 3 ? n.parentElement : n; return e.closest?.('figcaption,p,h1,h2,h3,h4,li,td,th'); };
   page_.addEventListener('beforeinput', e => {
     lax_();
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
     if (e.inputType === 'historyRedo') { e.preventDefault(); return step(ahead, past); }
+    if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && below_pic()) { e.preventDefault(); if (e.inputType === 'insertText' && e.data) exec_('insertText', false, e.data); return touched(); }
+    if (/^delete/.test(e.inputType) && !e.isComposing && !composing && caption_edge(e)) { e.preventDefault(); return touched(); }
     mark(!/^insertText|^insertComp|^deleteContentBackward/.test(e.inputType));
     pic_in = /^delete/.test(e.inputType) && getSelection().rangeCount && !!blockAt()?.querySelector('img');
     // Enter in a caption goes on below the figure. A figure has one caption.
@@ -3512,7 +3600,7 @@ const Papers = (() => {
       if (text && typed_(text)) { e.preventDefault(); touched(); }
     }
   });
-  page_.addEventListener('compositionstart', () => { composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) exec_('delete'); intoInk(doc.pen); } });
+  page_.addEventListener('compositionstart', () => { below_pic(); composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) exec_('delete'); intoInk(doc.pen); } });
   page_.addEventListener('compositionend', () => { composing = false; ends_here(); });
   // What is written in a place has the look of the template there: no leftovers of other text, and text after a heading is text.
   // A line that was centered for its picture is a normal line when the picture is gone.
@@ -3937,6 +4025,24 @@ const Papers = (() => {
     // A piece of a paper comes back as it was, with its citations, equations, figures and look.
     const piece = board_().copied_piece, same = piece && html.match(/data-scholia="([\w-]+)"/)?.[1] === piece.token;
     let list = same ? piece_(piece) : null;
+    const alone = !same && !plain.trim() && html && board_().copied_picture, only = alone && new DOMParser().parseFromString(html, 'text/html').body;
+    if (only && only.querySelectorAll('img').length === 1 && !only.textContent.trim() && !/^https?:/.test(only.querySelector('img').getAttribute('src') || '')) {
+      // In a line of text the picture would stand between the words. It gets a line of its own, above its caption when that is where the cursor is.
+      list = piece_(alone);
+      mark(true);
+      const s = getSelection();
+      if (doc.track) cut_(); else if (!s.isCollapsed) exec_('delete');
+      const b = blockAt(), f = b?.closest('figure'), x = list[0];
+      if (!x) return;
+      const p = el('p'); p.append(...x.childNodes);
+      if (f && !f.querySelector('img,table')) f.prepend(...p.childNodes);
+      else if (b && empty_(b) && b.matches('p')) { b.replaceChildren(...p.childNodes); }
+      else (f || b || page_.lastElementChild).after(p);
+      if (piece_ && alone.from !== doc.id) marks();
+      touched();
+      renumber();
+      return;
+    }
     if (!same) {
       let out = safe(plain).split(/\n{2,}/).map(p => p.replace(/\n/g, ' '));
       if (html) {
@@ -3967,7 +4073,9 @@ const Papers = (() => {
     if (z) r.setEndAfter(z);
     const box = el('div');
     let part = r.cloneContents();
-    if (part.childNodes.length === 1 && part.firstChild.tagName === 'IMG') return;
+    // A picture alone goes to other programs as the picture itself. Here it comes back from what is kept.
+    board_().copied_picture = null;
+    if (part.childNodes.length === 1 && part.firstChild.tagName === 'IMG') { board_().copied_picture = { html: part.firstChild.outerHTML, refs: {}, from: doc.id }; return; }
     for (let n = up(r.commonAncestorContainer); n && n !== page_ && (n.matches('ul,ol') || n.matches('figure') && part.querySelector('figcaption') && part.querySelector('img,table') || !n.matches(PART + ',td,th,tr,tbody,thead')); n = n.parentElement) { const w = n.cloneNode(false); w.append(part); part = w; }
     box.append(part);
     box.querySelectorAll('del').forEach(d => d.remove());

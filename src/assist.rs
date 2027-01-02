@@ -30,6 +30,8 @@ pub struct Assist {
     pub on: bool,
     /// Mailboxes that are never read by a model.
     pub skip: BTreeSet<String>,
+    /// The mailboxes that were there when the person chose. One that is added later is not read until it is chosen too.
+    pub seen: BTreeSet<String>,
     /// What the person wants to spend in a month, in US dollars. 0: no amount was set.
     pub budget: f64,
     /// The month that `spent` is about, as 2027-01.
@@ -103,6 +105,16 @@ pub fn price(model: &str) -> Option<(f64, f64)> {
 impl Assist {
     pub fn price(&self, model: &str) -> Option<(f64, f64)> {
         self.prices.get(model).copied().or_else(|| price(model))
+    }
+
+    /// False for a mailbox that the person left out, or that came after the choice.
+    pub fn may(&self, user: &str) -> bool {
+        !self.skip.contains(user) && (self.seen.is_empty() || self.seen.contains(user))
+    }
+
+    /// True when there is an amount for the month, but no price to count with: then it could not be kept.
+    pub fn unpriced(&self, model: &str) -> bool {
+        self.budget > 0.0 && self.price(model).is_none()
     }
 
     /// A new month begins with nothing spent.
@@ -244,6 +256,18 @@ mod tests {
         // A day that the calendar has from this message already is not suggested again, and the message stays.
         let had = [Letter { days: vec!["2027-01-11T09:00".into()], ..l[0].clone() }];
         assert!(hints(&v, &had, today()).is_empty());
+    }
+
+    #[test]
+    fn reads_only_what_was_chosen() {
+        let mut a = Assist { skip: ["b".to_string()].into(), ..Default::default() };
+        assert!(a.may("a") && !a.may("b") && a.may("c"));
+        a.seen = ["a".to_string(), "b".to_string()].into();
+        assert!(a.may("a") && !a.may("b") && !a.may("c"));
+        a.budget = 1.0;
+        assert!(a.unpriced("nobody-knows") && !a.unpriced("gemini-4-neon"));
+        a.budget = 0.0;
+        assert!(!a.unpriced("nobody-knows"));
     }
 
     #[test]

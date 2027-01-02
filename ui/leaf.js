@@ -10,6 +10,15 @@ const Leaf = (() => {
     const as = (n, f) => { try { return new TextDecoder(n, { fatal: !!f }).decode(b); } catch { return ''; } };
     let runs = 0, alone = 0;
     for (let i = 0; i < b.length; i++) if (b[i] > 127) { const at = i; while (b[i + 1] > 127) i++; runs++; if (i === at) alone++; }
+    // The bytes in twos: the first says which signs they are, the second is below 128 only in Big5 and Japanese.
+    let two = 0, under = 0, often = 0, high_ = 0;
+    for (let i = 0; i < b.length; i++) if (b[i] > 127) { two++; high_ += b[i] > 160 && b[i + 1] > 160; under += b[i + 1] >= 64 && b[i + 1] < 127; often += b[i] >= 0xa4 && b[i] <= 0xc6 || b[i] === 0xa1; i++; }
+    if (two > 1 && high_ === two) {
+      const jp = as('euc-jp', true), own = (jp.match(/[\u3041-\u30fe]/g) || []).length, ko = as('euc-kr', true), han = (ko.match(/[\uac00-\ud7a3]/g) || []).length, other = (ko.match(/[\u3400-\u9fff\uf900-\ufaff]/g) || []).length;
+      if (own && own >= two * .1) return jp;
+      if (han >= 4 && han >= (han + other) * .97 && two / runs <= 6) return ko;
+    }
+    if (two > 1 && under > two * .15 && often >= two * .8) { const tw = as('big5', true); if (tw) return tw; }
     const ja = as('shift_jis', true), high = (ja.match(/[^\x00-\x7f]/g) || []).length, kana = (ja.match(/[\u3041-\u30fe]/g) || []).length;
     if (kana && kana >= high * .1) return ja;
     // Chinese files keep to the upper half of the first byte. Japanese signs begin in the lower one.

@@ -943,7 +943,7 @@ const Figures = (() => {
   function keys(e) {
     if (!d || box.hidden || writing || other_(e) || document.querySelector('dialog[open]') || e.target.matches?.('input,select,textarea,[contenteditable=true]')) return;
     // Enter and Space on a button that the keyboard reached press that button.
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest?.('button,[popover],[role=menu]')?.matches('[popover],[role=menu],:focus-visible')) return;
+    if ((e.key === 'Enter' || e.key === ' ') && (e.target.closest?.('[popover],[role=menu]') || e.target.closest?.('button')?.matches(':focus-visible'))) return;
     const c = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), stop = f => { e.preventDefault(); e.stopPropagation(); f(); };
     if (c && k === 'z') return stop(() => e.shiftKey ? step(ahead, past) : step(past, ahead));
     if (c && k === 'y') return stop(() => step(ahead, past));

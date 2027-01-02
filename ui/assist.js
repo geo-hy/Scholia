@@ -24,6 +24,7 @@ const Assist = (() => {
         const r = await invoke('assist_read');
         now_ = r.view;
         if (r.low) warn();
+        if (r.unpriced) trouble = 'Enter the price of this model first. Without it your monthly amount cannot be kept, so no mail is read.';
         if (r.over) trouble = 'This month’s amount is used up. Reading goes on next month, or when you raise it.';
         fresh();
         if (!r.more) break;
@@ -110,15 +111,17 @@ const Assist = (() => {
     box.append(el('h2', '', 'AI for your mail'), f);
     if (!now_) return box;
     const tick = (on, title, text, run, off) => { const l = el('label', 'switch_'), i = el('input'), t = el('span'); i.type = 'checkbox'; i.checked = on; i.disabled = !!off; i.onchange = () => run(i.checked, i); t.append(el('b', '', title), ...(text ? [el('span', 'small', text)] : [])); l.append(i, t); return l; };
+    const open_ = () => view.accounts.map(a => a.user).filter(u => !now_.skip.includes(u));
     const firm = prefs.helpers?.[prefs.helper] ? prefs.helper === 'other' ? host_(prefs.helpers.other.base) : SERVICES[prefs.helper][1] : '';
     f.append(tick(now_.on, 'Let AI read new mail', now_.ready ? 'It suggests dates for your calendar and messages to set aside. Nothing happens until you agree.' : 'Connect a model above first.', async (on, i) => {
-      if (on && !await ask('Let AI read new mail?', `The text of new messages, and of those from the last 14 days, is sent to ${firm} with your own key and on your own credit, together with the sender’s name. Sign-in codes, security mail and what is already set aside are never sent. With a free key the service may use the text to improve its products, so a paid key is better for mail.`, 'Switch on')) { i.checked = false; return; }
+      if (on && !await ask('Let AI read new mail?', `From ${open_().join(', ')}: the text of new messages, and of those from the last 14 days, is sent to ${firm} with your own key and on your own credit, together with the sender’s name. Sign-in codes, security mail and what is already set aside are never sent. With a free key the service may use the text to improve its products, so a paid key is better for mail.`, 'Switch on')) { i.checked = false; return; }
       if (await set({ on }) && on) look();
-    }, !now_.ready && !now_.on));
-    if (now_.on && view.accounts.length > 1) {
+    }, !now_.on && (!now_.ready || !open_().length)));
+    if ((now_.on || now_.ready) && view.accounts.length > 1) {
       const d = el('div', 'label boxes_');
       d.append('Mailboxes that it may read', ...view.accounts.map(a => tick(!now_.skip.includes(a.user), a.user, '', async on => { if (await set({ skip: on ? now_.skip.filter(x => x !== a.user) : [...now_.skip, a.user] }) && on) look(); })));
-      f.append(d);
+      // The mailboxes are chosen first, and then it is switched on.
+      f.prepend(d);
     }
     if (now_.ready) {
       const l = el('label', '', 'Amount for a month, in US dollars'), i = el('input');
@@ -136,7 +139,7 @@ const Assist = (() => {
       }
       if (!now_.listed) {
         const p = el('div', 'label'), r = el('div', 'pair two'), put = [0, 1].map(k => { const l = el('label', '', k ? 'Text written' : 'Text read'), i = el('input'); i.type = 'number'; i.min = 0; i.step = 'any'; i.value = now_.price?.[k] ?? ''; l.append(i); return [l, i]; });
-        for (const [, i] of put) i.onchange = () => { if (put.every(([, i]) => i.value !== '')) set({ price: put.map(([, i]) => +i.value) }); };
+        for (const [, i] of put) i.onchange = () => { if (put.every(([, i]) => i.value !== '')) set({ price: put.map(([, i]) => +i.value) }).then(ok => ok && look()); };
         r.append(...put.map(x => x[0]));
         p.append(`Price of ${now_.model} for a million tokens, in US dollars`, r, el('span', 'small', 'It is on the price list of the service. Without it the use cannot be worked out.'));
         f.append(p);

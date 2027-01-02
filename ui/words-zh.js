@@ -1787,7 +1787,7 @@ Let AI read new mail ⇒ 让 AI 阅读新邮件
 It suggests dates for your calendar and messages to set aside. Nothing happens until you agree. ⇒ 它会建议哪些日期加入日历、哪些邮件可以收起。您同意之后才会执行。
 Connect a model above first. ⇒ 请先在上方连接一个模型。
 Let AI read new mail? ⇒ 让 AI 阅读新邮件？
-The text of new messages, and of those from the last 14 days, is sent to {} with your own key and on your own credit, together with the sender’s name. Sign-in codes, security mail and what is already set aside are never sent. With a free key the service may use the text to improve its products, so a paid key is better for mail. ⇒ 新邮件和最近 14 天邮件的正文会连同发件人姓名发送给 {}，使用您自己的密钥和额度。验证码、安全类邮件和已收起的邮件不会发送。使用免费密钥时，该服务可能会用这些文字改进产品，因此读邮件建议使用付费密钥。
+From {}: the text of new messages, and of those from the last 14 days, is sent to {} with your own key and on your own credit, together with the sender’s name. Sign-in codes, security mail and what is already set aside are never sent. With a free key the service may use the text to improve its products, so a paid key is better for mail. ⇒ 来自 {}：新邮件和最近 14 天邮件的正文会连同发件人姓名发送给 {}，使用您自己的密钥和额度。验证码、安全类邮件和已收起的邮件不会发送。使用免费密钥时，该服务可能会用这些文字改进产品，因此读邮件建议使用付费密钥。
 Switch on ⇒ 开启
 Mailboxes that it may read ⇒ 允许阅读的邮箱
 Amount for a month, in US dollars ⇒ 每月额度（美元）
@@ -1842,4 +1842,5 @@ This event is no longer in the calendar. ⇒ 日历中已没有这个日程。
 Written in two ways ⇒ 写法不统一
 Use one way ⇒ 统一写法
 Refer to another… ⇒ 改为引用其他…
+Enter the price of this model first. Without it your monthly amount cannot be kept, so no mail is read. ⇒ 请先填写这个模型的价格。没有价格就无法控制每月额度，因此不会读取邮件。
 `;
