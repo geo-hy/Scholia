@@ -1873,4 +1873,6 @@ Body, mm ⇒ 箭身宽（毫米）
 Head, mm ⇒ 箭头宽（毫米）
 Tip, mm ⇒ 箭头长（毫米）
 Make the arrow wider or narrower ⇒ 调整箭头宽窄
+No fill ⇒ 无填充
+No line ⇒ 无边框
 `;

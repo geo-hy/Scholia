@@ -505,7 +505,12 @@ const Figures = (() => {
     const press = (t, on, f, title) => { const b = el_('button', 'fg-b'); b.type = 'button'; b.innerHTML = t; b.setAttribute('aria-pressed', String(!!on)); if (title) { b.title = title; b.setAttribute('aria-label', title); } b.onmousedown = e => e.preventDefault(); b.onclick = f; return b; };
     const row = (...x) => { const r = el_('div', 'fg-row'); r.append(...x); return r; };
     const number = (name, v, min, max, by, f) => { const l = el_('label', 'fg-num', name), i = el_('input'); Object.assign(i, { type: 'number', min, max, step: by, value: +(+v).toFixed(1) }); i.onchange = () => { const n = parseFloat(i.value); if (n >= min && n <= max) act(() => f(n)); i.blur(); side(); }; l.append(i); return l; };
-    const color = (name, v, f) => { const l = el_('label', 'fg-color', name), i = el_('input'); i.type = 'color'; i.value = v === 'none' ? '#ffffff' : v; let first = true; i.oninput = () => { if (first) note_(); first = false; f(i.value); changed(); }; i.onchange = () => { first = true; i.blur(); side(); }; l.prepend(i); return l; };
+    const color = (name, v, f, none) => { const l = el_('label', 'fg-color', name), i = el_('input'); i.type = 'color'; i.value = v === 'none' ? '#fefefe' : v; let first = true; i.oninput = () => { if (first) note_(); first = false; f(i.value); changed(); }; i.onchange = () => { first = true; i.blur(); side(); }; l.prepend(i);
+      if (!none) return l;
+      // Beside the color: none at all.
+      const box = el_('span', 'fg-none'), b = el_('button'); b.type = 'button'; b.title = none; b.setAttribute('aria-label', none); b.setAttribute('aria-pressed', v === 'none'); b.onmousedown = e => e.preventDefault(); b.onclick = () => act(() => f('none'));
+      l.classList.toggle('blank', v === 'none'); box.append(l, b); return box;
+    };
     if (o) {
       const lines = all.every(o => o.t === 'line'), pictures = all.every(o => o.t === 'image');
       if (!lines && !pictures) {
@@ -532,7 +537,7 @@ const Figures = (() => {
           for (const o of all) o[key] = v;
         };
         const inks = new Set((o.p || []).flat().map(r => r.c || '')), ink = inks.size === 1 && [...inks][0] || look(d, o, 'ink');
-        part('Colors', row(...(o.t === 'line' || o.t === 'text' ? [] : [color('Fill', look(d, o, 'fill'), set('fill'))]), ...(o.t === 'text' ? [] : [color('Line', look(d, o, 'line'), set('line'))]), color('Text', ink, set('ink'))));
+        part('Colors', row(...(o.t === 'line' || o.t === 'text' ? [] : [color('Fill', look(d, o, 'fill'), set('fill'), 'No fill')]), ...(o.t === 'text' ? [] : [color('Line', look(d, o, 'line'), set('line'), all.some(o => o.t === 'line' || o.open) ? '' : 'No line')]), color('Text', ink, set('ink'))));
         const cmd = (c, key) => () => { if (writing) { if (c === 'bold') whole_(); document.execCommand(c); } else if (key) { const on = all.every(o => o[key] || (o.p || []).flat().every(r => r[key === 'bold' ? 'b' : 'i'])); act(() => { const tight = snug(all); for (const o of all) { if (key === 'bold') { o.bold = !on; if (on) o.p?.flat().forEach(r => delete r.b); } else o.p?.flat().forEach(r => { r.i = !on; }); } fit_text(all); hug(tight); }); } else say('Double-click the text and select the letters first.'); };
         const al = o.align || (o.t === 'text' ? 'left' : 'center'), align = k => press({ left: I('<path d="M4 5h12M4 10h7M4 15h10"/>'), center: I('<path d="M4 5h12M6.500 10h7M5 15h10"/>'), right: I('<path d="M4 5h12M9 10h7M6 15h10"/>') }[k], al === k, () => act(() => all.forEach(o => { o.align = k; })), { left: 'Left', center: 'Center', right: 'Right' }[k]);
         part('Text', row(number('Size, pt', o.size || d.size, 3, 72, .5, v => { const tight = snug(all); all.forEach(o => { o.size = v; }); fit_text(all); hug(tight); }), number('Line spacing', o.lead || 1, .7, 3, .1, v => { all.forEach(o => { if (v === 1) delete o.lead; else o.lead = v; }); fit_text(all); })),

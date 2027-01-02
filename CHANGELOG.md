@@ -2,6 +2,10 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-02, version 0.35.2: Drawing: shapes without a border or a fill
+
+- Beside the colors of fill and line stands a crossed square. Press it for a shape with no fill or no border.
+
 ## 2027-01-02, version 0.35.1: Drawing: a pasted block keeps to itself
 
 - A block that was copied and pasted moves alone. Before, shapes of the block under it could go along, and their lines were pulled across the figure.
