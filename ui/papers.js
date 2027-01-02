@@ -122,10 +122,10 @@ const Papers = (() => {
     for (const [n, o] of [[s.anchorNode, s.anchorOffset], [s.focusNode, s.focusOffset]]) {
       let b = n === page_ ? page_.children[Math.min(o, page_.children.length - 1)] : n;
       while (b && b.parentElement !== page_) b = b.parentElement;
-      for (const x of b ? [b.previousElementSibling, b, b.nextElementSibling] : []) for (const q of x?.querySelectorAll('span[style]') || []) looks_.add(q.getAttribute('style'));
+      for (const x of b ? [b.previousElementSibling, b, b.nextElementSibling] : []) for (const q of x?.querySelectorAll('span[style],b[style],i[style],u[style],s[style],em[style],strong[style],sub[style],sup[style],a[style],mark[style]') || []) looks_.add(q.getAttribute('style'));
     }
   }
-  const exec_ = (...a) => { lax_(); note_looks(); if (/^(delete|forwardDelete|insert\w+)$/.test(a[0]) && whole_() === 'done' && /elete$/.test(a[0])) return true; return document.execCommand(...a); };
+  const exec_ = (...a) => { lax_(); note_looks(); if (/^(delete|forwardDelete|insert\w+)$/.test(a[0])) { wake_(); if (whole_() === 'done' && /elete$/.test(a[0])) return true; if (pull_across() && /elete$/.test(a[0])) return true; } return document.execCommand(...a); };
   const spaced_ = b => { let t = ''; const w = document.createTreeWalker(b, 5, n => n.nodeType === 3 ? NodeFilter.FILTER_ACCEPT : n.matches(FIXED + ',br,img') ? (t += '', NodeFilter.FILTER_ACCEPT) : NodeFilter.FILTER_SKIP); for (let n = w.nextNode(); n;) { if (n.nodeType === 3) { t += n.data; n = w.nextNode(); } else { if (n.getClientRects().length) t += 'x'; let e = n; while (e && e !== b && !e.nextSibling) e = e.parentNode; if (!e || e === b) break; const f = n; do n = w.nextNode(); while (n && f.contains(n)); } } return /^[ \u200b\u2060]* |  | $|[\n\t]/.test(t); };
   function even_() {
     if (!doc) return;
@@ -276,6 +276,15 @@ const Papers = (() => {
   let holds = 0;
   const locked_now = () => { clearTimeout(holds); page_.parentElement.classList.add('hold_'); holds = setTimeout(() => page_.parentElement.classList.remove('hold_')); };
   for (const k of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu', 'keydown', 'beforeinput', 'compositionstart', 'drop']) page_.addEventListener(k, locked_now, true);
+  // A selection that was made while a citation at its edge was unlocked may begin inside it for the engine, which then takes no key. It is made again under the lock.
+  page_.addEventListener('keydown', e => {
+    if (!(e.key.length === 1 || /^(Backspace|Delete|Enter)$/.test(e.key)) || e.isComposing) return;
+    const s = getSelection();
+    if (!s.rangeCount || s.isCollapsed || !page_.contains(s.anchorNode) || !page_.contains(s.focusNode) || !page_.querySelector('[data-low]')) return;
+    const at = [s.anchorNode, s.anchorOffset, s.focusNode, s.focusOffset];
+    s.collapse(at[2], at[3]);
+    s.setBaseAndExtent(...at);
+  }, true);
   // ---- The final view stands on sheets of paper. Lines that would run over the foot of a sheet begin on the next one.
   // Only rules of style do that, so nothing of it is in the text: a margin moves a whole paragraph, and a shape beside the lines holds back those of one that is parted.
   const sheet_rules = document.head.appendChild(el('style')), SHEET_GAP = 18, RIM_ = 90;
@@ -3447,18 +3456,22 @@ const Papers = (() => {
   // One press of a delete key does not carry a picture into the next paragraph. The caret moves there, and the figure stays as it is.
   function beside_pic_(range, back) {
     const f = n => (n.nodeType === 3 ? n.parentElement : n).closest('figure'), a = f(range.startContainer), z = f(range.endContainer);
+    // Between the picture and its caption: the caption stays one.
+    if (a && a === z) { getSelection().collapse(...(back ? [range.startContainer, range.startOffset] : [range.endContainer, range.endOffset])); past_no(); return true; }
     if (a === z || !(a || z)?.querySelector('img,table')) return false;
     getSelection().collapse(...(back ? [range.startContainer, range.startOffset] : [range.endContainer, range.endOffset]));
     return true;
   }
-  function erase(e) {
-    const s = getSelection(), r = e.getTargetRanges?.()[0], back = !/Forward/.test(e.inputType), range = document.createRange();
+  function erase(e, anew) {
+    const s = getSelection(), r = !anew && e.getTargetRanges?.()[0], back = !/Forward/.test(e.inputType), range = document.createRange();
     if (!s.isCollapsed) { const x = s.getRangeAt(0); range.setStart(x.startContainer, x.startOffset); range.setEnd(x.endContainer, x.endOffset); }
     else if (r) { range.setStart(r.startContainer, r.startOffset); range.setEnd(r.endContainer, r.endOffset); }
     else { s.modify('extend', back ? 'backward' : 'forward', 'character'); const x = s.getRangeAt(0); range.setStart(x.startContainer, x.startOffset); range.setEnd(x.endContainer, x.endOffset); }
     const block = n => (n.nodeType === 3 ? n.parentElement : n).closest('p,li,h1,h2,h3,h4,td,figcaption');
     // Joining two paragraphs is not tracked, as the page shows no paragraph marks.
     if (s.isCollapsed && block(range.startContainer) !== block(range.endContainer)) return beside_pic_(range, back);
+    // The number of a caption is not taken apart.
+    if (s.isCollapsed && (no_of(range.startContainer) || no_of(range.endContainer))) { const no = no_of(range.startContainer) || no_of(range.endContainer); if (!back) { s.collapse(no.firstChild || no, 0); past_no(); } return true; }
     const [n, o] = back ? [range.startContainer, range.startOffset] : [range.endContainer, range.endOffset], pin = document.createTextNode('\u2060'), at = document.createRange();
     const all = range.cloneRange();
     at.setStart(n, o);
@@ -3661,6 +3674,225 @@ const Papers = (() => {
     s.setBaseAndExtent(...at[0], ...at[1]);
     looks_.add(q.getAttribute('style'));
   }
+  // ---- Joining paragraphs is done here. WebKit drops a whole paragraph that begins with a citation, an equation or a mark of a comment, and all engines take paragraphs that are out of sight for empty ones.
+  const INLINE_ = 'img,table,.eq,.cite,.raw.seen,.brk';
+  // What stands around the caret is laid out again before a key is at work on it.
+  function wake_() {
+    const s = getSelection();
+    if (!s.rangeCount || !page_.contains(s.anchorNode)) return;
+    for (const [n, o] of [[s.anchorNode, s.anchorOffset], [s.focusNode, s.focusOffset]]) {
+      let b = n === page_ ? page_.children[o] || page_.lastElementChild : n;
+      while (b && b.parentElement !== page_) b = b.parentElement;
+      if (b) for (const x of [b.previousElementSibling?.previousElementSibling, b.previousElementSibling, b, b.nextElementSibling, b.nextElementSibling?.nextElementSibling]) if (x?.dataset.far) delete x.dataset.far;
+    }
+  }
+  // The words of a block itself: those of the lists under a line are not among them.
+  const own_nodes = b => b.matches('li') ? [...b.childNodes].filter(n => !n.matches?.('ul,ol')) : [...b.childNodes];
+  const sub_of = b => b.matches('li') ? [...b.children].filter(n => n.matches('ul,ol')) : [];
+  const void_ = b => own_nodes(b).every(n => n.nodeType === 3 ? !n.data.replace(/[\u200b\u2060\s]/g, '') : n.nodeType !== 1 || !(n.matches(INLINE_) || n.querySelector(INLINE_)) && (n.matches('.raw') || !n.textContent.replace(/[\u200b\u2060\s]/g, '')));
+  // Nothing that can be seen stands between this place and the start, or the end, of its block.
+  function rim_(b, n, o, back) {
+    const r = document.createRange(), sub = sub_of(b)[0];
+    r.selectNodeContents(b);
+    if (sub) r.setEndBefore(sub);
+    if (sub && r.comparePoint(n, o) > 0) return false;
+    back ? r.setEnd(n, o) : r.setStart(n, o);
+    const c = r.cloneContents(), del = page_.querySelector('del');
+    if (del && getComputedStyle(del).display === 'none') c.querySelectorAll('del').forEach(x => x.remove());
+    c.querySelectorAll('.raw:not(.seen):not(.brk)').forEach(x => x.remove());
+    return !c.textContent.replace(/[\u200b\u2060]/g, '') && !c.querySelector(INLINE_) && c.querySelectorAll('br').length <= (back ? 0 : 1);
+  }
+  // The block before or after this one, as it is read. A line of a list goes before the lists under it.
+  function nigh_(b, back) {
+    const shown = (x, k) => { do x = x[k]; while (x && !x.matches('ul,ol') && getComputedStyle(x).display === 'none'); return x; };
+    const into = x => { while (x?.matches('ul,ol')) { x = back ? x.lastElementChild : x.firstElementChild; if (back && x && sub_of(x).length) x = sub_of(x).at(-1); } return x; };
+    if (!back && sub_of(b).length) return into(sub_of(b)[0]);
+    for (let x = b; x && x !== page_; x = x.parentElement) {
+      if (x.matches('td,th,figure')) return null;
+      const t = shown(x, back ? 'previousElementSibling' : 'nextElementSibling');
+      if (t) return into(t);
+      // The first line of a list under another line follows the words of that line.
+      if (back && x.matches('ul,ol') && x.parentElement.matches('li')) return x.parentElement;
+    }
+    return null;
+  }
+  const text_row = b => !!b?.matches('p,h1,h2,h3,h4,li') && !b.closest('figure,.refs') && (b.matches('li') ? b.parentElement.matches('ul,ol') && !b.querySelector(':scope>p') : b.parentElement === page_ || b.parentElement.matches('td,th'));
+  const no_lists = l => { while (l?.matches?.('ul,ol') && !l.children.length) { const up = l.parentElement; l.remove(); l = up; } };
+  function caret_in(b, end) {
+    const l = own_nodes(b), n = end ? l.at(-1) : l[0], s = getSelection();
+    if (n?.nodeType === 3) return s.collapse(n, end ? n.length : 0);
+    s.collapse(b, n ? [...b.childNodes].indexOf(n) + (end && n.nodeName !== 'BR' ? 1 : 0) : 0);
+  }
+  // Takes a block out. The marks that are not seen stay with its neighbour, and so do the lists under it.
+  function out_of(b, to, end) {
+    const marks_in = own_nodes(b).flatMap(n => n.nodeType !== 1 ? [] : n.matches('.raw') ? [n] : [...n.querySelectorAll('.raw')]), sub = sub_of(b), l = b.parentElement;
+    if (marks_in.length) { const first = sub_of(to)[0]; end ? first ? first.before(...marks_in) : to.append(...marks_in) : to.prepend(...marks_in); }
+    if (sub.length && !b.contains(to) && to.matches('li') && end) to.append(...sub);
+    else if (sub.length) b.before(...sub.flatMap(u => [...u.children]));
+    b.remove();
+    no_lists(l);
+  }
+  // Puts the words of the second block behind those of the first. Each keeps what it has of its own, and the first gives the format.
+  function merge_(to, from) {
+    const keeps = b => b.matches('h1,h2,h3,h4') || b.dataset.hint !== undefined;
+    if (void_(from) && !(void_(to) && keeps(from) && !keeps(to))) {
+      const l = own_nodes(to), br = l.at(-1);
+      out_of(from, to, true);
+      if (void_(to) && !to.querySelector('br')) to.prepend(el('br'));
+      const last = own_nodes(to).findLast(n => n.nodeType === 3 ? n.data : !n.matches?.('.raw:not(.seen)'));
+      if (!last || last === br && br?.nodeName === 'BR') caret_in(to, !void_(to)); else if (last.nodeType === 3) getSelection().collapse(last, last.length); else { let x = last; while (x.lastChild && !x.matches(INLINE_)) x = x.lastChild; x.nodeType === 3 && !x.parentElement.closest('.cite,.eq,.raw') ? getSelection().collapse(x, x.length) : getSelection().collapse(to, [...to.childNodes].indexOf(last) + 1); }
+      return;
+    }
+    // An empty line goes, and what stands below it stays as it is.
+    if (void_(to)) { out_of(to, from, false); return caret_in(from, false); }
+    let last = own_nodes(to).at(-1);
+    while (last && (last.nodeType === 3 && !last.data.replace(/[\u200b\u2060]/g, '') || last.nodeName === 'BR')) { const was = last, br = last.nodeName === 'BR'; last = last.previousSibling; was.remove(); if (br) break; }
+    const words = own_nodes(from), sub = sub_of(from), under = sub_of(to)[0], l = from.parentElement;
+    while (words[0]?.nodeType === 3 && !words[0].data.replace(/[\u200b\u2060]/g, '')) words.shift().remove();
+    under ? under.before(...words) : to.append(...words);
+    if (to.contains(from)) { if (sub.length) from.replaceWith(...sub.flatMap(u => [...u.children])); else from.remove(); }
+    else if (to.matches('li') && from.matches('li')) { to.append(...sub); from.remove(); }
+    else if (sub.length) from.replaceWith(...sub.flatMap(u => [...u.children])); else from.remove();
+    no_lists(l);
+    const s = getSelection(), t = last?.nodeType === 3 ? last : null;
+    if (t) s.collapse(t, t.length); else if (words[0]?.nodeType === 3) s.collapse(words[0], 0); else s.collapse(to, last ? [...to.childNodes].indexOf(last) + 1 : 0);
+  }
+  // One press of a delete key at the edge of a block.
+  function weld_(back) {
+    const s = getSelection(), n = s.anchorNode, b = s.rangeCount && s.isCollapsed && n !== page_ && page_.contains(n) && para_(n);
+    if (!b || !text_row(b) || !rim_(b, n, s.anchorOffset, back)) return false;
+    const t = nigh_(b, back);
+    if (!t) return false;
+    // A table is no text. An empty line beside it goes, and words do not run into its cells.
+    if (t.matches('table')) {
+      if (!void_(b) || b.parentElement !== page_ || back && !b.nextElementSibling) return true;
+      const cells = t.querySelectorAll('td,th'), c = back ? cells[cells.length - 1] : cells[0];
+      b.remove();
+      if (c) { const r = document.createRange(); r.selectNodeContents(c); r.collapse(!back); s.removeAllRanges(); s.addRange(r); }
+      return true;
+    }
+    if (!text_row(t) || t.querySelector('.brk') || b.querySelector('.brk')) return false;
+    // The words of a picture stay below it.
+    if (back && t.querySelector('img') && !t.textContent.replace(/[\u200b\u2060]/g, '').trim() && captioned_(b)) return true;
+    // An empty place of a template stays for its words.
+    if (back && void_(t) && t.dataset.hint !== undefined && !void_(b)) { caret_in(t, false); return true; }
+    back ? merge_(t, b) : merge_(b, t);
+    return true;
+  }
+  // Takes out a selection that goes from one block into another, and joins what is left of the two.
+  function pull_across() {
+    const s = getSelection();
+    if (!s.rangeCount || s.isCollapsed) return false;
+    const r = s.getRangeAt(0).cloneRange();
+    if (!page_.contains(r.startContainer) || !page_.contains(r.endContainer)) return false;
+    for (const end of [false, true]) {
+      const n = end ? r.endContainer : r.startContainer, o = end ? r.endOffset : r.startOffset, e = n.nodeType === 3 ? n.parentElement : n;
+      if (n === page_) { const b = page_.children[end ? o - 1 : o]; if (!b || !text_row(b)) return false; end ? r.setEnd(b, b.childNodes.length) : r.setStart(b, 0); }
+      else { const fixed = e.closest('.cite,.eq,.raw'); if (fixed) end ? r.setEndAfter(fixed) : r.setStartBefore(fixed); }
+    }
+    const a = para_(r.startContainer), z = para_(r.endContainer);
+    if (!a || !z || a === z || !text_row(a) || !text_row(z) || a.parentElement.matches('td,th') || z.parentElement.matches('td,th') || a.querySelector('.brk') || z.querySelector('.brk')) return false;
+    const first = rim_(a, r.startContainer, r.startOffset, true), none = rim_(z, r.endContainer, r.endOffset, false), l = z.parentElement;
+    r.deleteContents();
+    if (!a.isConnected || !z.isConnected) return true;
+    // Whole paragraphs went: the next one keeps its own format.
+    if (first && !none) { out_of(a, z, false); caret_in(z, false); }
+    else {
+      if (none) { z.querySelectorAll(':scope>br').forEach(x => x.remove()); }
+      if (first) { if (!a.querySelector('br')) a.prepend(el('br')); out_of(z, a, true); caret_in(a, false); } else merge_(a, z);
+    }
+    for (const x of page_.querySelectorAll('li')) if (void_(x) && !x.querySelector('li,br')) { const up = x.parentElement; x.remove(); no_lists(up); }
+    no_lists(l);
+    return true;
+  }
+  // Enter right behind an equation or a citation. WebKit would put the new paragraph inside the old one.
+  function split_line() {
+    const s = getSelection(), n = s.anchorNode, o = s.anchorOffset, b = s.rangeCount && s.isCollapsed && n !== page_ && page_.contains(n) && para_(n);
+    if (!b || !text_row(b) || b.parentElement.matches('td,th') || b.matches('.refs,.ref')) return false;
+    let x = n.nodeType === 3 ? n : n.childNodes[o - 1];
+    if (n.nodeType === 3) { if (n.data.slice(0, o).replace(/[\u200b\u2060]/g, '')) return false; x = next_(n, 'previousSibling'); } else if (hollow(x)) x = next_(x, 'previousSibling');
+    if (!x || x.nodeType !== 1 || !x.matches('.eq,.cite,.raw')) return false;
+    const r = document.createRange(), p = b.cloneNode(false);
+    r.setStart(n, o); r.setEnd(b, b.childNodes.length);
+    p.append(r.extractContents());
+    delete p.dataset.hint; p.classList.remove('blank'); p.removeAttribute('id');
+    let to = p;
+    if (void_(p)) { if (b.matches('h1,h2,h3,h4')) to = el('p'); to.append(...p.childNodes); if (!to.querySelector('br')) to.prepend(el('br')); }
+    b.after(to);
+    if (void_(b) && !b.querySelector('br')) b.append(el('br'));
+    caret_in(to, false);
+    to.scrollIntoView({ block: 'nearest' });
+    return true;
+  }
+  // Writes at the caret without the help of the engine.
+  function write_at(text) {
+    const s = getSelection();
+    let n = s.anchorNode, o = s.anchorOffset;
+    if (n.nodeType !== 3) { const t = document.createTextNode(''); if (n.childNodes[o]?.nodeName === 'BR' && !n.childNodes[o].nextSibling) n.childNodes[o].remove(); n.insertBefore(t, n.childNodes[o] || null); [n, o] = [t, 0]; }
+    n.insertData(o, text);
+    s.collapse(n, o + text.length);
+  }
+  // Selected words right beside a citation or an equation. Chromium loses the first letter that is written in their place.
+  function drop_in_() {
+    const s = getSelection();
+    if (!s.rangeCount || s.isCollapsed) return false;
+    const r = s.getRangeAt(0), b = para_(r.startContainer), fixed = n => n?.nodeType === 1 && n.matches('.cite,.eq,.raw');
+    if (!b || !page_.contains(b) || para_(r.endContainer) !== b || no_of(r.startContainer) || no_of(r.endContainer)) return false;
+    const n = r.endContainer, next = n.nodeType === 3 ? r.endOffset === n.length && next_(n, 'nextSibling') : n.childNodes[r.endOffset];
+    if (!fixed(next) || (r.startContainer.nodeType === 3 ? r.startContainer.parentElement : r.startContainer).closest('.cite,.eq,.raw')) return false;
+    r.deleteContents();
+    const t = document.createTextNode('');
+    if (s.anchorNode.nodeType !== 3) { s.anchorNode.insertBefore(t, s.anchorNode.childNodes[s.anchorOffset] || null); s.collapse(t, 0); }
+    return true;
+  }
+  // The marks of comments and bookmarks are not seen, so a key goes past them to the letter behind.
+  function past_raw(back) {
+    const s = getSelection();
+    let did = false;
+    for (let k = 0; k < 20 && s.rangeCount && s.isCollapsed; k++) {
+      const n = s.anchorNode, o = s.anchorOffset;
+      let x;
+      if (n.nodeType === 3) { if ((back ? n.data.slice(0, o) : n.data.slice(o)).replace(/[\u200b\u2060]/g, '')) return did; x = next_(n, back ? 'previousSibling' : 'nextSibling'); }
+      else { x = n.childNodes[back ? o - 1 : o]; if (hollow(x)) x = next_(x, back ? 'previousSibling' : 'nextSibling'); }
+      if (x?.nodeType !== 1 || !x.matches('.raw:not(.seen):not(.brk)')) return did;
+      did = true;
+      const y = back ? x.previousSibling : x.nextSibling;
+      if (y?.nodeType === 3) s.collapse(y, back ? y.length : 0); else s.collapse(x.parentNode, [...x.parentNode.childNodes].indexOf(x) + (back ? 0 : 1));
+    }
+    return did;
+  }
+  // The number of a caption is written by the app. What is typed in it or right beside it goes behind it.
+  function past_no() {
+    const s = getSelection(), n = s.rangeCount && s.isCollapsed && page_.contains(s.anchorNode) && s.anchorNode, c = n ? (n.nodeType === 3 ? n.parentElement : n).closest('figcaption,p,td,th') : null, no = c?.querySelector('.num');
+    if (!no || no.dataset.kind === 'eq') return false;
+    const r = document.createRange();
+    r.selectNodeContents(c); r.setEnd(n, s.anchorOffset);
+    const behind = document.createRange();
+    behind.setStartAfter(no); behind.setEnd(c, c.childNodes.length);
+    const inside = no.contains(n), before = !inside && behind.comparePoint(n, s.anchorOffset) < 0;
+    if (before && !c.matches('figcaption')) return false;
+    if (!inside && !before) { behind.setEnd(n, s.anchorOffset); if (behind.toString().replace(/[\u200b\u2060]/g, '')|| behind.cloneContents().querySelector(INLINE_)) return false; }
+    let top = no;
+    while (top.parentElement !== c && top.parentElement.textContent === no.textContent) top = top.parentElement;
+    let t = top.nextSibling;
+    if (t?.nodeType !== 3) { const x = document.createTextNode('\u200b'); top.after(x); t = x; }
+    const gap = t.data.match(/^[\u200b\u2060]*[\s.:|–—]*/)[0].length;
+    if (!gap) t.insertData(0, '\u200b');
+    s.collapse(t, gap || 1);
+    return true;
+  }
+  // Between the edge of a figure and its picture there is no place for words: they get a line of their own.
+  function out_fig() {
+    const s = getSelection(), n = s.rangeCount && s.isCollapsed && page_.contains(s.anchorNode) && s.anchorNode, e = n && (n.nodeType === 3 ? n.parentElement : n), f = e?.closest('figure');
+    if (!f || e.closest('figcaption,td,th,p,li') || !f.querySelector('img,table')) return false;
+    const r = document.createRange(), p = el('p');
+    r.selectNode(f.querySelector('img,table'));
+    p.innerHTML = '<br>';
+    r.collapse(true);
+    r.comparePoint(n, s.anchorOffset) <= 0 ? f.before(p) : f.after(p);
+    s.collapse(p, 0);
+    return true;
+  }
   // Captions of figures that follow each other are not joined, so that no picture comes under the words of another.
   function caption_edge(e) {
     const s = getSelection(), up = n => (n?.nodeType === 3 ? n.parentElement : n)?.closest?.('figcaption'), bare = r => !r.toString().replace(/[\u200b\u2060]/g, '') && !r.cloneContents().querySelector('img,.eq,.cite,.raw');
@@ -3755,11 +3987,17 @@ const Papers = (() => {
   const blockAt_ = n => { const e = n.nodeType === 3 ? n.parentElement : n; return e.closest?.('figcaption,p,h1,h2,h3,h4,li,td,th'); };
   page_.addEventListener('beforeinput', e => {
     lax_();
+    wake_();
     note_looks();
     if (e.inputType === 'historyUndo') { e.preventDefault(); return step(past, ahead); }
     if (e.inputType === 'historyRedo') { e.preventDefault(); return step(ahead, past); }
     if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && below_pic()) { e.preventDefault(); if (e.inputType === 'insertText' && e.data) exec_('insertText', false, e.data); return touched(); }
     let noted = false;
+    const typing = /^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing, single = /^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && !e.isComposing && !composing, back_ = !/Forward/.test(e.inputType);
+    // The engine has chosen its place before this is heard, so what is moved here is also written here.
+    let moved = typing && e.inputType === 'insertText' && past_no();
+    if (typing && getSelection().isCollapsed) { const was = shot(); if (out_fig()) { past.push(was); ahead = []; stamp = typed_since = Date.now(); noted = moved = true; if (e.inputType !== 'insertText') { e.preventDefault(); return touched(); } } }
+    const over = single && past_raw(back_);
     if (/^(delete|insert(Text|Paragraph|LineBreak)$)/.test(e.inputType) && !e.isComposing && !composing && (noted = spare_no()) && !/Paragraph|Break/.test(e.inputType)) {
       e.preventDefault();
       const s = getSelection(), n = s.anchorNode;
@@ -3768,12 +4006,14 @@ const Papers = (() => {
     }
     if (/^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && !e.isComposing && !composing && near_pic_(!/Forward/.test(e.inputType))) { e.preventDefault(); return; }
     if (/^delete/.test(e.inputType) && !e.isComposing && !composing && caption_edge(e)) { e.preventDefault(); return touched(); }
-    if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && over_captions() && (noted = true) && e.inputType === 'insertText') { e.preventDefault(); if (e.data) exec_('insertText', false, e.data); return touched(); }
+    if (/^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && !e.isComposing && !composing && over_captions()) { e.preventDefault(); const n = past.length; if (e.inputType !== 'insertText') exec_(e.inputType); else if (e.data) exec_('insertText', false, e.data); if (past.length > n) past.length = n; return touched(); }
     // One step back is kept for each thing that is done, and none of what stands there while a word is being put together.
     const steps_ = past.length;
     if (!noted && !e.isComposing && !composing && !/Composition/.test(e.inputType)) mark(!getSelection().isCollapsed || !/^insertText|^deleteContentBackward/.test(e.inputType));
     pic_in = /^delete/.test(e.inputType) && getSelection().rangeCount && !!blockAt()?.querySelector('img');
     if (/^(delete|insert)/.test(e.inputType) && !e.isComposing && !composing) stay_plain(/Forward/.test(e.inputType));
+    if (e.inputType === 'insertParagraph') { const s = getSelection(), n = s.focusNode, x = n?.nodeType === 3 ? s.focusOffset === n.length && next_(n, 'nextSibling') : n?.childNodes[s.focusOffset]; break_ahead = x?.nodeName === 'BR'; }
+    if (e.inputType === 'insertParagraph' && !e.isComposing && !composing && split_line()) { e.preventDefault(); return touched(); }
     // Enter in a caption goes on below the figure. A figure has one caption.
     if (e.inputType === 'insertParagraph' && !e.isComposing) {
       const s = getSelection(), n = s.anchorNode, cap = (n?.nodeType === 3 ? n.parentElement : n)?.closest('figcaption');
@@ -3798,11 +4038,36 @@ const Papers = (() => {
     if (!e.isComposing && !composing) {
       if (/^delete/.test(e.inputType)) { const back = !/Forward/.test(e.inputType), q = break_on() || /^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && break_by(back); if (q) { e.preventDefault(); drop_break(q, back); return touched(); } }
       if (/^delete(Content|Word|SoftLine|HardLine)/.test(e.inputType) && by_eq_(!/Forward/.test(e.inputType))) { e.preventDefault(); return touched(); }
+      if (single && weld_(back_)) { e.preventDefault(); return touched(); }
+      // A word or a line that is taken out ends with its paragraph, also where a citation stands at the edge.
+      if (single && getSelection().isCollapsed) {
+        const s = getSelection(), q = e.getTargetRanges?.()[0], b = para_(s.anchorNode);
+        if (q && b && page_.contains(b) && (para_(q.startContainer) !== b || para_(q.endContainer) !== b) && text_row(b)) {
+          const r = document.createRange(), sub = sub_of(b)[0];
+          r.selectNodeContents(b);
+          if (sub) r.setEndBefore(sub);
+          back_ ? r.setEnd(s.anchorNode, s.anchorOffset) : r.setStart(s.anchorNode, s.anchorOffset);
+          if (!r.collapsed) {
+            e.preventDefault();
+            s.removeAllRanges(); s.addRange(r);
+            doc.track ? erase(e) : exec_('delete');
+            return touched();
+          }
+        }
+      }
+      if (over && !doc.track && /^deleteContent/.test(e.inputType)) { e.preventDefault(); return void exec_(back_ ? 'delete' : 'forwardDelete'); }
+      if (moved) { e.preventDefault(); if (e.data && !((doc.track || doc.pen) && typed_(e.data))) write_at(e.data); return touched(); }
       if (!doc.track && /^delete/.test(e.inputType)) { const w = whole_(); if (w) { e.preventDefault(); if (w === 'ready') exec_('delete'); return touched(); } }
       else if (!doc.track && !doc.pen && /^insert(Text|Paragraph|LineBreak)$/.test(e.inputType) && whole_()) { e.preventDefault(); if (!getSelection().isCollapsed) exec_('delete'); exec_(e.inputType, false, e.data ?? undefined); return; }
     }
+    // In place of a selection over more than one paragraph, or right up to a citation.
+    if (!doc.track && !getSelection().isCollapsed && (typing || /^delete/.test(e.inputType) && !e.isComposing && !composing) && (pull_across() || e.inputType === 'insertText' && drop_in_())) {
+      e.preventDefault();
+      if (e.inputType === 'insertText') { if (e.data && !(doc.pen && typed_(e.data))) write_at(e.data); } else if (typing) { const n = past.length; exec_(e.inputType); if (past.length > n) past.length = n; return; }
+      return touched();
+    }
     if (!(doc.track || doc.pen) || e.isComposing || composing) return;
-    if (doc.track && /^delete/.test(e.inputType) && !/Composition/.test(e.inputType)) { if (erase(e)) { e.preventDefault(); touched(); } return; }
+    if (doc.track && /^delete/.test(e.inputType) && !/Composition/.test(e.inputType)) { if (erase(e, over)) { e.preventDefault(); touched(); } return; }
     // Enter in place of selected text: the text is marked as deleted, then the line is broken.
     if (doc.track && /^insert(Paragraph|LineBreak)$/.test(e.inputType) && !getSelection().isCollapsed) { e.preventDefault(); const n = past.length; cut_(); exec_(e.inputType); if (past.length > n) past.length = n; return; }
     if (/^insert(Text|ReplacementText)$/.test(e.inputType)) {
@@ -3812,11 +4077,11 @@ const Papers = (() => {
       if (text && typed_(text)) { e.preventDefault(); touched(); }
     }
   });
-  page_.addEventListener('compositionstart', () => { below_pic() || spare_no() || over_captions() || mark(!getSelection().isCollapsed); composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) exec_('delete'); intoInk(doc.pen); } });
+  page_.addEventListener('compositionstart', () => { wake_(); past_no(); below_pic() || spare_no() || over_captions() || mark(!getSelection().isCollapsed); if (!doc.track && getSelection().isCollapsed) out_fig(); if (!doc.track) pull_across(); composing = true; if (doc.track) { cut_(); intoOwn(); } else if (doc.pen) { if (!getSelection().isCollapsed) exec_('delete'); intoInk(doc.pen); } });
   page_.addEventListener('compositionend', () => { composing = false; ends_here(); });
   // What is written in a place has the look of the template there: no leftovers of other text, and text after a heading is text.
   // A line that was centered for its picture is a normal line when the picture is gone.
-  let pic_in = false;
+  let pic_in = false, break_ahead = false;
   function neat(kind) {
     if (pic_in && /^delete/.test(kind || '')) { const b = blockAt(); if (b?.matches('p') && !b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.raw')) { if (b.dataset.ppr) b.dataset.ppr = b.dataset.ppr.replace(/<w:jc\b[^>]*\/>|<w:keepNext\s*\/>/g, ''); b.style.textAlign = ''; if (!b.querySelector('br')) b.append(el('br')); getSelection().collapse(b, 0); } }
     pic_in = false;
@@ -3825,6 +4090,8 @@ const Papers = (() => {
     if (!n || !page_.contains(n)) return;
     const b = blockAt();
     let moved = false;
+    // Slanted or bold words that came along keep being slanted or bold, in the size of their new place.
+    for (const e of b.querySelectorAll('b[style],i[style],u[style],s[style],em[style],strong[style],sub[style],sup[style],a[style],mark[style]')) if (!e.className && !Object.keys(e.dataset).length && !looks_.has(e.getAttribute('style'))) e.removeAttribute('style');
     for (const e of b.querySelectorAll('font,span[style]')) {
       if (e.tagName !== 'FONT' && (e.className || Object.keys(e.dataset).length || looks_.has(e.getAttribute('style')))) continue;
       // Plain words that come into a bold paragraph, as the abstract of some journals, stay plain.
@@ -3832,6 +4099,8 @@ const Papers = (() => {
       if (keep.fontWeight || keep.fontStyle) { e.removeAttribute('style'); for (const k in keep) if (keep[k]) e.style[k] = keep[k]; continue; }
       e.replaceWith(...e.childNodes); moved = true;
     }
+    // Before a citation the engine puts a line break at the start of the new paragraph.
+    if (kind === 'insertParagraph' && !break_ahead) { let x = b.firstChild; while (hollow(x)) x = x.nextSibling; if (x?.nodeName === 'BR' && !void_(b)) x.remove(); }
     if (kind === 'insertParagraph' && !b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.cite')) {
       if (/^(H\d|DIV)$/.test(b.tagName) && !b.matches('.refs')) { const p = el('p'); p.innerHTML = '<br>'; b.replaceWith(p); s.collapse(p, 0); return; }
       delete b.dataset.hint;

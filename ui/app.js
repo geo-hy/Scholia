@@ -2098,12 +2098,21 @@ function suggest(i) {
   const at = i.value.search(/[^,;，；、]*$/), start = i.value.slice(0, at), q = i.value.slice(at).trim();
   offer(i, q ? lookup(q, split(start).map(a => a.toLowerCase())) : [], p => { i.value = start + (start ? ' ' : '') + p.addr + ', '; i.dispatchEvent(new Event('input', { bubbles: true })); });
 }
+// Two full names with a comma between them and one address behind: the first may be a person whose address is missing.
+function two_names(s) {
+  const full = x => x.trim().split(/\s+/).filter(w => !/^(van|von|de|der|den|del|della|di|da|dos|la|le|el|al|bin|ibn|st\.?|dr\.?|prof\.?)$/i.test(w) && !/^\p{L}\.?$/u.test(w)).length > 1;
+  for (const m of String(s || '').replace(/"[^"]*"/g, 'x').matchAll(/(?:^|[,;>，；、\n])\s*([^,;<>@，；、\n]+),\s*([^,;<>@，；、\n]+?)\s*<([^<>]+)>/g)) if (full(m[1]) && full(m[2])) return [m[1].trim(), m[2].trim(), m[3].trim()];
+  return null;
+}
 // Return in an address field must not send the message.
 $('write').onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); };
 $('write').onsubmit = async e => {
   e.preventDefault();
   if (sending) return;
   const d = gather();
+  // "Ann Lee, Bo Li <b@y.org>" can be one name or two people. Only who writes it knows.
+  const odd = [d.to, d.cc, d.bcc].map(two_names).find(Boolean);
+  if (odd && !await ask(`Is “${odd[0]}, ${odd[1]}” one person?`, `The message goes only to ${odd[2]}. If these are two people, cancel and give ${odd[0]} an address too.`, 'One person, send')) return;
   if (!d.subject.trim() && !await ask('Send without a subject?', 'The message has no subject yet.', 'Send')) return;
   await d.coming;
   if (d.lost && !await ask('Send without the files of this draft?', 'They could not be read. Cancel to add them again.', 'Send without them')) return;

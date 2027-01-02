@@ -86,6 +86,10 @@ const RESEARCH: &[&str] = &[
 const SOLICITING: &[&str] = &["call for", "submit your", "special issue", "publish your", "publish with", "征稿"];
 /// Said of the review of a stay or a purchase, and not of a paper.
 const SHOPPING: &[&str] = &["your stay", "your order", "your purchase", "your visit", "your trip", "your recent", "your experience", "your review matters", "your review is important", "your review helps", "write your review", "write a review", "leave a review", "performance review", "your host"];
+/// Who writes of the reviews of stays, trips and purchases.
+const TRADE: &[&str] = &["airbnb.", "booking.com", "expedia.", "vrbo.", "hotels.com", "agoda.", "tripadvisor.", "trip.com", "yelp.", "uber.", "amazon.", "ebay.", "etsy.", "trustpilot."];
+/// Services that hold meetings.
+const HOSTS: &[&str] = &["zoom.us", "zoom.com", "webex.com", "teams.microsoft.com", "gotomeeting.com", "meeting.tencent.com"];
 /// Systems in which papers are submitted and reviewed. What they send is about a paper.
 const SYSTEMS: &[&str] = &["easychair.", "openreview.net", "hotcrp.", "msr-cmt.", "cmt3.", "softconf.", "confex.", "editorialmanager.", "manuscriptcentral.", "scholarone.", "ejournalsubmission."];
 /// Words that stand for a code to sign in with, and as often for that of a meeting or a booking.
@@ -95,7 +99,7 @@ const ENTRY: &[&str] = &["meeting", "conference", "class", "building", "door", "
 /// Offers, also when they come with a link to a webinar.
 const OFFER: &[&str] = &["% off", "discount", "coupon", "free trial", "special offer", "limited time", "on sale", "upgrade now", "buy now", "pricing", "demo", "优惠", "促销"];
 /// What the makers of a system tell all of its users.
-const CIRCULAR: &[&str] = &["newsletter", "call for", "征稿", "what's new", "what’s new", "new features", "product update", "webinar", "tips for", "survey"];
+const CIRCULAR: &[&str] = &["newsletter", "call for", "征稿", "what's new", "what’s new", "new features", "product update", "webinar", "tips for", "survey", "submit your next", "your next paper", "your next submission"];
 const MEETING: &[&str] = &["zoom", "webinar", "meeting id", "meeting link", "join the meeting", "join meeting", "seminar", "lecture", "colloquium", "workshop", "webex", "microsoft teams", "dial-in", "dial in", "腾讯会议", "会议号", "讲座"];
 const BOOKING: &[&str] = &["booking", "reservation", "flight", "hotel", "itinerary"];
 const CODE: &[&str] = &["verification code", "security code", "sign-in code", "login code", "one-time code", "one-time pass", "one-time pin", "one-time link", "passcode", "access code", "confirmation code", "authentication code", "verification pin", "verify your email", "verify your device", "verify your identity", "verify your account", "verify your login", "verify your sign", "verify your phone", "verify your new", "confirm your email", "验证码", "校验码", "动态码", "验证您的", "認証コード", "인증번호"];
@@ -147,6 +151,8 @@ fn meeting(m: &Msg) -> bool {
     let school = domain.split('.').any(|d| ["edu", "ac", "gov", "uni", "university"].contains(&d) || d.starts_with("uni-") || d.starts_with("univ"));
     let join = ["passcode", "meeting id", "webinar id", "zoom.us/", "join zoom", "会议号"];
     // What goes out to many is a talk only from a school, or with what is needed to get in, and never with an offer.
+    let host = HOSTS.iter().any(|h| domain == *h || domain.ends_with(&format!(".{h}")));
+    if (host || !(m.unsubscribe || m.bulk)) && all.contains("access code") && has(&all, &["meeting", "seminar", "会议", "组会"]) && !has(&all, OFFER) && !all.contains("webinar") { return true; }
     if m.unsubscribe || m.bulk { return has(&all, MEETING) && !has(&all, OFFER) && (has(&all, &join) || school && has(&all, &["password", "join the meeting", "join meeting"])) && (school || !all.contains("webinar")); }
     has(&all, MEETING) && !has(&all, OFFER) && (has(&all, &join) || has(&all, &["password", "join the meeting", "join meeting"]))
 }
@@ -190,7 +196,7 @@ fn research(s: &str, domain: &str, many: bool) -> bool {
     let about = s.contains("review") && has(s, SHOPPING) && !has(domain, SCHOLARLY) && !has(s, &["manuscript", "paper", "submission"]);
     // The system that holds the paper may name the special issue it is for.
     if has(domain, SYSTEMS) { return !has(s, CIRCULAR) && !has(s, OFFER) && (!many || has(s, RESEARCH) || has(s, JOURNAL) || has(s, &["paper", "decision", "reject", "accept"])); }
-    !has(s, SOLICITING) && !about && (has(s, RESEARCH) || has(domain, SCHOLARLY) && has(s, JOURNAL))
+    !has(s, SOLICITING) && !about && !has(domain, TRADE) && (has(s, RESEARCH) || has(domain, SCHOLARLY) && has(s, JOURNAL))
 }
 
 fn policy(s: &str) -> bool {
@@ -513,6 +519,11 @@ mod tests {
         for s in ["EasyChair newsletter, January", "New features for editors", "Special offer: 20% off"] {
             assert!(matches!(go(&sub("noreply@easychair.org", s)), Aside(_)), "{s}");
         }
+        assert_ne!(kind(&m("automated@airbnb.com", "Your review is due"), false), Kind::Research);
+        for x in ["Topic: Group meeting. Access code: 1234", "You are invited to a meeting. Access code 99 88 77"] {
+            assert!(!matches!(go(&Msg { excerpt: x.into(), ..sub("no-reply@zoom.us", "Group meeting on Friday") }), Aside(_)), "{x}");
+        }
+        assert!(matches!(go(&sub("noreply@easychair.org", "Submit your next paper with us")), Aside(_)));
         assert_ne!(kind(&m("automated@airbnb.example", "Write your review of the cottage"), false), Kind::Research);
         assert_ne!(kind(&m("hr-noreply@firm.example", "Your performance review is due"), false), Kind::Research);
         assert_eq!(kind(&m("noreply@journal.example", "Your review is due for manuscript 12"), false), Kind::Research);

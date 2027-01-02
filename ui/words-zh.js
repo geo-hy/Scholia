@@ -1856,4 +1856,7 @@ They could not be read. Cancel to add them again. ⇒ 附件无法读取。可�
 Send without them ⇒ 不带附件发送
 {} Without them Scholia closes as it was saved before. ⇒ {}不保存的话，Scholia 会按上次保存的内容退出。
 The draft could not be saved. ⇒ 草稿没能保存。
+Is “{}, {}” one person? ⇒ “{}, {}”是同一个人吗？
+The message goes only to {}. If these are two people, cancel and give {} an address too. ⇒ 这封邮件只会发给 {}。如果是两个人，请取消，并给 {} 也填上邮箱。
+One person, send ⇒ 是同一个人，发送
 `;
