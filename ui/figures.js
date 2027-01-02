@@ -437,7 +437,7 @@ const Figures = (() => {
     const doc = copy(d);
     // Words that are still being written are saved as well.
     if (writing) { const o = doc.items.find(o => o.id === writing.o.id), { p, plain_, left } = written(writing.o, writing.e); if (o) { if (plain_) delete o.bold; if (left) o.align = 'left'; if (plain(p).trim()) o.p = p; else delete o.p; } }
-    return saving_ = saving_.then(() => invoke('paper_save', { kind: 'drawings', doc })).then(() => { if (d?.id === doc.id) saved_(q('saved'), dirty ? 'Saving…' : 'Saved', now()); }, e => { if (d?.id === doc.id) { dirty = true; failed_ = String(e?.message || e); saved_(q('saved'), 'Not saved'); } say(`The figure could not be saved: ${e}`, true); });
+    return saving_ = saving_.then(() => invoke('paper_save', { kind: 'drawings', doc })).then(() => { Papers.drew({ id: doc.id, title: doc.title, kind: 'figure', changed: doc.changed, folder: doc.folder, temp: doc.temp }); if (d?.id === doc.id) saved_(q('saved'), dirty ? 'Saving…' : 'Saved', now()); }, e => { if (d?.id === doc.id) { dirty = true; failed_ = String(e?.message || e); saved_(q('saved'), 'Not saved'); } say(`The figure could not be saved: ${e}`, true); });
   }
 
   let asked = 0;
@@ -1211,7 +1211,7 @@ const Figures = (() => {
     $('paper').prepend($('p-open-tabs'));
     // A figure in which nothing was drawn does not exist, so its tab goes too.
     if (stored) Papers.strip(); else Papers.drop_tab(x.id);
-    if (!Papers.doc) draw();
+    if (!Papers.doc) draw(); else Papers.nav();
   }
   q('back').onclick = () => shut();
 
@@ -1222,7 +1222,7 @@ const Figures = (() => {
     } catch { Papers.drop_tab(id); return say('This figure was drawn on another computer, or it was deleted. It stays in the paper as a picture.', true); }
     sel = new Set(); past = []; ahead = []; pics_ = []; elsewhere_ = false; tool = 'pick'; dirty = false; stored = !!id; from_paper = !!Papers.doc;
     box.hidden = false;
-    box.prepend($('p-open-tabs')); Papers.tab_figure(d);
+    box.prepend($('p-open-tabs')); Papers.tab_figure(d); Papers.nav();
     q('title').value = d.title; saved_(q('saved'), d.changed ? 'Saved' : '', d.changed);
     q('back').textContent = from_paper ? 'Paper' : 'Write & Draw';
     sheet.replaceChildren();
@@ -1415,6 +1415,7 @@ const Figures = (() => {
     s.append(h, t); area ? area.before(s) : to.append(s);
     let all = [];
     try { all = await invoke('papers_list', { kind: 'drawings' }); } catch (e) { return say(String(e), true); }
+    Papers.drew(all);
     // A figure is in a project of papers, in the temporary area, or in Figures.
     const known = Papers.folders(), place = x => area && x.temp ? 'temp' : known.includes(x.folder) ? '=' + x.folder : 'keep';
     const move = async (x, at) => {
