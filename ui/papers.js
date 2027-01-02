@@ -307,7 +307,10 @@ const Papers = (() => {
     if (e.isComposing || !(MAC ? e.metaKey && !e.ctrlKey && /^(ArrowLeft|Backspace)$/.test(e.key) || e.ctrlKey && !e.metaKey && e.code === 'KeyA' : e.key === 'Home' && !e.ctrlKey)) return;
     const s = getSelection(), n = s.focusNode, b = s.rangeCount && n !== page_ && page_.contains(n) && para_(n);
     if (!b || !page_.contains(b) || !rim_(b, n, s.focusOffset, false)) return;
-    const last = own_nodes(b).findLast(x => x.nodeName !== 'BR' && !(x.nodeType === 3 && !x.data));
+    const end_ = l => l.findLast(x => x.nodeName !== 'BR' && !(x.nodeType === 3 && !x.data));
+    let last = end_(own_nodes(b));
+    // The citation can stand inside bold or colored words, or inside an insertion.
+    while (last?.nodeType === 1 && !last.matches(LOCKED) && end_([...last.childNodes])) last = end_([...last.childNodes]);
     let t = last?.nodeType === 3 ? last : null, x = t && !t.data.replace(/[\u200b\u2060]/g, '') ? next_(t, 'previousSibling') : last;
     if (x?.nodeType !== 1 || !x.matches(LOCKED)) return;
     if (!t) last.after(t = document.createTextNode('\u2060'));
@@ -3242,6 +3245,11 @@ const Papers = (() => {
       if (n.nodeType !== 3) { const t = document.createTextNode('\u2060'); n.insertBefore(t, n.childNodes[o] || null); s.collapse(t, 1); }
       return;
     }
+    // Right behind plain words in a bold paragraph, as the abstract of some journals, what is written is plain too.
+    if (!e.closest('del')) {
+      const x = n.nodeType === 3 ? !n.data.slice(0, o).replace(/[\u200b\u2060]/g, '') && next_(n, 'previousSibling') : n.childNodes[o - 1], up = hollow(x) ? next_(x, 'previousSibling') : x;
+      if (up?.nodeName === 'SPAN' && !up.className && !Object.keys(up.dataset).length && /normal/.test(up.style.fontWeight + up.style.fontStyle) && up.textContent) { if (up.lastChild.matches?.(LOCKED)) up.append('\u2060'); end(up); return intoOwn(); }
+    }
     const gone = e.closest('del');
     let before, after;
     if (gone) after = next_(gone, 'nextSibling');
@@ -3922,7 +3930,7 @@ const Papers = (() => {
     to.scrollIntoView({ block: 'nearest' });
     return true;
   }
-  const parted_ = () => { const s = getSelection(); past_ends(); sect_up = s.rangeCount && page_.contains(s.anchorNode) && s.anchorNode !== page_ ? sect_(para_(s.anchorNode)) : ''; return split_line(); };
+  const parted_ = () => { const s = getSelection(); past_ends(); sect_row = s.rangeCount && page_.contains(s.anchorNode) && s.anchorNode !== page_ ? para_(s.anchorNode) : null; sect_up = sect_(sect_row); return split_line(); };
   // Writes at the caret without the help of the engine.
   function write_at(text) {
     const s = getSelection();
@@ -4182,7 +4190,7 @@ const Papers = (() => {
   page_.addEventListener('compositionend', () => { composing = false; ends_here(); });
   // What is written in a place has the look of the template there: no leftovers of other text, and text after a heading is text.
   // A line that was centered for its picture is a normal line when the picture is gone.
-  let pic_in = false, break_ahead = false, sect_up = '', from_cap = null;
+  let pic_in = false, break_ahead = false, sect_up = '', sect_row = null, from_cap = null;
   function neat(kind) {
     if (pic_in && /^delete/.test(kind || '')) { const b = blockAt(); if (b?.matches('p') && !b.textContent.replace(/[\u200b\u2060]/g, '').trim() && !b.querySelector('img,.eq,.raw')) { if (b.dataset.ppr) b.dataset.ppr = b.dataset.ppr.replace(/<w:jc\b[^>]*\/>|<w:keepNext\s*\/>/g, ''); b.style.textAlign = ''; if (!b.querySelector('br')) b.append(el('br')); getSelection().collapse(b, 0); } }
     pic_in = false;
@@ -4201,7 +4209,7 @@ const Papers = (() => {
       e.replaceWith(...e.childNodes); moved = true;
     }
     // The later half of a paragraph that was parted ends the section.
-    const row = b.matches('ul,ol') && para_(n)?.closest('li') || b, part_up = kind === 'insertParagraph' && sect_up && sect_(row.previousElementSibling) === sect_up && take_sect(row.previousElementSibling);
+    const row = b.matches('ul,ol') && para_(n)?.closest('li') || b, part_up = kind === 'insertParagraph' && sect_up && (sect_(row.previousElementSibling) === sect_up && take_sect(row.previousElementSibling) || !sect_row.isConnected && !sect_(row) && sect_up);
     if (part_up) give_sect(row, part_up);
     // Before a citation the engine puts a line break at the start of the new paragraph.
     if (kind === 'insertParagraph' && !break_ahead) { let x = b.firstChild; while (hollow(x)) x = x.nextSibling; if (x?.nodeName === 'BR' && !void_(b)) x.remove(); }
@@ -4934,7 +4942,7 @@ const Papers = (() => {
         const l = li.parentElement, rest = l.cloneNode(false);
         while (li.nextSibling) rest.append(li.nextSibling);
         const p = el('p'), under = [...li.children].filter(x => x.matches('ul,ol'));
-        move(li, p); li.remove(); l.after(p);
+        move(li, p); give_sect(p, sect_(li)); li.remove(); l.after(p);
         let at = p; for (const u of under) { at.after(u); at = u; }
         if (rest.children.length) at.after(rest);
         if (!l.children.length) l.remove();
@@ -4945,7 +4953,7 @@ const Papers = (() => {
       for (const b of all) {
         if (out && b.previousElementSibling !== out) out = null;
         if (!out) { out = el(tag); b.before(out); }
-        if (b.matches('ul,ol')) { swap.set(b, out); out.append(...b.childNodes); } else { const li = move(b, el('li')); if (b.dataset.hint) li.dataset.hint = b.dataset.hint; if (!li.childNodes.length) li.append(el('br')); out.append(li); }
+        if (b.matches('ul,ol')) { swap.set(b, out); out.append(...b.childNodes); } else { const li = move(b, el('li')); give_sect(li, sect_(b)); if (b.dataset.hint) li.dataset.hint = b.dataset.hint; if (!li.childNodes.length) li.append(el('br')); out.append(li); }
         b.remove();
       }
     }
@@ -4968,7 +4976,8 @@ const Papers = (() => {
       if (tag === 'h2' && BACK.test(n.textContent.trim())) n.className = 'plain';
       // The style of before is kept with the paragraph while changes are tracked.
       if (b.dataset.was) { const w = JSON.parse(b.dataset.was); if (w.t !== tag) Object.assign(n.dataset, { was: b.dataset.was, by: b.dataset.by, at: b.dataset.at }); else dressed_(n, w); }
-      else if (doc.track && n.textContent.replace(/[\u200b\u2060]/g, '').trim()) { const w = { t: b.tagName.toLowerCase() }; if (b.dataset.ppr) w.p = b.dataset.ppr; if (b.className) w.c = b.className; if (b.getAttribute('style')) w.s = b.getAttribute('style'); Object.assign(n.dataset, { was: JSON.stringify(w), by: me(), at: stamp_() }); }
+      else if (doc.track && n.textContent.replace(/[\u200b\u2060]/g, '').trim()) { const w = { t: b.tagName.toLowerCase() }; const p = (b.dataset.ppr || '').replace(SECT_, ''); if (p && p !== '<w:pPr></w:pPr>') w.p = p; if (b.className) w.c = b.className; if (b.getAttribute('style')) w.s = b.getAttribute('style'); Object.assign(n.dataset, { was: JSON.stringify(w), by: me(), at: stamp_() }); }
+      give_sect(n, sect_(b));
       b.replaceWith(n); swap.set(b, n); last = n;
     }
     const to = n => swap.get(n) || n;
@@ -4985,7 +4994,7 @@ const Papers = (() => {
     if (e.dataset.was) {
       const w = JSON.parse(e.dataset.was);
       delete e.dataset.was;
-      if (!yes) { const n = document.createElement(w.t); n.append(...e.childNodes); dressed_(n, w); e.replaceWith(n); return; }
+      if (!yes) { const n = document.createElement(w.t); n.append(...e.childNodes); dressed_(n, w); give_sect(n, sect_(e)); e.replaceWith(n); return; }
     }
     delete e.dataset.by; delete e.dataset.at;
   }
