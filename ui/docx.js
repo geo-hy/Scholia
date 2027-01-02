@@ -622,10 +622,10 @@ const DOCX = (() => {
     function ppr_(e, made) {
       let p = e.dataset.ppr;
       if (!p) return made ? `<w:pPr>${made}</w:pPr>` : '';
-      // A paragraph that has only a spacing, an indent or an alignment of its own keeps the style of its sort.
-      if (made && /^<w:pPr>(<w:spacing [^>]*\/>)?(<w:ind [^>]*\/>)?(<w:jc [^>]*\/>)?<\/w:pPr>$/.test(p)) return p.replace('<w:pPr>', `<w:pPr>${made}`);
       // A paragraph that was split in two must not repeat a section break.
       if (/<w:sectPr/.test(p)) { if (seen.has(p)) p = p.replace(/<w:sectPr[\s\S]*<\/w:sectPr>/, ''); seen.add(p); }
+      // A paragraph that has only a spacing, an indent or an alignment of its own keeps the style of its sort.
+      if (made && /^<w:pPr>(<w:spacing [^>]*\/>)?(<w:ind [^>]*\/>)?(<w:jc [^>]*\/>)?(<w:sectPr\b[\s\S]*<\/w:sectPr>)?<\/w:pPr>$/.test(p)) return p.replace('<w:pPr>', `<w:pPr>${made}`);
       return p;
     }
     const tally = [0, 0, 0];
