@@ -5137,7 +5137,7 @@ const Papers = (() => {
     if (!n) return false;
     const b = block_(n), marks_on = [];
     for (let e = n.nodeType === 1 ? n : n.parentElement; e && e !== b; e = e.parentElement) if (e.matches(DRESS)) { const c = e.cloneNode(false); c.removeAttribute('id'); marks_on.unshift(c); }
-    brush_ = { marks: marks_on, block: b.matches(SORT_) && !b.matches('.caption') && (r.collapsed || covers_(r, b)) ? { tag: b.tagName.toLowerCase(), ppr: (b.dataset.ppr || '').replace(/<w:sectPr[\s\S]*<\/w:sectPr>/, ''), css: b.style.cssText, plain: b.matches('.plain') } : null, all: !r.collapsed };
+    brush_ = { marks: marks_on, block: b.matches(SORT_) && !b.matches('.caption') && (r.collapsed || covers_(r, b)) ? { tag: b.tagName.toLowerCase(), ppr: (b.dataset.ppr || '').replace(SECT_, ''), css: b.style.cssText, plain: b.matches('.plain') } : null, all: !r.collapsed };
     return true;
   }
   function brush_put() {

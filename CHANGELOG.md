@@ -2,6 +2,13 @@
 
 Newest first. The date is the day the version was made.
 
+## 2027-01-02, version 0.34.4: Section breaks stay, and the start of a line is found behind every citation
+
+- Section breaks, with their page direction and columns, stay when you leave a list, switch a list on or off, change text to a heading, paste several paragraphs, copy a format, or put in a page break, figure or table. Word files get every break, also when several sections have the same settings.
+- Before a paper changes its journal template, the window says when its section breaks will go.
+- On the Mac, ⌘← also finds the start of the line behind a citation in bold, slanted, colored or inserted words, and ⌘⌫ there deletes only the line.
+- With changes tracked, words typed where two paragraphs of an abstract were joined are no longer bold.
+
 ## 2027-01-02, version 0.34.3: Deleting and breaking lines no longer changes the look of the text or loses words
 
 - Backspace at the start of a paragraph joins it to the line above and keeps the weight of its words. Before, a whole paragraph could turn bold or become a heading.

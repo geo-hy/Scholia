@@ -531,7 +531,7 @@ const DOCX = (() => {
     if (files.has(near('styles.xml'))) for (const s of xml(text(files.get(near('styles.xml')))).documentElement.children) if (s.localName === 'style' && val(s, 'type') === 'paragraph') styles.set(val(kid(s, 'name')).toLowerCase(), val(s, 'styleId'));
     let id = 90000, pics = 0, lists = [];
     // Older versions repeated a section break when its paragraph was split in two. Only the later half ends the section. Equal breaks further apart are all meant.
-    const lines = [...page.querySelectorAll('p,h1,h2,h3,h4,li,figcaption')], again = new Set(lines.filter((e, i) => /<w:sectPr/.test(e.dataset.ppr || '') && lines[i + 1]?.dataset.ppr === e.dataset.ppr && lines[i + 1].parentElement === e.parentElement));
+    const again = new Set([...page.querySelectorAll('[data-ppr*="<w:sectPr"]')].filter(e => e.nextElementSibling?.dataset.ppr === e.dataset.ppr));
     const relate = (type, target, ext) => { const r = relDoc.createElementNS('http://schemas.openxmlformats.org/package/2006/relationships', 'Relationship'), n = `rIdS${++id}`; r.setAttribute('Id', n); r.setAttribute('Type', `${R}/${type}`); r.setAttribute('Target', target); if (ext) r.setAttribute('TargetMode', 'External'); relDoc.documentElement.append(r); return n; };
     const declare = (tag, key, k, type) => { if ([...types.documentElement.children].some(t => t.getAttribute(key)?.toLowerCase() === k.toLowerCase())) return; const t = types.createElementNS(types.documentElement.namespaceURI, tag); t.setAttribute(key, k); t.setAttribute('ContentType', type); tag === 'Default' ? types.documentElement.prepend(t) : types.documentElement.append(t); };
 
